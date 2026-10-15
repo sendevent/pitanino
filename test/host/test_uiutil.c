@@ -78,6 +78,28 @@ static void test_first_note(void)
     song_free(&s);
 }
 
+// The key strip moves by octaves just enough to show the next notes
+static void test_strip_follow(void)
+{
+    TEST_ASSERT_EQUAL_INT(48, uu_strip_follow(48, 60, 64));     // shown: stays
+    TEST_ASSERT_EQUAL_INT(60, uu_strip_follow(48, 87, 87));     // D#6 above C3..B5: up one
+    TEST_ASSERT_EQUAL_INT(72, uu_strip_follow(48, 100, 100));
+    TEST_ASSERT_EQUAL_INT(36, uu_strip_follow(48, 40, 40));     // down one
+    TEST_ASSERT_EQUAL_INT(36, uu_strip_follow(48, 40, 90));     // wider: the lowest shows
+    TEST_ASSERT_EQUAL_INT(48, uu_strip_follow(48, 1, 0));       // nothing to show
+    TEST_ASSERT_EQUAL_INT(0, uu_strip_follow(12, 2, 2));
+    TEST_ASSERT_EQUAL_INT(84, uu_strip_follow(48, 127, 127));
+}
+
+static void test_keyboard_shifted(void)
+{
+    TEST_ASSERT_FALSE(uu_keyboard_shifted(36));
+    TEST_ASSERT_FALSE(uu_keyboard_shifted(64));
+    TEST_ASSERT_FALSE(uu_keyboard_shifted(96));
+    TEST_ASSERT_TRUE(uu_keyboard_shifted(35));
+    TEST_ASSERT_TRUE(uu_keyboard_shifted(97));
+}
+
 void run_uiutil_tests(void)
 {
     RUN_TEST(test_name_tidy);
@@ -85,4 +107,6 @@ void run_uiutil_tests(void)
     RUN_TEST(test_step_wrap);
     RUN_TEST(test_tick_pixels);
     RUN_TEST(test_first_note);
+    RUN_TEST(test_strip_follow);
+    RUN_TEST(test_keyboard_shifted);
 }

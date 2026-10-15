@@ -31,6 +31,17 @@ uint32_t uu_first_note(const song_t *s, int64_t tick);
 // The longest note of a song
 uint32_t uu_longest_note(const song_t *s);
 
+// The key strip (three octaves from the C `low`) moved by whole octaves, as little as
+// needed, so that the pitches lo..hi show (lo > hi: unchanged; wider than the strip:
+// the lowest shows); 0..84
+int uu_strip_follow(int low, int lo, int hi);
+
+// The lowest and highest keys of an unshifted Keystation 49 / 61 (C2..C7): a key
+// outside comes from a keyboard moved with its OCTAVE buttons
+#define UU_KEYBOARD_LO 36
+#define UU_KEYBOARD_HI 96
+bool uu_keyboard_shifted(uint8_t pitch);
+
 #ifdef __cplusplus
 }
 #endif

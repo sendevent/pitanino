@@ -34,6 +34,18 @@ practice_cfg_t practice_default_cfg(practice_mode_t mode)
     return c;
 }
 
+void practice_game_level(practice_cfg_t *c, int level)
+{
+    static const uint16_t window[PRACTICE_GAME_LEVELS] = {300, 200, 120};
+    static const uint8_t lives[PRACTICE_GAME_LEVELS] = {7, 5, 3};
+    static const float speed[PRACTICE_GAME_LEVELS] = {0.6f, 0.8f, 1.0f};
+    if (level < 0) level = 0;
+    if (level >= PRACTICE_GAME_LEVELS) level = PRACTICE_GAME_LEVELS - 1;
+    c->window_ms = window[level];
+    c->lives = lives[level];
+    c->tempo_scale *= speed[level];
+}
+
 static bool is_timed(const practice_t *p)
 {
     return p->cfg.mode == PRACTICE_GAME || !p->cfg.wait_for_notes;

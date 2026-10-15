@@ -70,3 +70,20 @@ int uu_step_wrap(int value, int dir, int step, int lo, int hi)
     if (v < lo) return value == lo ? hi : lo;
     return v;
 }
+
+int uu_strip_follow(int low, int lo, int hi)
+{
+    if (low < 0) low = 0;
+    if (lo <= hi) {
+        while (hi >= low + 36) low += 12;
+        while (lo < low) low -= 12;
+    }
+    if (low < 0) low = 0;
+    if (low > 84) low = 84;                    // (a C: the strip ends near the top of MIDI)
+    return low;
+}
+
+bool uu_keyboard_shifted(uint8_t pitch)
+{
+    return pitch < UU_KEYBOARD_LO || pitch > UU_KEYBOARD_HI;
+}

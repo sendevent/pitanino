@@ -20,6 +20,70 @@ static void back_clicked(lv_event_t *e)
 }
 
 static lv_obj_t *s_footer;
+static lv_obj_t *s_scr, *s_card;     // the card: how to play the song just picked
+
+static void card_close(void)
+{
+    if (!s_card) return;
+    gui_modal_end();
+    lv_obj_delete_async(s_card);         // (may be in its own click event)
+    s_card = NULL;
+}
+
+static void card_mode_clicked(lv_event_t *e)
+{
+    gui_start_mode((practice_mode_t)(intptr_t)lv_event_get_user_data(e));
+}
+
+static void card_away_clicked(lv_event_t *e)
+{
+    if (lv_event_get_target(e) == s_card) card_close();      // a tap beside the card
+}
+
+// The song is chosen: the three ways to play it, right here (Back: the list again;
+// Home then has it too)
+static void show_modes(const library_song_t *e)
+{
+    static const struct {
+        practice_mode_t mode;
+        i18n_str_t hint;
+        const char *symbol;
+    } modes[] = {
+        {PRACTICE_FOLLOW, S_MODE_FOLLOW_SUB, LV_SYMBOL_LIST},
+        {PRACTICE_TRAIN, S_MODE_TRAIN_SUB, LV_SYMBOL_BELL},
+        {PRACTICE_GAME, S_MODE_GAME_SUB, LV_SYMBOL_PLAY},
+    };
+    gui_modal_begin();
+    s_card = theme_rect(s_scr, 0, 0, 320, 240, COL_BG, 0);           // dims the list
+    lv_obj_set_style_bg_opa(s_card, LV_OPA_70, 0);
+    lv_obj_add_flag(s_card, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(s_card, card_away_clicked, LV_EVENT_CLICKED, NULL);
+    lv_obj_t *p = theme_rect(s_card, 16, 28, 288, 184, COL_SURFACE, 12);
+    lv_obj_set_style_border_color(p, COL_SKY, 0);
+    lv_obj_set_style_border_width(p, 2, 0);
+    lv_obj_add_flag(p, LV_OBJ_FLAG_CLICKABLE);                        // taps don't fall through
+    lv_obj_t *t = theme_label(p, FONT_16, COL_TEXT, e->title);
+    lv_obj_set_pos(t, 12, 8);
+    lv_obj_set_width(t, 260);
+    lv_label_set_long_mode(t, LV_LABEL_LONG_DOT);
+    lv_obj_set_pos(theme_label(p, FONT_12, COL_DIM, tr(S_HOW_TO_PLAY)), 12, 30);
+    lv_obj_t *focus = NULL;
+    for (int i = 0; i < 3; i++) {
+        lv_obj_t *b = theme_button(p, COL_SURFACE2);
+        lv_obj_set_pos(b, 10, 54 + i * 42);
+        lv_obj_set_size(b, 264, 36);
+        lv_obj_set_style_radius(b, 18, 0);
+        lv_obj_t *disc = theme_rect(b, 6, 5, 26, 26, theme_mode_color(modes[i].mode), LV_RADIUS_CIRCLE);
+        lv_obj_center(theme_label(disc, FONT_14, COL_BG, modes[i].symbol));
+        lv_obj_t *nm = theme_label(b, FONT_14, COL_TEXT, theme_mode_name(modes[i].mode));
+        lv_obj_align(nm, LV_ALIGN_LEFT_MID, 40, 0);
+        lv_obj_t *hn = theme_label(b, FONT_12, COL_DIM, tr(modes[i].hint));
+        lv_obj_align(hn, LV_ALIGN_RIGHT_MID, -14, 0);
+        lv_obj_add_event_cb(b, card_mode_clicked, LV_EVENT_CLICKED, (void *)(intptr_t)modes[i].mode);
+        if (modes[i].mode == g_gui.mode || !focus) focus = b;
+    }
+    lv_group_focus_obj(focus);
+}
 
 static void song_clicked(lv_event_t *e)
 {
@@ -28,7 +92,9 @@ static void song_clicked(lv_event_t *e)
         gui_toast(tr(S_CANT_OPEN));
         return;
     }
-    gui_show(g_gui.after_songs == SCR_PLAY ? SCR_PLAY : SCR_HOME);
+    // On the way to playing (a mode was picked first): straight there
+    if (g_gui.after_songs == SCR_PLAY) gui_show(SCR_PLAY);
+    else show_modes(library_get(idx));
 }
 
 static void add_clicked(lv_event_t *e)
@@ -122,6 +188,8 @@ static void mode_clicked(lv_event_t *e)
 static void create(lv_obj_t *scr)
 {
     s_footer = NULL;
+    s_scr = scr;
+    s_card = NULL;
     lv_obj_t *back;
     lv_obj_t *hdr = header_create(scr, tr(S_SONGS), back_clicked, &back);
     s_mode = g_gui.mode == PRACTICE_FREE ? PRACTICE_FOLLOW : g_gui.mode;
@@ -183,4 +251,17 @@ static void create(lv_obj_t *scr)
     lv_obj_align(cr, LV_ALIGN_RIGHT_MID, -8, 0);
 }
 
-const gui_screen_t scr_songs = {.create = create};
+// Back on the card: the list again
+static bool key(uint32_t k)
+{
+    if (k != LV_KEY_ESC || !s_card) return false;
+    card_close();
+    return true;
+}
+
+static void leave(void)
+{
+    s_scr = s_card = NULL;
+}
+
+const gui_screen_t scr_songs = {.create = create, .key = key, .leave = leave};

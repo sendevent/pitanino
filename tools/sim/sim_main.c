@@ -53,6 +53,7 @@ int main(void)
     for (int i = 0; i < 3; i++) {
         i18n_set_lang(langs[i].lang);
         sim_home(langs[i].tag);
+        sim_songs(langs[i].tag);
         sim_beetles(langs[i].tag);
     }
     return 0;

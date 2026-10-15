@@ -24,10 +24,13 @@ All four end with a summary and are kept in a history, so progress shows per son
 | **Free play** | Just play (paper score on the stand). Counts notes, pace, loudness range. |
 | **Follow** | The score scrolls on screen (one or two staves). By default it waits at each note until it is played; the next keys are hinted on the key strip. |
 | **Train** | Notes as bars as long as they should be held; a held key fills its bar and a chip says "keep holding" / "let go!"; played bars turn teal (right), yellow (too short) or coral (too long). |
-| **Game** | Note pills fly towards Pyta the mascot; catch them in time for points and combos. Levels Easy / Normal / Hard (timing window 300 / 200 / 120 ms, 7 / 5 / 3 hearts), catch and miss sounds, optional speed-up (+5 % per 10 hits in a row, up to +30 %), a finish line at the end. |
+| **Game** | Note pills fly towards Pyta the mascot; catch them in time for points and combos. Levels Easy / Normal / Hard (60 / 80 / 100 % of the chosen tempo, timing window 300 / 200 / 120 ms, 7 / 5 / 3 hearts), catch and miss sounds, optional speed-up (+5 % per 10 hits in a row, up to +30 %), a finish line at the end. |
 | **Beetles** | Note reading: a beetle sits on the staff where a note is (or only its name is shown) and the child presses its key. Thirteen levels, from C-G around middle C to both clefs with sharps and flats, then note lengths (hold the key for the note's value, with a metronome tick). Each opens the next at 90 % right first time and a median of 3 s a note; the first levels forgive the octave. Missed and slow notes come back more often. |
 
-Song modes start with a count-in that shows the first note. The summary shows the
+Picking a song in the list asks how to play it (Follow, Train or Game). The key strip
+moves to keep the next notes on it; the right note in the wrong octave turns its key
+yellow and says where the note is (the OCTAVE buttons only come up when a key shows
+the keyboard itself is shifted). Song modes start with a count-in that shows the first note. The summary shows the
 right-notes ring, the last runs, early / on time / late and short / ok / long counts,
 the tempo played and the best streak; songs earn up to three medals (60 / 80 / 95 %).
 With network time, Home shows the days practised this week.
@@ -61,7 +64,7 @@ The UI follows the Claude Design redesign: [docs/UI_SPEC.md](docs/UI_SPEC.md).
 | `tools/gen_fonts.sh` | UI fonts with Cyrillic and Montenegrin letters (Montserrat + LVGL symbols) |
 | `tools/piano/convert.py` | Builds the piano sample bank from Salamander / any SFZ, with preview WAVs |
 | `tools/gen_glyphs.py` | Music symbols (Noto Music) as bitmaps for the score |
-| `tools/sim/` | Screens rendered on the PC into PNGs (`make -C tools/sim`, after a firmware build): the Beetles screen in all its states and languages |
+| `tools/sim/` | Screens rendered on the PC into PNGs (`make -C tools/sim`, after a firmware build): the Beetles screen in all its states, Home and the song list, in every language |
 
 Plain ESP-IDF **v5.5.1** with managed components LVGL 9.2 and LittleFS. The earlier
 Arduino test firmware is kept in `legacy/`.

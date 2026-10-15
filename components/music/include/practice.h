@@ -131,6 +131,10 @@ typedef struct {
 } practice_t;
 
 practice_cfg_t practice_default_cfg(practice_mode_t mode);
+// GAME levels 0..2 (Easy, Normal, Hard): the timing window, the lives and the speed
+// (Easy and Normal slow the chosen tempo down: a beginner needs time to find the key)
+#define PRACTICE_GAME_LEVELS 3
+void practice_game_level(practice_cfg_t *c, int level);
 
 // Start a run. song may be NULL only for PRACTICE_FREE. Returns false on out of memory
 // (the run is then empty and already finished, safe to use and to free).

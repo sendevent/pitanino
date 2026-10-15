@@ -99,6 +99,7 @@ X(S_BOTH_HANDS, "both hands", "две руки", "obje ruke")
 X(S_RIGHT_HAND, "right hand", "правая рука", "desna ruka")
 X(S_LEFT_HAND, "left hand", "левая рука", "lijeva ruka")
 X(S_UPLOADED, "uploaded", "загружена", "dodata")
+X(S_HOW_TO_PLAY, "How shall we play it?", "Как будем играть?", "Kako ćemo svirati?")
 X(S_FOR_MODE, "for %s", "для: %s", "za: %s")
 X(S_ADD_SONGS_COLON, "Add songs:", "Добавить:", "Dodaj:")
 X(S_WIFI_OFF, "Wi-Fi off", "Wi-Fi выкл.", "Wi-Fi isklj.")
@@ -263,6 +264,12 @@ X(S_SIGN_RECORD, "New record! Who played?", "Новый рекорд! Кто и�
 X(S_NAME_HINT, "white keys are letters", "белые клавиши - буквы", "bijele tipke su slova")
 X(S_NAME_DONE_HINT, "center button: done   back: skip", "центр. кнопка: готово   назад: пропуск",
   "srednje dugme: gotovo   nazad: preskoči")
+X(S_OCT_HIGHER, "%s is %ld octave higher: hand to the right|%s is %ld octaves higher: hand to the right",
+  "%s на %ld октаву выше: руку правее|%s на %ld октавы выше: руку правее|%s на %ld октав выше: руку правее",
+  "%s je %ld oktavu više: ruku desno|%s je %ld oktave više: ruku desno|%s je %ld oktava više: ruku desno")
+X(S_OCT_LOWER, "%s is %ld octave lower: hand to the left|%s is %ld octaves lower: hand to the left",
+  "%s на %ld октаву ниже: руку левее|%s на %ld октавы ниже: руку левее|%s на %ld октав ниже: руку левее",
+  "%s je %ld oktavu niže: ruku lijevo|%s je %ld oktave niže: ruku lijevo|%s je %ld oktava niže: ruku lijevo")
 X(S_OCTAVE_OFF, "Keys out of range: both OCTAVE lights off", "Клавиши вне диапазона: выключи OCTAVE",
   "Tipke van opsega: isključi OCTAVE")
 X(S_PLAYER_NAME, "Player name", "Имя игрока", "Ime igrača")

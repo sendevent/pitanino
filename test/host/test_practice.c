@@ -339,6 +339,27 @@ static void test_set_tempo_keeps_position(void)
     song_free(&s_song);
 }
 
+// Game levels: Easy is slower and kinder than Hard; the speed scales the chosen tempo
+static void test_game_levels(void)
+{
+    practice_cfg_t c[3];
+    for (int l = 0; l < 3; l++) {
+        c[l] = practice_default_cfg(PRACTICE_GAME);
+        c[l].tempo_scale = 0.7f;
+        practice_game_level(&c[l], l);
+    }
+    TEST_ASSERT_FLOAT_WITHIN(0.001f, 0.42f, c[0].tempo_scale);
+    TEST_ASSERT_FLOAT_WITHIN(0.001f, 0.70f, c[2].tempo_scale);
+    for (int l = 0; l < 2; l++) {
+        TEST_ASSERT_TRUE(c[l].tempo_scale < c[l + 1].tempo_scale);
+        TEST_ASSERT_TRUE(c[l].window_ms > c[l + 1].window_ms);
+        TEST_ASSERT_TRUE(c[l].lives > c[l + 1].lives);
+    }
+    practice_cfg_t out = practice_default_cfg(PRACTICE_GAME);
+    practice_game_level(&out, 7);                     // clamped: Hard
+    TEST_ASSERT_EQUAL_UINT16(c[2].window_ms, out.window_ms);
+}
+
 // Game speed-up: a step every 10 hits in a row, up to 30 % faster
 static void test_game_speed_up(void)
 {
@@ -627,6 +648,7 @@ void run_practice_tests(void)
     RUN_TEST(test_game_combo_multiplier);
     RUN_TEST(test_set_tempo_keeps_position);
     RUN_TEST(test_game_speed_up);
+    RUN_TEST(test_game_levels);
     RUN_TEST(test_pause_resume);
     RUN_TEST(test_free_mode_stats);
     RUN_TEST(test_repeated_key_and_clock);

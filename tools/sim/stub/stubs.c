@@ -29,7 +29,7 @@ esp_err_t library_history_add(history_rec_t *rec) { return ESP_OK; }
 uint8_t library_note_names(void) { return 0; }
 int synth_patch_id(int i) { return 0; }
 const char *synth_patch_name(int i) { return "Piano"; }
-static library_song_t s_song = {.title = "Ode to Joy", .level = 1, .builtin = true};
+static library_song_t s_song = {.title = "Für Elise (theme)", .level = 2, .builtin = true, .ts_num = 3, .ts_den = 8, .bpm = 70};
 int library_best(const library_song_t *e, int mode, int level) { return 86; }
 bool library_storage_ok(void) { return true; }
 int library_count(void) { return 8; }
@@ -37,3 +37,4 @@ const library_song_t *library_get(int idx) { return &s_song; }
 int library_week_mask(void) { return 0x15; }
 uint32_t library_run_count(void) { return 12; }
 void gui_start_mode(practice_mode_t mode) {}
+bool gui_select_song(int idx) { return true; }

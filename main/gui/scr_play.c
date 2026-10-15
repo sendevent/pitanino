@@ -17,6 +17,7 @@
 #include "notation.h"
 #include "gui_internal.h"
 #include "theme.h"
+#include "uiutil.h"
 #include "views.h"
 #include "widgets.h"
 
@@ -142,21 +143,18 @@ static void start_run(void)
     if (mode == PRACTICE_FOLLOW || mode == PRACTICE_TRAIN) cfg.wait_for_notes = set->wait_for_notes;
     const library_song_t *e = library_get(g_gui.song_idx);
     cfg.hands = (e && e->two_hands) ? set->hands : PRACTICE_HANDS_BOTH;
+    if (mode == PRACTICE_GAME) {
+        // Level: the timing window, the lives and the speed
+        uint8_t g = library_game();
+        practice_game_level(&cfg, LIBRARY_GAME_LEVEL(g));
+        cfg.speed_up = g & LIBRARY_GAME_SPEEDUP;
+    }
     if (song) {
         // Count in whole bars at the chosen tempo (two when one is very short), or a short pause
         uint32_t bar_ms = song_ticks_to_ms(song, song_ticks_per_bar(song), cfg.tempo_scale);
         s_countin_bars = bar_ms < 1500 ? 2 : 1;
         uint32_t lead = bar_ms * s_countin_bars;
         cfg.lead_in_ms = set->count_in ? (uint16_t)(lead > 60000 ? 60000 : lead) : 800;
-    }
-    if (mode == PRACTICE_GAME) {
-        // Level: the timing window and the lives
-        static const uint16_t window[3] = {300, 200, 120};
-        static const uint8_t lives[3] = {7, 5, 3};
-        uint8_t g = library_game();
-        cfg.window_ms = window[LIBRARY_GAME_LEVEL(g)];
-        cfg.lives = lives[LIBRARY_GAME_LEVEL(g)];
-        cfg.speed_up = g & LIBRARY_GAME_SPEEDUP;
     }
     if (g_gui.run_valid) practice_free(run());
     if (!practice_start(run(), song, &cfg, gui_now_ms())) {
@@ -304,11 +302,25 @@ static void toast(const char *text, lv_color_t bg)
     s_oct_toast_ms = gui_now_ms();
 }
 
-// The right note in the wrong octave (the keyboard's octave buttons shift every key,
-// and the keyboard doesn't report it): say which way to shift. Only when it happens
-// twice in a row with the same offset: one stray key is just a slip, and shifting the
-// keyboard then would make every following note wrong. pitch was just pressed.
+// The right note in the wrong octave. Mostly the hand is in the wrong place: say where
+// the note is (the key strip shows it too). A key no unshifted keyboard has means its
+// OCTAVE buttons moved every key (the keyboard doesn't report that): say which way to
+// shift back, once it happened twice in a row with the same offset (one stray key is
+// a slip). pitch was just pressed.
 #define OCTAVE_ADVICE_AFTER 2
+
+// The next note with the name of pitch in another octave: the offset in octaves
+// (pressed minus wanted), 0 none
+static int octave_off(const practice_t *r, uint8_t pitch)
+{
+    uint32_t idx[16];
+    int n = view_next_notes(r, idx, 16);
+    for (int k = 0; k < n; k++) {
+        int want = r->song->notes[idx[k]].pitch;
+        if (want % 12 == pitch % 12 && want != pitch) return (pitch - want) / 12;
+    }
+    return 0;
+}
 
 static void octave_advice(uint8_t pitch)
 {
@@ -318,27 +330,25 @@ static void octave_advice(uint8_t pitch)
         s_oct_count = 0;
         return;
     }
-    uint32_t idx[16];
-    int n = view_next_notes(r, idx, 16);
-    int oct = 0;
-    for (int k = 0; k < n && !oct; k++) {
-        int want = r->song->notes[idx[k]].pitch;
-        if (want % 12 == pitch % 12 && want != pitch) oct = (pitch - want) / 12;
-    }
+    int oct = octave_off(r, pitch);
     if (!oct) {
         s_oct_count = 0;                       // another wrong note: no pattern
         return;
     }
     s_oct_count = oct == s_oct_off ? s_oct_count + 1 : 1;
     s_oct_off = oct;
-    if (s_oct_count < OCTAVE_ADVICE_AFTER) return;
-    {
-        char name[16], buf[128];
-        long n = oct < 0 ? -oct : oct;
+    char name[16], buf[128];
+    long n = oct < 0 ? -oct : oct;
+    if (uu_keyboard_shifted(pitch)) {
+        if (s_oct_count < OCTAVE_ADVICE_AFTER) return;
         theme_note_name(pitch, r->song->key_fifths, true, false, name, sizeof(name));
         snprintf(buf, sizeof(buf), trn(oct > 0 ? S_OCTAVE_HIGH : S_OCTAVE_LOW, n), name, n);
         toast(buf, COL_CORAL);
+        return;
     }
+    theme_note_name((uint8_t)(pitch - oct * 12), r->song->key_fifths, true, false, name, sizeof(name));
+    snprintf(buf, sizeof(buf), trn(oct > 0 ? S_OCT_LOWER : S_OCT_HIGHER, n), name, n);
+    toast(buf, COL_SUN);
 }
 
 static void midi(uint8_t status, uint8_t d1, uint8_t d2, uint32_t t)
@@ -512,7 +522,6 @@ static void create_free(lv_obj_t *scr)
 
 static void create_countin(lv_obj_t *scr, const song_t *song)
 {
-    const app_settings_t *set = library_settings();
     s_countin = theme_rect(scr, 0, VIEW_Y, 320, VIEW_H, COL_BG, 0);
     lv_obj_t *row = theme_box(s_countin);
     lv_obj_set_size(row, LV_SIZE_CONTENT, 30);
@@ -563,7 +572,7 @@ static void create_countin(lv_obj_t *scr, const song_t *song)
 
     char info[96];
     snprintf(info, sizeof(info), tr(S_COUNTIN_INFO), song->ts_num, song->ts_den,
-             (int)(song_bpm(song) * set->tempo_pct / 100.0f + 0.5f));
+             (int)(song_bpm(song) * run()->cfg.tempo_scale + 0.5f));   // (Game levels slow it)
     lv_obj_t *il = theme_label(s_countin, FONT_10, COL_DIM, info);
     lv_obj_align(il, LV_ALIGN_TOP_MID, 0, 138);
     s_lead_ticks = -practice_position(run());
@@ -701,7 +710,20 @@ static void update_keys(const practice_t *r)
     }
     for (int p = 0; p < 128; p++) {
         if (!s_down[p]) continue;
-        st[p] = (r->cfg.mode == PRACTICE_FREE || r->held_note[p]) ? KEY_HELD : KEY_WRONG;
+        if (r->cfg.mode == PRACTICE_FREE || r->held_note[p]) st[p] = KEY_HELD;
+        else st[p] = r->song && octave_off(r, (uint8_t)p) ? KEY_WARN : KEY_WRONG;   // right name: yellow
+    }
+    // The next notes stay on the strip: it moves by octaves when they leave it
+    if (r->cfg.mode != PRACTICE_FREE && r->song) {
+        uint32_t idx[16];
+        int n = view_next_notes(r, idx, 16), lo = 128, hi = -1;
+        for (int k = 0; k < n; k++) {
+            int p = r->song->notes[idx[k]].pitch;
+            if (p < lo) lo = p;
+            if (p > hi) hi = p;
+        }
+        int low = uu_strip_follow(s_keys.low, lo, hi);
+        if (low != s_keys.low) keystrip_set_low(&s_keys, (uint8_t)low);
     }
     keystrip_update(&s_keys, st);
 }

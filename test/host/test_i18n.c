@@ -171,6 +171,8 @@ static const struct {
     {S_USB_INTO_PORT, "%s"},
     {S_OCTAVE_HIGH, "%s %ld"},
     {S_OCTAVE_LOW, "%s %ld"},
+    {S_OCT_HIGHER, "%s %ld"},
+    {S_OCT_LOWER, "%s %ld"},
     {S_FASTER, "%d"},
     {S_COUNTIN_INFO, "%d %d %d"},
     {S_SOUND_N_OF, "%d %d"},
