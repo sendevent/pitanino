@@ -1,21 +1,31 @@
 // See diag.h
 #include <stdio.h>
+#include <string.h>
 
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "esp_adc/adc_cali.h"
 #include "esp_adc/adc_cali_scheme.h"
+#include "esp_attr.h"
 
 #include "diag.h"
 #include "midi_log.h"
 
 #if DIAG_WIFI
 
-#define PROBE_CH ADC_CHANNEL_4           // GPIO 5
+// The probe: GPIO 4 is the volume knob's wiper, which is the 3V3 rail itself with the
+// knob turned fully up (no rewiring); GPIO 5 (ADC_CHANNEL_4) with a 3V3 jumper also works
+#define PROBE_CH ADC_CHANNEL_3           // GPIO 4
 
 static adc_oneshot_unit_handle_t s_adc;
 static adc_cali_handle_t s_cali;
 static volatile int s_now_mv, s_min_mv = 9999;
+// Kept over a brownout reset (not over power-off): the last step and the lowest reading
+// before it, logged by the next boot
+#define RTC_MAGIC 0x5056d1a6
+static RTC_NOINIT_ATTR uint32_t s_rtc_magic;
+static RTC_NOINIT_ATTR int s_rtc_low, s_rtc_last, s_rtc_samples;
+static RTC_NOINIT_ATTR char s_rtc_step[40];
 
 adc_oneshot_unit_handle_t diag_adc1(void)
 {
@@ -40,6 +50,9 @@ static void probe_task(void *arg)
         if (mv >= 0) {
             s_now_mv = mv;
             if (mv < s_min_mv) s_min_mv = mv;
+            s_rtc_last = mv;
+            if (mv < s_rtc_low) s_rtc_low = mv;
+            s_rtc_samples++;
         }
         if (n % 250 == 0 && n <= 15000) diag_step("running");
         vTaskDelay(1);
@@ -55,6 +68,19 @@ void diag_start(void)
     adc_cali_curve_fitting_config_t cc = {.unit_id = ADC_UNIT_1, .chan = PROBE_CH, .atten = ADC_ATTEN_DB_12,
                                           .bitwidth = ADC_BITWIDTH_12};
     if (adc_cali_create_scheme_curve_fitting(&cc, &s_cali) != ESP_OK) s_cali = NULL;
+    if (s_rtc_magic == RTC_MAGIC) {
+        // What the probe saw last before this reset
+        char t[120];
+        s_rtc_step[sizeof(s_rtc_step) - 1] = '\0';
+        snprintf(t, sizeof(t), "before this reset: step \"%s\", 3V3 last %d mV, lowest %d mV (%d readings)",
+                 s_rtc_step, s_rtc_last, s_rtc_low, s_rtc_samples);
+        midi_log_sync(t);
+    }
+    s_rtc_magic = RTC_MAGIC;
+    s_rtc_low = 9999;
+    s_rtc_last = -1;
+    s_rtc_samples = 0;
+    strlcpy(s_rtc_step, "boot", sizeof(s_rtc_step));
     xTaskCreatePinnedToCore(probe_task, "probe", 3072, NULL, configMAX_PRIORITIES - 2, NULL, 0);
     vTaskDelay(pdMS_TO_TICKS(20));
     diag_step("probe started");
@@ -68,6 +94,8 @@ void diag_step(const char *what)
     else snprintf(t, sizeof(t), "%s: 3V3 %d mV, lowest since last %d mV", what, now, low);
     s_min_mv = 9999;
     midi_log_sync(t);
+    strlcpy(s_rtc_step, what, sizeof(s_rtc_step));
+    s_rtc_low = 9999;
 }
 
 #endif

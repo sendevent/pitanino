@@ -1,6 +1,7 @@
 // A diagnostic (DIAG_WIFI builds only, with MIDI_LOG): Wi-Fi's start step by step into
 // the log, each line in flash before the next step, with the 3.3 V supply as the ADC
-// sees it when GPIO 5 is wired to 3V3 (a jumper; without it: "no probe")
+// sees it on GPIO 4 (the volume knob turned fully up is the 3V3 rail); what it saw last
+// before a brownout reset is logged by the next boot
 #pragma once
 
 #ifndef DIAG_WIFI

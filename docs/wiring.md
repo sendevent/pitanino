@@ -124,6 +124,16 @@ it and joins the network in 1.8 s. So it is the main board's hardware: its 3.3 V
 regulator or the 3V3/GND wiring (a 3V3 -> GPIO 5 jumper lets the DIAG_WIFI build log
 the supply voltage at each step). The firmware skips Wi-Fi after such a reset (the
 Wi-Fi dialog says so and can try again).
+
+Measured (DIAG_WIFI, the volume knob turned up = the 3V3 rail on GPIO 4, ~1000
+readings a second, the last ones kept over the reset): 3V3 stays at the ADC's top
+(>= 3.15 V) up to the radio calibration, then collapses within a millisecond, mostly
+below the power-on-reset level (reset reason 1, a boot loop) and once caught by the
+brownout detector (reason 9). Not a slow sag: a sudden collapse, like a regulator
+dropping out or in current limit, or a contact opening under load. A pin scan in
+download mode (pull-up / pull-down on every free pin) found no shorts: only the
+knob (GPIO 4) and the display / touch lines (7..14, low while the display is unpowered)
+differ from the spare board.
 On laptop power only (flashing) the display stays dark: the 5V pin isn't fed from
 USB (see IN-OUT above); the board itself runs and flashes as before.
 
