@@ -257,16 +257,16 @@ X(S_NAME_HINT, "white keys are letters", "белые клавиши - буквы
 X(S_NAME_DONE_HINT, "center button: done   back: skip", "центр. кнопка: готово   назад: пропуск",
   "srednje dugme: gotovo   nazad: preskoči")
 X(S_OCT_BEYOND, "%s is beyond the keyboard's keys", "%s — за краем клавиатуры", "%s je van tipki klavijature")
-X(S_KBD_SHIFTED, "Keyboard shifted: OCTAVE lights off", "Клавиатура сдвинута: погаси OCTAVE",
-  "Klavijatura pomjerena: ugasi OCTAVE")
+X(S_KBD_SHIFTED, "Shifted: OCTAVE till both lights are on", "Сдвиг: жми OCTAVE, пока не горят обе",
+  "Pomjereno: OCTAVE dok ne svijetle obje")
 X(S_OCT_HIGHER, "%s is %ld octave higher: hand to the right|%s is %ld octaves higher: hand to the right",
   "%s на %ld октаву выше: руку правее|%s на %ld октавы выше: руку правее|%s на %ld октав выше: руку правее",
   "%s je %ld oktavu više: ruku desno|%s je %ld oktave više: ruku desno|%s je %ld oktava više: ruku desno")
 X(S_OCT_LOWER, "%s is %ld octave lower: hand to the left|%s is %ld octaves lower: hand to the left",
   "%s на %ld октаву ниже: руку левее|%s на %ld октавы ниже: руку левее|%s на %ld октав ниже: руку левее",
   "%s je %ld oktavu niže: ruku lijevo|%s je %ld oktave niže: ruku lijevo|%s je %ld oktava niže: ruku lijevo")
-X(S_OCTAVE_OFF, "Keys out of range: both OCTAVE lights off", "Клавиши вне диапазона: выключи OCTAVE",
-  "Tipke van opsega: isključi OCTAVE")
+X(S_OCTAVE_OFF, "Out of range: OCTAVE till both lights are on", "Вне диапазона: OCTAVE, пока не горят обе",
+  "Van opsega: OCTAVE dok ne svijetle obje")
 X(S_PLAYER_NAME, "Player name", "Имя игрока", "Ime igrača")
 X(S_NOBODY, "not set", "не задано", "nije postavljeno")
 
