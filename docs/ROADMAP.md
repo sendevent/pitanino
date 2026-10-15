@@ -7,7 +7,7 @@ from photos of paper sheet music via a phone app.
 ## 0. Done
 
 - USB-MIDI host (patched IDF usb component), synth, I2S out, screen, volume knob.
-- Sampled grand piano (Salamander, 10.3 MB in flash) - pending first flash on the main board.
+- Sampled piano (Piano in 162 by Ivy Audio, close mics, 10.3 MB in flash; chosen over Salamander by ear) - pending first flash on the main board.
 - Song formats (ABC, MIDI), practice engine, history, LVGL UI with Free play / Follow /
   Train / Game and summaries for every mode, settings, web page (songs, Wi-Fi, remote).
   Notes show as a score (one or two staves, by the song) or a roll: Settings "Notes as"

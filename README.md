@@ -113,7 +113,8 @@ Unplug the laptop before switching the adapter on. With Wi-Fi working, later upd
 `./build.sh ota <ip>` (the board shows its IP top right).
 
 The piano bank (`assets/out/piano.bin`) is rebuilt with
-`/usr/bin/python3 tools/piano/convert.py --src assets/src/salamander/... --out assets/out/piano.bin`.
+`/usr/bin/python3 tools/piano/convert.py --sfz "assets/src/piano162/Ivy Audio - Piano in 162 sfz/IvyAudio-PianoIn162-Close.sfz" --out assets/out/piano.bin`
+(Piano in 162 by Ivy Audio, close mics; it sounded better than Salamander, which `--src` still builds).
 
 ## Power
 

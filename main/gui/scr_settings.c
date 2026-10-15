@@ -362,7 +362,7 @@ static void create(lv_obj_t *scr)
         s_right[i] = box;
     }
     lv_obj_t *credits = theme_label(list, FONT_10, COL_MUTE,
-                                    "Piano: Salamander Grand Piano by Alexander Holm (CC-BY 3.0).\n"
+                                    "Piano: Piano in 162 by Ivy Audio (ivyaudio.com).\n"
                                     "Music symbols: Noto Music (SIL OFL). UI: LVGL.");
     lv_obj_set_width(credits, 300);
     refresh();

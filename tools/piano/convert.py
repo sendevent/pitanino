@@ -3,7 +3,7 @@
 ESP32 firmware (bank reader main/piano.c, player in main/synth.c), and render a preview WAV with the same algorithm the
 firmware uses, so the result can be judged on the laptop before flashing.
 
-    python3 tools/piano/convert.py --src assets/src/salamander --out assets/out/piano.bin \
+    python3 tools/piano/convert.py --sfz ".../IvyAudio-PianoIn162-Close.sfz" --out assets/out/piano.bin \
         --preview assets/out/piano_preview.wav --reference assets/out/piano_reference.wav
 
 Per sampled note and velocity layer the bank keeps a short mono recording: the real
