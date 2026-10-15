@@ -19,19 +19,20 @@
 static const char *TAG = "LCD";
 
 #define CHUNK_BYTES 4096
-#define MAX_TRANSFER (LCD_W * 80 * 2)     // the largest LVGL draw buffer (gui.c DRAW_LINES): one transfer
+#define MAX_TRANSFER (LCD_W * 40 * 2)     // per SPI transaction: the S3 sends at most 32 KB at a time
+#define MAX_QUEUED   3                    // transactions of one background block (an 80-line band = 2)
 
 static spi_device_handle_t s_spi;
 static uint8_t *s_buf;   // DMA-capable scratch buffer
-static spi_transaction_t s_async;
-static bool s_async_busy;
+static spi_transaction_t s_async[MAX_QUEUED];
+static int s_async_n;                 // queued, results not collected yet
 
 void lcd_wait(void)
 {
-    if (!s_async_busy) return;
-    spi_transaction_t *done;
-    spi_device_get_trans_result(s_spi, &done, portMAX_DELAY);
-    s_async_busy = false;
+    for (; s_async_n > 0; s_async_n--) {
+        spi_transaction_t *done;
+        spi_device_get_trans_result(s_spi, &done, portMAX_DELAY);
+    }
 }
 
 static void send(bool data, const void *buf, size_t len)
@@ -109,7 +110,7 @@ esp_err_t lcd_init(void)
         .clock_speed_hz = TFT_SPI_HZ,
         .mode = 0,
         .spics_io_num = PIN_TFT_CS,
-        .queue_size = 1,
+        .queue_size = MAX_QUEUED,
     };
     ESP_RETURN_ON_ERROR(spi_bus_add_device(SPI2_HOST, &dev, &s_spi), TAG, "add device");
 
@@ -139,14 +140,23 @@ void lcd_draw_rgb565_start(int x, int y, int w, int h, const uint16_t *px)
 {
     size_t total = (size_t)w * h * 2;
     if (w <= 0 || h <= 0) return;
-    if (total > MAX_TRANSFER) {        // larger than a draw buffer: send it in pieces
+    if (total > (size_t)MAX_TRANSFER * MAX_QUEUED) {   // larger than a draw buffer: wait for it
         lcd_draw_rgb565(x, y, w, h, px);
         return;
     }
     set_window(x, y, x + w - 1, y + h - 1);
     gpio_set_level(PIN_TFT_DC, 1);
-    s_async = (spi_transaction_t){.length = total * 8, .tx_buffer = px};
-    if (spi_device_queue_trans(s_spi, &s_async, portMAX_DELAY) == ESP_OK) s_async_busy = true;
+    // Back-to-back pieces of the same window: the panel keeps writing on (no command between)
+    const uint8_t *p = (const uint8_t *)px;
+    while (total > 0) {
+        size_t n = total < MAX_TRANSFER ? total : MAX_TRANSFER;
+        spi_transaction_t *t = &s_async[s_async_n];
+        *t = (spi_transaction_t){.length = n * 8, .tx_buffer = p};
+        if (spi_device_queue_trans(s_spi, t, portMAX_DELAY) != ESP_OK) break;
+        s_async_n++;
+        p += n;
+        total -= n;
+    }
 }
 
 void lcd_draw_rgb565(int x, int y, int w, int h, const uint16_t *px)
