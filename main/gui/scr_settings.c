@@ -17,7 +17,9 @@
 #include "synth.h"
 #include "gui_internal.h"
 #include "theme.h"
+#include "views.h"
 #include "widgets.h"
+#include "uiutil.h"
 
 typedef enum {
     ROW_TEMPO, ROW_HANDS, ROW_WAIT, ROW_VIEW, ROW_COUNTIN, ROW_AUTOPLAY, ROW_HINTS, ROW_GAME_LEVEL, ROW_GAME_SOUNDS,
@@ -76,7 +78,7 @@ static int s_cursor;                      // chip under the cursor while editing
 static lv_obj_t *s_scr;                   // this screen (not yet active while create() runs)
 static lv_obj_t *s_wifi_panel, *s_ssid_ta, *s_pass_ta, *s_kb;
 
-static void change(row_t row, int dir);
+static void change(row_t row, int dir, bool wrap);
 static void refresh(void);
 
 static void refresh_async(void *arg)
@@ -93,15 +95,23 @@ static void refresh_later(void)
 
 // --------------------------------------------------------------------------- value widgets
 
+// A tap on another row's control ends the edit mode of the row being edited
+static void touched_row(int row)
+{
+    if (s_editing >= 0 && s_editing != row) s_editing = -1;
+}
+
 static void minus_clicked(lv_event_t *e)
 {
-    change((row_t)(intptr_t)lv_event_get_user_data(e), -1);
+    touched_row((int)(intptr_t)lv_event_get_user_data(e));
+    change((row_t)(intptr_t)lv_event_get_user_data(e), -1, false);
     refresh_later();
 }
 
 static void plus_clicked(lv_event_t *e)
 {
-    change((row_t)(intptr_t)lv_event_get_user_data(e), 1);
+    touched_row((int)(intptr_t)lv_event_get_user_data(e));
+    change((row_t)(intptr_t)lv_event_get_user_data(e), 1, false);
     refresh_later();
 }
 
@@ -109,6 +119,7 @@ static void segment_clicked(lv_event_t *e)
 {
     int v = (int)(intptr_t)lv_event_get_user_data(e);
     row_t row = (row_t)(v >> 4);
+    touched_row(row);
     int idx = v & 15;
     app_settings_t s = *library_settings();
     if (row == ROW_LANG) {
@@ -187,6 +198,7 @@ static void toggle_hint(int i)
 
 static void chip_clicked(lv_event_t *e)
 {
+    touched_row(ROW_HINTS);
     toggle_hint((int)(intptr_t)lv_event_get_user_data(e));
     refresh_later();
 }
@@ -195,6 +207,10 @@ static void hint_chips(lv_obj_t *box, bool editing)
 {
     const char *const names[3] = {tr(S_MODE_FOLLOW), tr(S_MODE_TRAIN), tr(S_MODE_GAME)};
     uint8_t mask = library_hint_modes();
+    // Longer mode names (Russian) a size smaller, so the chips don't run over the label
+    int need = 3 * 14 + 2 * 6, avail = 304 - 10 - view_text_width(tr(S_KEY_HINTS), FONT_14) - 22;
+    for (int i = 0; i < 3; i++) need += view_text_width(names[i], FONT_12);
+    const lv_font_t *font = need > avail ? FONT_10 : FONT_12;
     for (int i = 0; i < 3; i++) {
         bool on = mask & (1 << s_hint_mode[i]);
         lv_color_t c = theme_mode_color(s_hint_mode[i]);
@@ -207,7 +223,7 @@ static void hint_chips(lv_obj_t *box, bool editing)
         lv_obj_set_style_outline_pad(o, 1, 0);
         lv_obj_add_flag(o, LV_OBJ_FLAG_CLICKABLE);
         lv_obj_set_ext_click_area(o, 3);
-        lv_obj_center(theme_label(o, FONT_12, on ? COL_BG : COL_DIM, names[i]));
+        lv_obj_center(theme_label(o, font, on ? COL_BG : COL_DIM, names[i]));
         lv_obj_add_event_cb(o, chip_clicked, LV_EVENT_CLICKED, (void *)(intptr_t)i);
     }
 }
@@ -296,13 +312,19 @@ static void refresh(void)
 
 // --------------------------------------------------------------------------- changes
 
-static void change(row_t row, int dir)
+static void change(row_t row, int dir, bool wrap)
 {
     app_settings_t s = *library_settings();
     switch (row) {
     case ROW_TEMPO: {
-        int t = s.tempo_pct + dir * 10;
-        s.tempo_pct = (uint8_t)(t < 40 ? 40 : t > 150 ? 150 : t);
+        // With keys it wraps around (BOOT gives only "next": it must reach slower too);
+        // the -/+ buttons stop at the ends
+        if (wrap) {
+            s.tempo_pct = (uint8_t)uu_step_wrap(s.tempo_pct, dir, 10, 40, 150);
+        } else {
+            int t = s.tempo_pct + dir * 10;
+            s.tempo_pct = (uint8_t)(t < 40 ? 40 : t > 150 ? 150 : t);
+        }
         break;
     }
     case ROW_HANDS: {
@@ -331,6 +353,8 @@ static void change(row_t row, int dir)
 
 static void close_wifi(void)
 {
+    s_rebuild_row = ROW_WIFI;
+    s_rebuild_editing = false;
     // Rebuild the screen: restores the rows' focus order and drops the panel's pointers
     s_wifi_panel = s_kb = s_ssid_ta = s_pass_ta = NULL;
     gui_show(SCR_SETTINGS);
@@ -428,6 +452,12 @@ static void row_clicked(lv_event_t *e)
         refresh();
         break;
     case KIND_LINK:
+        // Back here later (another screen): the focus returns to this row. The Wi-Fi
+        // editor is a panel on this screen; closing it sets the row itself.
+        if (row != ROW_WIFI) {
+            s_rebuild_row = row;
+            s_rebuild_editing = false;
+        }
         if (row == ROW_TOUCH) gui_show(SCR_TOUCH_CAL);
         else if (row == ROW_PLAYER) {
             g_gui.name_for_record = false;
@@ -461,14 +491,7 @@ static void create(lv_obj_t *scr)
     s_editing = -1;
     memset(s_row, 0, sizeof(s_row));
     memset(s_right, 0, sizeof(s_right));
-    lv_obj_t *hdr = header_create(scr, tr(S_SETTINGS), back_clicked, NULL);
-    if (g_gui.song_loaded) {
-        lv_obj_t *t = theme_label(hdr, FONT_12, COL_DIM, g_gui.song.title);
-        lv_obj_set_width(t, 150);
-        lv_obj_set_style_text_align(t, LV_TEXT_ALIGN_RIGHT, 0);
-        lv_label_set_long_mode(t, LV_LABEL_LONG_DOT);
-        lv_obj_align(t, LV_ALIGN_RIGHT_MID, -8, 0);
-    }
+    header_create(scr, tr(S_SETTINGS), back_clicked, NULL);
 
     lv_obj_t *list = theme_box(scr);
     lv_obj_add_flag(list, LV_OBJ_FLAG_SCROLLABLE);
@@ -544,13 +567,13 @@ static bool key(uint32_t k)
     case LV_KEY_NEXT:
     case LV_KEY_RIGHT:
     case LV_KEY_UP:
-        change((row_t)s_editing, 1);
+        change((row_t)s_editing, 1, true);
         refresh();
         return true;
     case LV_KEY_PREV:
     case LV_KEY_LEFT:
     case LV_KEY_DOWN:
-        change((row_t)s_editing, -1);
+        change((row_t)s_editing, -1, true);
         refresh();
         return true;
     case LV_KEY_ENTER:

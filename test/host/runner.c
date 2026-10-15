@@ -23,5 +23,6 @@ int main(void)
     run_netutil_tests();
     run_pianobank_tests();
     run_usbmidi_tests();
+    run_uiutil_tests();
     return UNITY_END();
 }

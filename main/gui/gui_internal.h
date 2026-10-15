@@ -9,6 +9,12 @@
 #include "practice.h"
 #include "history.h"
 
+// Diagnostics on screen (frame times, unknown keyboard buttons, voices/CPU in Free
+// play): 0 for the child, 1 while tuning (e.g. idf.py -DGUI_PERF=1 ... or here)
+#ifndef GUI_PERF
+#define GUI_PERF 0
+#endif
+
 typedef enum {
     SCR_HOME = 0,
     SCR_SONGS,
@@ -65,3 +71,11 @@ void gui_set_instrument(int idx);
 void gui_open_wifi_settings(void);
 // The screen shown now
 scr_id_t gui_current(void);
+// A short message at the bottom of any screen for a few seconds
+void gui_toast(const char *text);
+// A panel over a screen takes the keys alone: widgets created after begin (in the
+// default group) are the only ones focus moves through, until end (or a screen change)
+void gui_modal_begin(void);
+void gui_modal_end(void);
+// The keyboard's Play button, given to the screen's key() as is (play: pause / go on)
+#define GUI_KEY_PLAY 0x1000

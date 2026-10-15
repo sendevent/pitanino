@@ -68,10 +68,12 @@ Arduino test firmware is kept in `legacy/`.
 
 - **Touch** the screen (calibrate it once: Settings > Touch screen), or:
 - **BOOT button**: short press = next item, long press = select. While playing:
-  short = next instrument, long = finish (to the summary).
+  short = next instrument, long = pause.
 - **Keystation buttons** (DAW mode "Mackie", the default): arrows = move, the
-  button in the middle of the arrows = select, Stop = back / finish. Other buttons
-  show their number for a moment (top right) and are logged.
+  button in the middle of the arrows = select, Stop = back. While playing: Play,
+  Stop or the middle button pause (a panel: Go on / Finish; Stop again finishes),
+  up/down turn the key hints on or off. Unplugging the keyboard pauses too.
+  Other buttons are logged (and shown with GUI_PERF builds).
 - **Web page** (`http://<ip>/` when Wi-Fi is up): remote buttons, test keys, live screen.
 - **Volume pot**: master volume. The keyboard's **volume slider** (CC7) also scales it;
   a pop-up shows both whenever one moves. Sustain pedal, pitch wheel, mod wheel (vibrato) and Program Change work;

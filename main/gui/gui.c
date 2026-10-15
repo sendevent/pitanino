@@ -14,6 +14,7 @@
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_timer.h"
+#include "esp_system.h"
 
 #include "config.h"
 #include "lcd.h"
@@ -113,6 +114,9 @@ void gui_post_midi(uint8_t cable, uint8_t status, uint8_t d1, uint8_t d2)
 {
     if (!s_events) return;
     gui_event_t e = {.type = EV_MIDI, .cable = cable, .status = status, .d1 = d1, .d2 = d2, .t_ms = gui_now_ms()};
+    // Never waits (called from the USB callback and timers): when the GUI is busy and its
+    // queue full, events are dropped; a lost key-up is caught by the play screen, which
+    // compares its keys with the synth's (scr_play.c)
     xQueueSend(s_events, &e, 0);
 }
 
@@ -228,7 +232,7 @@ static void flush_wait_cb(lv_display_t *disp)
 
 // Frames drawn per second and the draw times, top left: a diagnostic while tuning
 // the drawing (temporary; GUI_PERF 0 removes it)
-#define GUI_PERF 1
+
 #if GUI_PERF
 static lv_obj_t *s_perf;
 static int64_t s_render_t0;
@@ -349,8 +353,14 @@ static void nokbd_show(void)
     lv_obj_align(t, LV_ALIGN_TOP_MID, 0, 84);
     char usb[64];
     snprintf(usb, sizeof(usb), tr(S_USB_INTO_PORT), LV_SYMBOL_USB);
-    nokbd_step(o, 114, "1", usb);
-    nokbd_step(o, 138, "2", tr(S_SWITCH_KEYBOARD_ON));
+    if (other) {
+        // Something else is in the port (a stick, a mouse): take it out first
+        nokbd_step(o, 114, "1", tr(S_UNPLUG_OTHER));
+        nokbd_step(o, 138, "2", usb);
+    } else {
+        nokbd_step(o, 114, "1", usb);
+        nokbd_step(o, 138, "2", tr(S_SWITCH_KEYBOARD_ON));
+    }
     lv_obj_t *pill = theme_rect(o, 70, 162, 180, 22, COL_SURFACE, 11);
     lv_obj_t *row = theme_box(pill);
     lv_obj_set_size(row, LV_SIZE_CONTENT, 22);
@@ -360,13 +370,11 @@ static void nokbd_show(void)
     s_nokbd_spin = theme_label(row, FONT_12, COL_SKY, LV_SYMBOL_REFRESH);
     theme_label(row, FONT_12, COL_DIM, tr(S_LOOKING_FOR_KEYS));
     lv_obj_center(row);
-    lv_obj_t *hint = theme_label(o, FONT_10, COL_MUTE, tr(S_GO_ON_WITHOUT));
-    lv_obj_align(hint, LV_ALIGN_TOP_MID, 0, 186);
-
-    keystrip_t ks;                       // a dimmed strip; nothing to update later
-    keystrip_create(&ks, o, 48);
-    lv_obj_set_y(ks.box, 198);
-    keystrip_set_dim(&ks, true);
+    // A real button for going on without keys (any tap or button does it too)
+    lv_obj_t *go = theme_rect(o, 50, 196, 220, 34, COL_SURFACE2, 17);
+    lv_obj_t *gl = theme_label(go, FONT_14, COL_TEXT, "");
+    lv_label_set_text_fmt(gl, LV_SYMBOL_RIGHT "  %s", tr(S_GO_ON_WITHOUT));
+    lv_obj_center(gl);
 }
 
 static void nokbd_frame(uint32_t now)
@@ -384,6 +392,49 @@ static void nokbd_frame(uint32_t now)
         status_bar_update(&s_nokbd_bar);
         // "Looking" blinks gently
         lv_obj_set_style_text_opa(s_nokbd_spin, (now / 600) % 2 ? LV_OPA_COVER : LV_OPA_40, 0);
+    }
+}
+
+// --------------------------------------------------------------------------- toast
+
+static lv_obj_t *s_toast;
+static uint32_t s_toast_ms;
+
+static lv_group_t *s_modal;
+
+void gui_modal_begin(void)
+{
+    if (s_modal) return;
+    s_modal = lv_group_create();
+    lv_group_set_default(s_modal);
+    lv_indev_set_group(s_keypad, s_modal);
+}
+
+void gui_modal_end(void)
+{
+    if (!s_modal) return;
+    lv_group_set_default(s_group);
+    lv_indev_set_group(s_keypad, s_group);
+    lv_group_delete(s_modal);
+    s_modal = NULL;
+}
+
+void gui_toast(const char *text)
+{
+    if (!s_toast) {
+        s_toast = theme_rect(lv_layer_top(), 20, 186, 280, 26, COL_CORAL, 13);
+        lv_obj_center(theme_label(s_toast, FONT_12, COL_BG, ""));
+    }
+    theme_set_text(lv_obj_get_child(s_toast, 0), text);
+    lv_obj_remove_flag(s_toast, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_move_foreground(s_toast);
+    s_toast_ms = gui_now_ms();
+}
+
+static void toast_frame(uint32_t now)
+{
+    if (s_toast && !lv_obj_has_flag(s_toast, LV_OBJ_FLAG_HIDDEN) && now - s_toast_ms > 2500) {
+        lv_obj_add_flag(s_toast, LV_OBJ_FLAG_HIDDEN);
     }
 }
 
@@ -462,8 +513,14 @@ static void nav_key(uint32_t key)
         if (s_cur != SCR_HOME) gui_show(SCR_HOME);
         return;
     }
-    if (key == LV_KEY_LEFT || key == LV_KEY_UP) key = LV_KEY_PREV;
-    if (key == LV_KEY_RIGHT || key == LV_KEY_DOWN) key = LV_KEY_NEXT;
+    // Arrows move the focus; on an on-screen keyboard (Wi-Fi) they move between its keys
+    lv_group_t *g = lv_group_get_default();
+    lv_obj_t *f = g ? lv_group_get_focused(g) : NULL;
+    bool on_keyboard = f && lv_obj_check_type(f, &lv_keyboard_class);
+    if (!on_keyboard) {
+        if (key == LV_KEY_LEFT || key == LV_KEY_UP) key = LV_KEY_PREV;
+        if (key == LV_KEY_RIGHT || key == LV_KEY_DOWN) key = LV_KEY_NEXT;
+    }
     if (!s_pending_key && !s_key_down) s_pending_key = key;
 }
 
@@ -487,6 +544,7 @@ static void poll_button(uint32_t now)
     }
 }
 
+#if GUI_PERF
 static lv_obj_t *s_btn_toast;
 static uint32_t s_btn_toast_ms;
 
@@ -510,6 +568,8 @@ static void unknown_button_frame(uint32_t now)
     }
 }
 
+#endif
+
 static void transport_button(uint8_t status, uint8_t d1, uint8_t d2)
 {
     bool on = (status & 0xF0) == 0x90 && d2 > 0;
@@ -526,10 +586,18 @@ static void transport_button(uint8_t status, uint8_t d1, uint8_t d2)
     case MCU_DOWN: nav_key(LV_KEY_DOWN); break;
     case MCU_ZOOM: case MCU_SCRUB: nav_key(LV_KEY_ENTER); break;   // confirm: the arrows' center
     case MCU_STOP: nav_key(LV_KEY_ESC); break;
+    case MCU_PLAY:
+        // Play: pause and go on while a song plays; nothing elsewhere
+        if (s_cur == SCR_PLAY && !s_nokbd && s_screens[s_cur]->key) s_screens[s_cur]->key(GUI_KEY_PLAY);
+        break;
+    case MCU_RECORD:
+        break;
     default:
-        // Not mapped (Play, Record, ...): shown for a moment, so a new mapping is easy
+        // Not mapped: logged (and shown in debug builds, so a new mapping is easy)
         ESP_LOGI(TAG, "keyboard button note %d", d1);
+#if GUI_PERF
         unknown_button(d1);
+#endif
         break;
     }
 }
@@ -540,6 +608,9 @@ void gui_show(scr_id_t id)
 {
     if (id >= SCR_COUNT) return;
     library_settings_flush();          // what was kept in RAM while playing
+    // Kept for the next start (only a loaded song: a failed load keeps the old choice)
+    if (g_gui.song_loaded) library_set_last_choice(g_gui.song_name, (uint8_t)g_gui.mode);
+    gui_modal_end();
     if (s_cur < SCR_COUNT && s_screens[s_cur]->leave) s_screens[s_cur]->leave();
     // A key press in progress must not release onto the new screen (it would click there)
     if (s_keypad) lv_indev_reset(s_keypad, NULL);
@@ -603,6 +674,11 @@ void gui_open_wifi_settings(void)
     gui_show(SCR_SETTINGS);
 }
 
+bool gui_song_in_use(const char *name)
+{
+    return (s_cur == SCR_PLAY || s_cur == SCR_NAME) && g_gui.song_loaded && strcmp(g_gui.song_name, name) == 0;
+}
+
 scr_id_t gui_current(void)
 {
     return s_cur;
@@ -626,6 +702,16 @@ static void gui_task(void *arg)
 {
     uint32_t last_frame = 0;
     s_kbd_lost_ms = gui_now_ms();
+    // The song and mode of last time (also after the restart that applies Wi-Fi)
+    char last[LIBRARY_NAME_LEN];
+    uint8_t mode;
+    library_last_choice(last, sizeof(last), &mode);
+    g_gui.mode = (practice_mode_t)mode;
+    // Not after a crash: if that song is what crashes, the next start must not again
+    esp_reset_reason_t why = esp_reset_reason();
+    bool crashed = why == ESP_RST_PANIC || why == ESP_RST_INT_WDT || why == ESP_RST_TASK_WDT || why == ESP_RST_WDT;
+    int idx = last[0] && !crashed ? library_find(last) : -1;
+    if (idx >= 0) gui_select_song(idx);
     gui_show(SCR_HOME);
     while (1) {
         uint32_t now = gui_now_ms();
@@ -649,7 +735,10 @@ static void gui_task(void *arg)
             last_frame = now;
             nokbd_frame(now);
             vol_frame(now);
+            toast_frame(now);
+#if GUI_PERF
             unknown_button_frame(now);
+#endif
 #if GUI_PERF
             perf_frame(now);
 #endif
@@ -662,11 +751,22 @@ static void gui_task(void *arg)
 }
 
 // Without a display there is no GUI, but BOOT should still switch instruments
+// Without a display: BOOT still switches instruments, and the web page's requests
+// for the song library and settings (gui_run) are still served here
 static void fallback_button_task(void *arg)
 {
     int prev = 1;
     TickType_t last = 0;
     while (1) {
+        gui_event_t e;
+        if (s_events && xQueueReceive(s_events, &e, pdMS_TO_TICKS(20)) == pdTRUE) {
+            if (e.type == EV_CALL) {
+                e.fn(e.arg);
+                xSemaphoreGive(e.done);
+            }
+        } else if (!s_events) {
+            vTaskDelay(pdMS_TO_TICKS(20));
+        }
         int b = gpio_get_level(PIN_BOOT_BUTTON);
         TickType_t now = xTaskGetTickCount();
         if (b == 0 && prev == 1 && now - last > pdMS_TO_TICKS(250)) {
@@ -674,8 +774,13 @@ static void fallback_button_task(void *arg)
             midi_post(0xC0, (uint8_t)((g_state.instrument + 1) % synth_patch_count()), 0);
         }
         prev = b;
-        vTaskDelay(pdMS_TO_TICKS(20));
     }
+}
+
+static void start_fallback(void)
+{
+    if (!s_events) s_events = xQueueCreate(EVENT_QUEUE_LEN, sizeof(gui_event_t));
+    xTaskCreatePinnedToCore(fallback_button_task, "button", 6144, NULL, 3, NULL, 0);
 }
 
 esp_err_t gui_start(void)
@@ -686,7 +791,7 @@ esp_err_t gui_start(void)
     esp_err_t err = lcd_init();
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "display init failed: %s (instrument still plays)", esp_err_to_name(err));
-        xTaskCreatePinnedToCore(fallback_button_task, "button", 2048, NULL, 3, NULL, 0);
+        start_fallback();
         return err;
     }
     if (touch_init() != ESP_OK) ESP_LOGW(TAG, "no touch controller");
@@ -712,7 +817,7 @@ esp_err_t gui_start(void)
              (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024));
     if (!b1 || !b2) {
         ESP_LOGE(TAG, "no memory for draw buffers");
-        xTaskCreatePinnedToCore(fallback_button_task, "button", 2048, NULL, 3, NULL, 0);
+        start_fallback();
         return ESP_ERR_NO_MEM;
     }
     lv_display_set_buffers(s_disp, b1, b2, buf_bytes, LV_DISPLAY_RENDER_MODE_PARTIAL);
@@ -725,6 +830,8 @@ esp_err_t gui_start(void)
 
     s_touch = lv_indev_create();
     lv_indev_set_type(s_touch, LV_INDEV_TYPE_POINTER);
+    // Long presses (the key strip's hints toggle) need a deliberate hold, not a resting palm
+    lv_indev_set_long_press_time(s_touch, 900);
     lv_indev_set_read_cb(s_touch, touch_cb);
     s_keypad = lv_indev_create();
     lv_indev_set_type(s_keypad, LV_INDEV_TYPE_KEYPAD);

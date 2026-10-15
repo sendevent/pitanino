@@ -16,6 +16,7 @@
 #include "theme.h"
 #include "views.h"
 #include "widgets.h"
+#include "uiutil.h"
 
 #define WHITES      29                  // C2..C6
 #define KEY_W       11
@@ -39,6 +40,8 @@ static uint32_t s_flash_ms[WHITES], s_toast_ms;
 static uint32_t s_open_ms, s_touched_ms;
 static bool s_armed;                    // keys count (after the guard time, with all keys up)
 static bool s_edited;                   // the name was changed here (else the stored one stays)
+static lv_obj_t *s_hint2;
+static int s_shown_left = -1;
 
 // White key index (0..28) of a MIDI note at the keyboard's normal octave, -1 none
 static int white_of(int note)
@@ -58,35 +61,16 @@ static void show_name(void)
     theme_set_text(s_text, buf);
 }
 
-// "ANNA MARIA" -> "Anna Maria": typed in capitals, kept like a name
-static void title_case(char *s)
-{
-    bool start = true;
-    for (; *s; s++) {
-        if (*s >= 'A' && *s <= 'Z' && !start) *s = (char)(*s - 'A' + 'a');
-        else if (*s >= 'a' && *s <= 'z' && start) *s = (char)(*s - 'a' + 'A');
-        start = *s == ' ';
-    }
-}
-
 static void finish(bool save)
 {
-    // Trailing spaces off
-    size_t n = strlen(s_name);
-    while (n > 0 && s_name[n - 1] == ' ') s_name[--n] = '\0';
-    // Leading spaces off, double spaces once
+    // "  ANNA  MARIA " -> "Anna Maria"; not edited: exactly as stored (it may have come
+    // from the web page with characters the keys can't type)
     char name[NAME_LEN_MAX + 1];
-    size_t o = 0;
-    for (const char *p = s_name; *p && o < sizeof(name) - 1; p++) {
-        if (*p == ' ' && (o == 0 || name[o - 1] == ' ')) continue;
-        name[o++] = *p;
-    }
-    name[o] = '\0';
-    title_case(name);
-    // Not edited: the stored name stays exactly as it was (it may have come from the
-    // web page with characters the keys can't type)
+    uu_name_tidy(s_name, name, sizeof(name));
     if (!s_edited) strlcpy(name, library_settings()->name, sizeof(name));
-    if (save) {
+    // The player's name (greetings) changes only from Settings: whoever signs a record
+    // names that record only (a sibling's record doesn't rename the device)
+    if (save && !g_gui.name_for_record) {
         app_settings_t set = *library_settings();
         strlcpy(set.name, name, sizeof(set.name));
         library_settings_save(&set);
@@ -138,16 +122,16 @@ static void back_clicked(lv_event_t *e)
 
 static void create(lv_obj_t *scr)
 {
-    header_create(scr, tr(g_gui.name_for_record ? S_SIGN_RECORD : S_YOUR_NAME), back_clicked, NULL);
+    lv_obj_t *back;
+    header_create(scr, tr(g_gui.name_for_record ? S_SIGN_RECORD : S_YOUR_NAME), back_clicked, &back);
+    // Keys mean letters and Done here: the back button keeps its tap, not the focus ring
+    lv_group_remove_obj(back);
     s_open_ms = s_touched_ms = gui_now_ms();
     s_armed = false;
     s_edited = false;
+    s_shown_left = -1;
     // The current name, in capitals like the keys
-    strlcpy(s_name, library_settings()->name, sizeof(s_name));
-    for (char *p = s_name; *p; p++) {
-        if (*p >= 'a' && *p <= 'z') *p = (char)(*p - 'a' + 'A');
-        else if (!(*p >= 'A' && *p <= 'Z') && *p != ' ') *p = ' ';   // only what the keys can type
-    }
+    uu_name_for_keys(library_settings()->name, s_name, sizeof(s_name));
 
     lv_obj_t *box = theme_rect(scr, 10, 38, 300, 42, COL_SURFACE, 10);
     lv_obj_set_style_border_color(box, COL_SUN, 0);
@@ -158,7 +142,8 @@ static void create(lv_obj_t *scr)
 
     lv_obj_t *h1 = theme_label(scr, FONT_12, COL_DIM, tr(S_NAME_HINT));
     lv_obj_align(h1, LV_ALIGN_TOP_MID, 0, 88);
-    lv_obj_t *h2 = theme_label(scr, FONT_10, COL_MUTE, tr(S_NAME_DONE_HINT));
+    lv_obj_t *h2 = theme_label(scr, FONT_12, COL_DIM, tr(S_NAME_DONE_HINT));
+    s_hint2 = h2;
     lv_obj_align(h2, LV_ALIGN_TOP_MID, 0, 106);
 
     // The keyboard: white keys with their letters, black keys between
@@ -223,6 +208,20 @@ static void frame(uint32_t now)
     if (g_gui.name_for_record && now - s_touched_ms > IDLE_MS) {
         finish(false);
         return;
+    }
+    // The last 15 s before an unsigned record is kept: count down where the hint is
+    if (g_gui.name_for_record) {
+        int left = (int)((IDLE_MS - (now - s_touched_ms)) / 1000);
+        if (left < 15 && left != s_shown_left) {
+            char t[16];
+            snprintf(t, sizeof(t), "%d", left + 1);
+            theme_set_text(s_hint2, t);
+            theme_set_text_color(s_hint2, COL_SUN);
+        } else if (left >= 15 && s_shown_left >= 0 && s_shown_left < 15) {
+            theme_set_text(s_hint2, tr(S_NAME_DONE_HINT));
+            theme_set_text_color(s_hint2, COL_DIM);
+        }
+        s_shown_left = left;
     }
     for (int i = 0; i < WHITES; i++) {
         if (s_flash_ms[i] && now - s_flash_ms[i] > FLASH_MS) {

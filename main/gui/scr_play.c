@@ -34,6 +34,7 @@ static uint8_t *s_auto;              // accompaniment: 0 not started, 1 sounding
 static uint32_t s_seen_missed;
 static bool s_ending;
 static bool s_down[128];             // the player's keys (not the accompaniment)
+static uint32_t s_down_ms[128];      // when they went down (for the lost note-off check)
 static bool s_hints;                 // mark the keys to press next on the strip (per mode)
 static lv_obj_t *s_hint_toast;       // "key hints on/off" after a tap on the strip
 static uint32_t s_hint_toast_ms;
@@ -58,6 +59,21 @@ static int s_shown_beat;
 static int s_countin_bars;
 
 static practice_t *run(void) { return &g_gui.run; }
+
+// Accompaniment pitches sounding now (their key bit in the synth is not the player's)
+static uint8_t s_auto_pitch[128];
+
+// The other hand's note ends; not while the player holds that same key (the shared
+// key bit would read as the player letting go)
+static void auto_off(uint8_t pitch)
+{
+    s_auto_pitch[pitch] = 0;
+    if (!s_down[pitch]) midi_post(0x80, pitch, 0);
+}
+
+static lv_obj_t *s_pause_panel, *s_pause_why, *s_hint_icon;
+static bool s_kbd_was_on;            // the keyboard was there last frame (unplugging pauses)
+static void pause_run(bool unplugged);
 
 // --------------------------------------------------------------------------- run lifecycle
 
@@ -87,6 +103,12 @@ static void end_run(void)
              r->stats.lives, (unsigned long)r->stats.hit, (unsigned long)r->stats.missed, (unsigned long)r->stats.wrong,
              r->song ? (unsigned long)r->song->length : 0UL);
 
+    // Nothing played (stopped in the count-in, or straight away): not a practice run,
+    // nothing to show or keep
+    if (r->stats.keys == 0 && r->stopped) {
+        gui_show(r->cfg.mode == PRACTICE_FREE ? SCR_HOME : SCR_SONGS);
+        return;
+    }
     const library_song_t *e = run()->song ? library_get(g_gui.song_idx) : NULL;
     int mode = run()->cfg.mode;
     int level = mode == PRACTICE_GAME ? LIBRARY_GAME_LEVEL(library_game()) : -1;
@@ -151,7 +173,107 @@ static void start_run(void)
 
 static void bar_clicked(lv_event_t *e)
 {
+    pause_run(false);
+}
+
+// --------------------------------------------------------------------------- pause
+
+// Sounding accompaniment notes stop for the pause (they don't come back: the next ones
+// play on as the song continues)
+static void silence_accompaniment(void)
+{
+    if (!s_auto || !run()->song) return;
+    for (uint32_t i = 0; i < run()->song->n_notes; i++) {
+        if (s_auto[i] == 1) {
+            auto_off(run()->song->notes[i].pitch);
+            s_auto[i] = 2;
+        }
+    }
+}
+
+static void resume_run(void)
+{
+    if (!s_pause_panel) return;
+    lv_obj_delete(s_pause_panel);
+    s_pause_panel = s_pause_why = NULL;
+    gui_modal_end();
+    practice_resume(run(), gui_now_ms());
+}
+
+static void go_on_clicked(lv_event_t *e)
+{
+    resume_run();
+}
+
+static void finish_clicked(lv_event_t *e)
+{
     end_run();
+}
+
+// A panel over the play area: Go on (focused) or Finish. Stop, the status bar, the
+// pause icon and the center button come here; so does unplugging the keyboard.
+static void pause_run(bool unplugged)
+{
+    if (s_pause_panel || s_ending) return;
+    practice_pause(run(), gui_now_ms());
+    silence_accompaniment();
+    gui_modal_begin();                         // the panel's two buttons take the keys alone
+    lv_obj_t *scr = lv_screen_active();
+    lv_obj_t *p = theme_rect(scr, 20, 40, 280, 130, COL_SURFACE2, 14);
+    lv_obj_add_flag(p, LV_OBJ_FLAG_CLICKABLE);     // taps don't reach what is behind it
+    lv_obj_set_style_border_color(p, COL_LINE, 0);
+    lv_obj_set_style_border_width(p, 1, 0);
+    char t[48];
+    snprintf(t, sizeof(t), LV_SYMBOL_PAUSE "  %s", tr(S_PAUSED));
+    lv_obj_align(theme_label(p, FONT_20, COL_TEXT, t), LV_ALIGN_TOP_MID, 0, 12);
+    s_pause_why = theme_label(p, FONT_12, COL_CORAL, unplugged ? tr(S_KBD_AWAY) : "");
+    lv_obj_align(s_pause_why, LV_ALIGN_TOP_MID, 0, 42);
+    lv_obj_t *go = theme_button(p, COL_TEAL);
+    lv_obj_set_pos(go, 14, 72);
+    lv_obj_set_size(go, 130, 42);
+    lv_obj_set_style_radius(go, 21, 0);
+    snprintf(t, sizeof(t), LV_SYMBOL_PLAY "  %s", tr(S_GO_ON));
+    lv_obj_center(theme_label(go, FONT_16, COL_BG, t));
+    lv_obj_add_event_cb(go, go_on_clicked, LV_EVENT_CLICKED, NULL);
+    lv_obj_t *fin = theme_button(p, COL_SURFACE);
+    lv_obj_set_pos(fin, 152, 72);
+    lv_obj_set_size(fin, 114, 42);
+    lv_obj_set_style_radius(fin, 21, 0);
+    snprintf(t, sizeof(t), LV_SYMBOL_STOP "  %s", tr(S_FINISH));
+    lv_obj_center(theme_label(fin, FONT_14, COL_TEXT, t));
+    lv_obj_add_event_cb(fin, finish_clicked, LV_EVENT_CLICKED, NULL);
+    lv_group_focus_obj(go);
+    s_pause_panel = p;
+}
+
+static void pause_icon_clicked(lv_event_t *e)
+{
+    pause_run(false);
+}
+
+static void set_hints(bool on)
+{
+    s_hints = on;
+    view_set_hints(s_view, s_hints);
+    if (s_hint_icon) {
+        if (on) lv_obj_add_flag(s_hint_icon, LV_OBJ_FLAG_HIDDEN);
+        else lv_obj_remove_flag(s_hint_icon, LV_OBJ_FLAG_HIDDEN);
+    }
+    if (s_hint_toast) {
+        char t[48];
+        snprintf(t, sizeof(t), "%s  %s", on ? LV_SYMBOL_EYE_OPEN : LV_SYMBOL_EYE_CLOSE, tr(on ? S_HINTS_ON : S_HINTS_OFF));
+        theme_set_text(lv_obj_get_child(s_hint_toast, 0), t);
+        lv_obj_set_width(s_hint_toast, view_text_width(t, FONT_12) + 24);
+        lv_obj_align(s_hint_toast, LV_ALIGN_TOP_MID, 0, STRIP_Y - 26);
+        lv_obj_remove_flag(s_hint_toast, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_move_foreground(s_hint_toast);
+        s_hint_toast_ms = gui_now_ms();
+    }
+}
+
+static void hint_icon_clicked(lv_event_t *e)
+{
+    set_hints(true);
 }
 
 static void instrument_step(int d)
@@ -221,10 +343,20 @@ static void octave_advice(uint8_t pitch)
 static void midi(uint8_t status, uint8_t d1, uint8_t d2, uint32_t t)
 {
     if (s_ending || practice_finished(run())) return;
+    if (s_pause_panel) {
+        // Paused: new keys count for nothing (and aren't shown as wrong ones later);
+        // keys let go end their notes at the pause
+        if ((status & 0xF0) == 0x80 || ((status & 0xF0) == 0x90 && d2 == 0)) {
+            s_down[d1 & 0x7F] = false;
+            practice_note_off(run(), d1 & 0x7F, t);   // a held note ends at the pause
+        }
+        return;
+    }
     uint8_t type = status & 0xF0;
     d1 &= 0x7F;
     if (type == 0x90 && d2 > 0) {
         s_down[d1] = true;
+        s_down_ms[d1] = t;
         uint32_t hits = run()->stats.hit;
         practice_note_on(run(), d1, d2, t);
         if (run()->cfg.mode != PRACTICE_FREE) octave_advice(d1);
@@ -254,10 +386,30 @@ static void midi(uint8_t status, uint8_t d1, uint8_t d2, uint32_t t)
 
 static bool key(uint32_t k)
 {
+    if (k == GUI_KEY_PLAY) {                    // the keyboard's Play: pause / go on
+        if (s_pause_panel) resume_run();
+        else pause_run(false);
+        return true;
+    }
+    if (s_pause_panel) {
+        // The panel's buttons take next/prev/enter; Stop again finishes
+        if (k == LV_KEY_ESC) {
+            end_run();
+            return true;
+        }
+        if (k == LV_KEY_LEFT || k == LV_KEY_UP) k = LV_KEY_PREV;
+        if (k == LV_KEY_RIGHT || k == LV_KEY_DOWN) k = LV_KEY_NEXT;
+        return false;
+    }
     switch (k) {
     case LV_KEY_ESC:
     case LV_KEY_ENTER:
-        end_run();
+        pause_run(false);
+        break;
+    case LV_KEY_UP:
+    case LV_KEY_DOWN:
+        // Key hints on/off for this mode (song modes)
+        if (run()->cfg.mode != PRACTICE_FREE) set_hints(!s_hints);
         break;
     case LV_KEY_NEXT:
     case LV_KEY_RIGHT:
@@ -279,17 +431,7 @@ static bool key(uint32_t k)
 // when the run ends (no flash write while playing: it would stall the audio)
 static void strip_long_pressed(lv_event_t *e)
 {
-    s_hints = !s_hints;
-    view_set_hints(s_view, s_hints);
-    if (s_hint_toast) {
-        char t[48];
-        snprintf(t, sizeof(t), "%s  %s", s_hints ? LV_SYMBOL_EYE_OPEN : LV_SYMBOL_EYE_CLOSE,
-                 tr(s_hints ? S_HINTS_ON : S_HINTS_OFF));
-        theme_set_text(lv_obj_get_child(s_hint_toast, 0), t);
-        lv_obj_remove_flag(s_hint_toast, LV_OBJ_FLAG_HIDDEN);
-        lv_obj_move_foreground(s_hint_toast);
-        s_hint_toast_ms = gui_now_ms();
-    }
+    set_hints(!s_hints);
 }
 
 static void song_range(const song_t *s, int *lo, int *hi)
@@ -438,6 +580,9 @@ static void create(lv_obj_t *scr)
     s_instr_name = NULL;
     s_hint_toast = NULL;
     s_oct_toast = NULL;
+    s_pause_panel = s_pause_why = s_hint_icon = NULL;
+    s_kbd_was_on = g_state.usb_state == USB_STATE_CONNECTED;
+    memset(s_auto_pitch, 0, sizeof(s_auto_pitch));
     s_oct_count = 0;
     s_hints = false;
     memset(s_down, 0, sizeof(s_down));
@@ -446,6 +591,7 @@ static void create(lv_obj_t *scr)
     lv_obj_remove_flag(s_bar.wifi, LV_OBJ_FLAG_CLICKABLE);    // a tap on the bar ends the run instead
     lv_obj_add_flag(s_bar.bar, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(s_bar.bar, bar_clicked, LV_EVENT_CLICKED, NULL);
+    status_bar_add_icon(&s_bar, LV_SYMBOL_PAUSE, COL_TEXT, pause_icon_clicked);
 
     if (mode == PRACTICE_FREE) {
         create_free(scr);
@@ -469,8 +615,11 @@ static void create(lv_obj_t *scr)
     song_range(song, &lo, &hi);
     keystrip_create(&s_keys, scr, keystrip_fit(lo, hi));
     s_keys.key_fifths = song ? song->key_fifths : 0;
+    // Hints off shows a crossed eye in the status bar (tap: on again)
+    s_hint_icon = status_bar_add_icon(&s_bar, LV_SYMBOL_EYE_CLOSE, COL_SUN, hint_icon_clicked);
     s_hints = library_hint_modes() & (1 << mode);
     view_set_hints(s_view, s_hints);
+    if (s_hints) lv_obj_add_flag(s_hint_icon, LV_OBJ_FLAG_HIDDEN);
     lv_obj_add_flag(s_keys.box, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(s_keys.box, strip_long_pressed, LV_EVENT_LONG_PRESSED, NULL);
     s_hint_toast = theme_rect(scr, 100, STRIP_Y - 26, 120, 22, COL_SURFACE2, 11);
@@ -510,11 +659,24 @@ static void accompaniment(void)
         if (s_auto[i] == 0) {
             midi_post(0x90, n->pitch, AUTO_VEL);
             s_auto[i] = 1;
+            s_auto_pitch[n->pitch] = 1;
         }
         if (pos >= (int32_t)(n->start + n->dur)) {
-            midi_post(0x80, n->pitch, 0);
+            auto_off(n->pitch);
             s_auto[i] = 2;
         }
+    }
+}
+
+// Toasts shown long enough (signed: one may have been shown after `now` was taken)
+static void hide_toasts(uint32_t now)
+{
+    if (s_hint_toast && !lv_obj_has_flag(s_hint_toast, LV_OBJ_FLAG_HIDDEN) &&
+        (int32_t)(now - s_hint_toast_ms) > 1200) {
+        lv_obj_add_flag(s_hint_toast, LV_OBJ_FLAG_HIDDEN);
+    }
+    if (s_oct_toast && !lv_obj_has_flag(s_oct_toast, LV_OBJ_FLAG_HIDDEN) && (int32_t)(now - s_oct_toast_ms) > 3000) {
+        lv_obj_add_flag(s_oct_toast, LV_OBJ_FLAG_HIDDEN);
     }
 }
 
@@ -592,10 +754,12 @@ static void frame_free(const practice_t *r)
             }
         }
     }
-    snprintf(buf, sizeof(buf), tr(S_VOICES), g_state.active_voices);
+#if GUI_PERF
+    snprintf(buf, sizeof(buf), tr(S_VOICES), g_state.active_voices);   // developer numbers
     theme_set_text(s_bottom.l[0], buf);
     snprintf(buf, sizeof(buf), "cpu %d%%", g_state.cpu_pct);
     theme_set_text(s_bottom.l[1], buf);
+#endif
     if (g_state.slider_pct >= 0) snprintf(buf, sizeof(buf), LV_SYMBOL_KEYBOARD " %d%%", g_state.slider_pct);
     else buf[0] = '\0';
     theme_set_text(s_bottom.l[2], g_state.sustain ? tr(S_PEDAL) : buf);
@@ -631,18 +795,35 @@ static void frame_countin(int32_t pos)
 static void frame(uint32_t now)
 {
     practice_t *r = run();
+    // Keyboard taken away mid-song: pause (the "plug in" notice covers the screen). Only
+    // the change counts: playing without a keyboard (web test keys) must still work.
+    bool kbd_on = g_state.usb_state == USB_STATE_CONNECTED;
+    if (s_kbd_was_on && !kbd_on && !s_pause_panel && !s_ending && !practice_finished(r)) pause_run(true);
+    s_kbd_was_on = kbd_on;
+    if (s_pause_panel) {
+        if (s_pause_why && kbd_on) theme_set_text(s_pause_why, "");
+        status_bar_update(&s_bar);
+        update_keys(r);                         // keys let go during the pause show up
+        hide_toasts(now);
+        return;
+    }
+    // A key-up the GUI never heard of (its queue overflowed while it was busy): the
+    // synth knows the key is up, so let go of it here too
+    for (int p = 0; p < 128; p++) {
+        // (signed: a key that arrived during this frame's events is newer than `now`)
+        if (s_down[p] && (int32_t)(now - s_down_ms[p]) > 300 && !s_auto_pitch[p] &&
+            !(g_state.notes_down[p >> 5] & (1u << (p & 31)))) {
+            s_down[p] = false;
+            practice_note_off(r, (uint8_t)p, now);
+        }
+    }
     practice_tick(r, now);
     if (practice_finished(r) && !s_ending) {
         end_run();
         return;
     }
     status_bar_update(&s_bar);
-    if (s_hint_toast && !lv_obj_has_flag(s_hint_toast, LV_OBJ_FLAG_HIDDEN) && now - s_hint_toast_ms > 1200) {
-        lv_obj_add_flag(s_hint_toast, LV_OBJ_FLAG_HIDDEN);
-    }
-    if (s_oct_toast && !lv_obj_has_flag(s_oct_toast, LV_OBJ_FLAG_HIDDEN) && now - s_oct_toast_ms > 3000) {
-        lv_obj_add_flag(s_oct_toast, LV_OBJ_FLAG_HIDDEN);
-    }
+    hide_toasts(now);
     accompaniment();
     update_keys(r);
     if (r->cfg.mode == PRACTICE_FREE) {
@@ -739,6 +920,7 @@ static void leave(void)
     s_countin = NULL;
     s_hint_toast = NULL;
     s_oct_toast = NULL;
+    s_pause_panel = s_pause_why = s_hint_icon = NULL;
 }
 
 const gui_screen_t scr_play = {.create = create, .frame = frame, .midi = midi, .key = key, .leave = leave};

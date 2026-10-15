@@ -9,6 +9,7 @@
 #include "synth.h"
 #include "gui_internal.h"
 #include "theme.h"
+#include "views.h"
 #include "widgets.h"
 
 #define HISTORY_BARS 6
@@ -20,8 +21,15 @@ static void again_clicked(lv_event_t *e)
 
 static void next_clicked(lv_event_t *e)
 {
+    // The next song that opens (one that can't be read is skipped)
     int n = library_count();
-    if (n > 0 && gui_select_song((g_gui.song_idx + 1) % n)) gui_show(SCR_PLAY);
+    for (int k = 1; k <= n; k++) {
+        if (gui_select_song((g_gui.song_idx + k) % n)) {
+            gui_show(SCR_PLAY);
+            return;
+        }
+    }
+    gui_toast(tr(S_CANT_OPEN));
 }
 
 static void home_clicked(lv_event_t *e)
@@ -113,6 +121,7 @@ static void create(lv_obj_t *scr)
     status_bar_create(&bar, scr, theme_mode_caps(mode), theme_mode_color(mode), free_play ? tr(S_DONE) : buf);
     snprintf(buf, sizeof(buf), "%lu:%02lu", (unsigned long)(r->elapsed_s / 60), (unsigned long)(r->elapsed_s % 60));
     status_bar_set_info(&bar, buf);
+    lv_obj_remove_flag(bar.wifi, LV_OBJ_FLAG_CLICKABLE);   // a stray tap must not leave the results
 
     // Ring: right notes for songs, notes per minute for free play
     lv_obj_t *arc = lv_arc_create(scr);
@@ -128,7 +137,8 @@ static void create(lv_obj_t *scr)
     lv_obj_set_style_arc_width(arc, 7, LV_PART_INDICATOR);
     int value = free_play ? (int)(sum.notes_per_min + 0.5f) : (r->accuracy < 0 ? 0 : r->accuracy);
     lv_arc_set_range(arc, 0, 100);
-    lv_arc_set_value(arc, value > 100 ? 100 : value);
+    // Free play: notes per minute is no percentage, so the ring stays empty around it
+    lv_arc_set_value(arc, free_play ? 0 : value > 100 ? 100 : value);
     snprintf(buf, sizeof(buf), free_play ? "%d" : "%d%%", value);
     lv_obj_t *v = theme_label(arc, FONT_20, COL_TEXT, buf);
     lv_obj_align(v, LV_ALIGN_CENTER, 0, -5);
@@ -173,7 +183,8 @@ static void create(lv_obj_t *scr)
     char cheer_buf[80];
     if (name[0]) snprintf(cheer_buf, sizeof(cheer_buf), "%s, %s!", cheer, name);
     else snprintf(cheer_buf, sizeof(cheer_buf), "%s!", cheer);
-    lv_obj_t *h = theme_label(scr, FONT_20, COL_SUN, cheer_buf);
+    // Too long with the name (other languages): a size smaller, the name stays
+    lv_obj_t *h = theme_label(scr, view_text_width(cheer_buf, FONT_20) > 186 ? FONT_16 : FONT_20, COL_SUN, cheer_buf);
     lv_obj_set_pos(h, 128, 26);
     lv_obj_set_width(h, 186);
     lv_label_set_long_mode(h, LV_LABEL_LONG_DOT);

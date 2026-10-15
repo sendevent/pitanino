@@ -76,11 +76,13 @@ static void handle_packet(const uint8_t *p)
     // uses them for navigation.
     // The GUI needs key presses (and the buttons on cable 1), not wheel or aftertouch
     // streams that could crowd note-offs out of its queue
+    // The sound first (it must never wait), then the screen
     uint8_t type = m.status & 0xF0;
+    if (m.cable == 0) {
+        g_state.midi_count++;
+        midi_post(m.status, m.d1, m.d2);
+    }
     if (m.cable != 0 || type == 0x80 || type == 0x90) gui_post_midi(m.cable, m.status, m.d1, m.d2);
-    if (m.cable != 0) return;
-    g_state.midi_count++;
-    midi_post(m.status, m.d1, m.d2);
 }
 
 static void submit_in(void)

@@ -25,6 +25,10 @@ typedef enum {
 } gui_run_t;
 gui_run_t gui_run(void (*fn)(void *arg), void *arg, uint32_t timeout_ms);
 
+// The song is being played right now (or its record signed): it must not be deleted
+// under the child's hands. GUI task only.
+bool gui_song_in_use(const char *name);
+
 // The song library changed (upload/delete): keep the chosen song, refresh lists.
 // GUI task only (call it from a gui_run function).
 void gui_library_changed(void);

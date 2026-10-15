@@ -8,6 +8,7 @@
 #include "library.h"
 #include "gui_internal.h"
 #include "theme.h"
+#include "views.h"
 #include "widgets.h"
 
 static void back_clicked(lv_event_t *e)
@@ -38,6 +39,8 @@ static void create(lv_obj_t *scr)
     const char *ssid = g_state.wifi_ssid;
     bool up = g_state.wifi_state == WIFI_STATE_UP;
     lv_obj_t *net = theme_label(hdr, FONT_12, COL_DIM, ssid[0] ? ssid : tr(S_NO_WIFI_SET));
+    lv_obj_set_width(net, LV_MIN(view_text_width(lv_label_get_text(net), FONT_12) + 2, 110));
+    lv_label_set_long_mode(net, LV_LABEL_LONG_DOT);     // a long network name stays off the title
     lv_obj_align(net, LV_ALIGN_RIGHT_MID, -8, 0);
     lv_obj_t *wi = theme_label(hdr, FONT_12, wifi_color(), LV_SYMBOL_WIFI);
     lv_obj_align_to(wi, net, LV_ALIGN_OUT_LEFT_MID, -6, 0);

@@ -17,7 +17,7 @@ lv_color_t wifi_color(void)
     switch (g_state.wifi_state) {
     case WIFI_STATE_UP: return COL_TEAL;
     case WIFI_STATE_CONNECTING: return COL_DIM;
-    case WIFI_STATE_SKIPPED: return COL_RED;
+    case WIFI_STATE_SKIPPED: return COL_DIM;      // off on purpose (weak power): no alarm
     default: return COL_LINE;
     }
 }
@@ -72,6 +72,16 @@ void status_bar_create(status_bar_t *sb, lv_obj_t *parent, const char *left, lv_
     lv_obj_set_width(sb->vol, size.x + 2);
     lv_obj_set_style_text_align(sb->vol, LV_TEXT_ALIGN_RIGHT, 0);
     status_bar_update(sb);
+}
+
+lv_obj_t *status_bar_add_icon(status_bar_t *sb, const char *symbol, lv_color_t color, lv_event_cb_t cb)
+{
+    lv_obj_t *l = theme_label(sb->bar, FONT_12, color, symbol);
+    lv_obj_add_flag(l, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_ext_click_area(l, 8);
+    if (cb) lv_obj_add_event_cb(l, cb, LV_EVENT_CLICKED, NULL);
+    lv_obj_move_to_index(l, lv_obj_get_index(sb->wifi));
+    return l;
 }
 
 void status_bar_set_info(status_bar_t *sb, const char *text)
@@ -165,10 +175,11 @@ void bottom_bar_create(bottom_bar_t *bb, lv_obj_t *parent)
     bb->bar = theme_rect(parent, 0, BOTTOM_Y, 320, 240 - BOTTOM_Y, COL_BAR, 0);
     lv_obj_t *row = theme_box(bb->bar);
     lv_obj_set_pos(row, 6, 0);
-    lv_obj_set_size(row, 200, 240 - BOTTOM_Y);
+    // Room for three counters in the longer languages; the right label is short
+    lv_obj_set_size(row, 250, 240 - BOTTOM_Y);
     lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_column(row, 8, 0);
+    lv_obj_set_style_pad_column(row, 7, 0);
     for (int i = 0; i < 3; i++) bb->l[i] = theme_label(row, FONT_12, COL_TEXT, "");
     bb->right = theme_label(bb->bar, FONT_10, COL_DIM, "");
     lv_obj_align(bb->right, LV_ALIGN_RIGHT_MID, -6, 0);

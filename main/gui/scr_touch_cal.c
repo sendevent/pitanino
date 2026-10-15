@@ -23,7 +23,7 @@
 
 static const int s_px[N_POINTS] = {20, 300, 300, 20}, s_py[N_POINTS] = {20, 20, 220, 220};
 
-static lv_obj_t *s_scr, *s_cross, *s_title, *s_sub, *s_dot, *s_buttons, *s_save, *s_dots[N_POINTS];
+static lv_obj_t *s_scr, *s_cross, *s_title, *s_sub, *s_dot, *s_buttons, *s_save, *s_hint, *s_dots[N_POINTS];
 static int s_step;                              // target being tapped; N_POINTS = trying it out
 static uint16_t s_rx[N_POINTS], s_ry[N_POINTS];
 static uint16_t s_sx[MAX_SAMPLES], s_sy[MAX_SAMPLES];
@@ -64,6 +64,7 @@ static void restart(const char *why)
     theme_set_text(s_sub, tr(S_FINGERNAIL));
     lv_obj_add_flag(s_buttons, LV_OBJ_FLAG_HIDDEN);
     lv_obj_add_flag(s_dot, LV_OBJ_FLAG_HIDDEN);
+    if (s_hint) lv_obj_remove_flag(s_hint, LV_OBJ_FLAG_HIDDEN);
     show_step();
 }
 
@@ -112,6 +113,7 @@ static void tap_done(void)
     theme_set_text_color(s_title, COL_TEXT);
     theme_set_text(s_sub, tr(S_THEN_SAVE));
     lv_obj_remove_flag(s_buttons, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_add_flag(s_hint, LV_OBJ_FLAG_HIDDEN);       // keys now move between the buttons
     lv_group_focus_obj(s_save);
 }
 
@@ -143,7 +145,8 @@ static void create(lv_obj_t *scr)
     lv_obj_set_style_pad_column(row, 8, 0);
     for (int i = 0; i < N_POINTS; i++) s_dots[i] = theme_rect(row, 0, 0, 10, 10, COL_LINE, LV_RADIUS_CIRCLE);
     lv_obj_align(row, LV_ALIGN_TOP_MID, 0, 64);
-    lv_obj_t *hint = theme_label(scr, FONT_10, COL_MUTE, tr(S_ANY_KEY_CANCELS));
+    lv_obj_t *hint = theme_label(scr, FONT_12, COL_DIM, tr(S_ANY_KEY_CANCELS));
+    s_hint = hint;
     lv_obj_align(hint, LV_ALIGN_TOP_MID, 0, 128);
 
     // Save / Redo / Cancel, shown once the new calibration is in use

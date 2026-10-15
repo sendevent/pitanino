@@ -29,6 +29,7 @@ typedef struct {
     bool fb_hit;
     int fb_lane;
     const char *fb_text;
+    bool fb_great;                  // the colour goes by the kind of hit, not by the word
 } game_ctx_t;
 
 static uint32_t now_ms(void)
@@ -175,7 +176,7 @@ static void draw_cb(lv_event_t *e)
 
     // Great! / Good / Miss
     if (c->fb_text && since < WORD_MS) {
-        lv_color_t fc = !c->fb_hit ? COL_RED : c->fb_text[0] == 'G' && c->fb_text[1] == 'r' ? COL_SUN : COL_TEAL;
+        lv_color_t fc = !c->fb_hit ? COL_RED : c->fb_great ? COL_SUN : COL_TEAL;
         view_text(layer, c->fb_text, ox + HIT_X + 10, oy + 4 - (int)(since / 60), 100, FONT_16, fc, LV_TEXT_ALIGN_LEFT);
     }
 }
@@ -191,7 +192,8 @@ void game_view_feedback(lv_obj_t *view, bool hit, int timing_ms, int pitch)
     int a = abs(timing_ms);
     // Great / Good / OK by thirds of the level's timing window (200 ms: 60 / 130)
     int win = c->common.run && c->common.run->cfg.window_ms ? c->common.run->cfg.window_ms : 200;
-    c->fb_text = tr(!hit ? S_FB_MISS : a < win * 3 / 10 ? S_FB_GREAT : a < win * 13 / 20 ? S_FB_GOOD : S_FB_OK);
+    c->fb_great = hit && a < win * 3 / 10;
+    c->fb_text = tr(!hit ? S_FB_MISS : c->fb_great ? S_FB_GREAT : a < win * 13 / 20 ? S_FB_GOOD : S_FB_OK);
 }
 
 static void delete_cb(lv_event_t *e)

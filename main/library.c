@@ -407,6 +407,34 @@ esp_err_t library_set_lang(uint8_t lang)
     return save_u8("lang", lang);
 }
 
+void library_last_choice(char *song, size_t len, uint8_t *mode)
+{
+    song[0] = '\0';
+    *mode = 0;
+    nvs_handle_t h;
+    if (nvs_open(NVS_NS, NVS_READONLY, &h) != ESP_OK) return;
+    size_t n = len;
+    if (nvs_get_str(h, "last_song", song, &n) != ESP_OK) song[0] = '\0';
+    if (nvs_get_u8(h, "last_mode", mode) != ESP_OK || *mode >= PRACTICE_MODE_COUNT) *mode = 0;
+    nvs_close(h);
+}
+
+void library_set_last_choice(const char *song, uint8_t mode)
+{
+    // Written only when it changes (flash wear; and never while a song plays)
+    static char s_song[LIBRARY_NAME_LEN];
+    static int s_mode = -1;
+    if (strcmp(s_song, song) == 0 && s_mode == mode) return;
+    nvs_handle_t h;
+    if (nvs_open(NVS_NS, NVS_READWRITE, &h) != ESP_OK) return;
+    if (nvs_set_str(h, "last_song", song) == ESP_OK && nvs_set_u8(h, "last_mode", mode) == ESP_OK &&
+        nvs_commit(h) == ESP_OK) {
+        strlcpy(s_song, song, sizeof(s_song));
+        s_mode = mode;
+    }
+    nvs_close(h);
+}
+
 uint8_t library_game(void)
 {
     return s_game;

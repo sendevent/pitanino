@@ -269,6 +269,7 @@ static voice_t *pick_voice(uint8_t note)
 
 static void note_on(uint8_t note, uint8_t vel)
 {
+    set_key_bit(note, true);           // the key is down even if no sample covers it
     const patch_t *p = &s_patches[s_avail[s_patch]];
     const piano_zone_t *zone = NULL;
     if (p->type == PATCH_SAMPLE) {
@@ -339,8 +340,6 @@ static void note_on(uint8_t note, uint8_t vel)
     float ang = (pan + 1.0f) * (float)M_PI / 4.0f;
     v->pan_l = cosf(ang) * 1.414f;
     v->pan_r = sinf(ang) * 1.414f;
-
-    set_key_bit(note, true);
 }
 
 static void release_voice(voice_t *v)

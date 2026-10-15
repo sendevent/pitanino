@@ -36,6 +36,8 @@ void status_bar_create(status_bar_t *sb, lv_obj_t *parent, const char *left, lv_
 void status_bar_set_info(status_bar_t *sb, const char *text);
 // Keyboard indicator: shows the instrument (connected) or "no keys" in red
 void status_bar_show_keyboard(status_bar_t *sb, bool show);
+// A small tappable icon in the status bar, before the Wi-Fi icon (pause, hints)
+lv_obj_t *status_bar_add_icon(status_bar_t *sb, const char *symbol, lv_color_t color, lv_event_cb_t cb);
 // Game lives: max hearts, lives of them whole (red), the rest broken (grey); -1 hides
 void status_bar_set_lives(status_bar_t *sb, int lives, int max);
 // The last heart blinks (on = shown): call every frame while one life is left

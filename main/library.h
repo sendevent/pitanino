@@ -109,6 +109,9 @@ esp_err_t library_set_note_names(uint8_t mode);
 #define LIBRARY_GAME_SPEEDUP   0x08    // faster with every 10 hits in a row
 #define LIBRARY_GAME_DEFAULT   (LIBRARY_GAME_NORMAL | LIBRARY_GAME_SOUNDS)
 uint8_t library_game(void);
+// The song and mode chosen last (kept over restarts); "" / 0 none
+void library_last_choice(char *song, size_t len, uint8_t *mode);
+void library_set_last_choice(const char *song, uint8_t mode);
 esp_err_t library_set_game(uint8_t game);
 
 // Touch calibration (own NVS key); false when the panel was never calibrated

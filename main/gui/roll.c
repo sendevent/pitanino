@@ -193,6 +193,12 @@ lv_obj_t *roll_view_create(lv_obj_t *parent, int x, int y, int w, int h, const s
         if (nw > c->gutter_w) c->gutter_w = nw;
         c->n_lanes++;
     }
+    // Pitches beyond the lanes shown go on the top or bottom lane: every note to play
+    // stays visible (the key strip and its edge chips tell which key it is)
+    for (int i = 0; i < n && c->n_lanes > 0; i++) {
+        if (c->lane_of[list[i]] >= 0) continue;
+        c->lane_of[list[i]] = (int8_t)(list[i] > c->lane_pitch[0] ? 0 : c->n_lanes - 1);
+    }
     lv_obj_t *o = lv_obj_create(parent);
     lv_obj_remove_style_all(o);
     lv_obj_remove_flag(o, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);

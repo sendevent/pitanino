@@ -236,6 +236,10 @@ typedef struct {
 static void delete_job(void *arg)
 {
     delete_job_t *j = arg;
+    if (gui_song_in_use(j->name)) {
+        j->result = ESP_ERR_INVALID_STATE;
+        return;
+    }
     j->result = library_delete(j->name);
     if (j->result == ESP_OK) gui_library_changed();
 }
@@ -255,7 +259,8 @@ static esp_err_t songs_delete(httpd_req_t *req)
         return send_error(req, "503 Service Unavailable", "busy, try again");
     }
     esp_err_t res = j->result == ESP_OK ? send_json(req, "{\"ok\":true}")
-                                        : send_error(req, "400 Bad Request", "cannot delete that song");
+                    : j->result == ESP_ERR_INVALID_STATE ? send_error(req, "409 Conflict", "it is being played right now")
+                                                         : send_error(req, "400 Bad Request", "cannot delete that song");
     free(j);
     return res;
 }

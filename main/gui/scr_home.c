@@ -14,6 +14,7 @@
 
 static status_bar_t s_bar;
 static lv_obj_t *s_week;
+static lv_obj_t *s_gear, *s_tile[4], *s_song_row;     // for up/down through the 2x2 tiles
 static int s_week_shown;
 
 typedef struct {
@@ -53,6 +54,15 @@ static void build_week(void)
     lv_obj_clean(s_week);
     int mask = library_week_mask();
     s_week_shown = mask;
+    if (!library_storage_ok()) {
+        // No storage partition: say so instead of an empty week that never fills
+        lv_obj_t *l = theme_label(s_week, FONT_10, COL_DIM, tr(S_NOT_SAVED));
+        lv_obj_set_width(l, 104);
+        lv_label_set_long_mode(l, LV_LABEL_LONG_WRAP);
+        lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_RIGHT, 0);
+        lv_obj_align(l, LV_ALIGN_TOP_RIGHT, 0, 2);
+        return;
+    }
     if (mask < 0) {
         // No clock (no network): which day it is is unknown, count the runs instead
         char buf[48];
@@ -73,7 +83,7 @@ static void build_week(void)
     lv_obj_t *l = theme_label(s_week, FONT_10, COL_DIM, buf);
     lv_obj_align(l, LV_ALIGN_TOP_RIGHT, 0, 0);
     for (int d = 0; d < 7; d++) {
-        int x = 96 - (6 - d) * 13 - 10;
+        int x = 102 - (6 - d) * 13 - 10;   // right-aligned in the box
         bool done = (mask >> d) & 1;
         lv_obj_t *dot = theme_rect(s_week, x, 16, 10, 10, done ? COL_TEAL : COL_LINE, LV_RADIUS_CIRCLE);
         if (d == today && done) {
@@ -109,6 +119,7 @@ static void create(lv_obj_t *scr)
     lv_obj_set_pos(theme_label(scr, FONT_12, COL_DIM, tr(S_WHAT_TO_PLAY)), 48, 44);
 
     lv_obj_t *gear = theme_button(scr, COL_SURFACE2);
+    s_gear = gear;
     lv_obj_set_pos(gear, 182, 28);
     lv_obj_set_size(gear, 28, 26);
     lv_obj_set_style_radius(gear, 8, 0);
@@ -116,8 +127,8 @@ static void create(lv_obj_t *scr)
     lv_obj_add_event_cb(gear, settings_clicked, LV_EVENT_CLICKED, NULL);
 
     s_week = theme_box(scr);
-    lv_obj_set_pos(s_week, 216, 23);
-    lv_obj_set_size(s_week, 98, 40);
+    lv_obj_set_pos(s_week, 210, 23);
+    lv_obj_set_size(s_week, 104, 40);
     build_week();
 
     // 2x2 mode tiles; the last mode used has the focus
@@ -125,6 +136,7 @@ static void create(lv_obj_t *scr)
     for (int i = 0; i < 4; i++) {
         const tile_t *t = &s_tiles[i];
         lv_obj_t *b = theme_button(scr, COL_SURFACE);
+        s_tile[i] = b;
         lv_obj_set_pos(b, 8 + (i % 2) * 156, 68 + (i / 2) * 66);
         lv_obj_set_size(b, 148, 60);
         lv_obj_t *disc = theme_rect(b, 10, 15, 30, 30, theme_mode_color(t->mode), LV_RADIUS_CIRCLE);
@@ -146,6 +158,7 @@ static void create(lv_obj_t *scr)
 
     // The chosen song (tap to change) with its best result
     lv_obj_t *row = theme_button(scr, COL_SURFACE);
+    s_song_row = row;
     lv_obj_set_pos(row, 8, 202);
     lv_obj_set_size(row, 304, 33);
     lv_obj_add_event_cb(row, songs_clicked, LV_EVENT_CLICKED, NULL);
@@ -160,9 +173,15 @@ static void create(lv_obj_t *scr)
         lv_obj_set_pos(t, 34, 14);
         lv_obj_set_width(t, 150);
         lv_label_set_long_mode(t, LV_LABEL_LONG_DOT);
+        // The best for the mode picked here (Game: at its level); Free play has no
+        // score, so it shows the best of any mode
         int best = -1;
-        for (int m = 1; m < 4; m++) {
-            if (e->best[m] > best) best = e->best[m];
+        if (g_gui.mode == PRACTICE_FREE) {
+            for (int m = 1; m < 4; m++) {
+                if (e->best[m] > best) best = e->best[m];
+            }
+        } else {
+            best = library_best(e, g_gui.mode, LIBRARY_GAME_LEVEL(library_game()));
         }
         if (best >= 0) {
             snprintf(buf, sizeof(buf), tr(S_BEST_PCT), best);
@@ -195,4 +214,22 @@ static void frame(uint32_t now)
     }
 }
 
-const gui_screen_t scr_home = {.create = create, .frame = frame};
+// Up and down move through the tiles as they look (2 x 2), not along the focus order
+static bool key(uint32_t k)
+{
+    if (k != LV_KEY_UP && k != LV_KEY_DOWN) return false;
+    lv_obj_t *f = lv_group_get_focused(lv_group_get_default());
+    int i = -1;
+    for (int t = 0; t < 4; t++) {
+        if (s_tile[t] == f) i = t;
+    }
+    lv_obj_t *to = NULL;
+    if (i >= 0) to = k == LV_KEY_UP ? (i >= 2 ? s_tile[i - 2] : s_gear) : (i < 2 ? s_tile[i + 2] : s_song_row);
+    else if (f == s_gear && k == LV_KEY_DOWN) to = s_tile[0];
+    else if (f == s_song_row && k == LV_KEY_UP) to = s_tile[2];
+    if (!to) return false;                  // elsewhere: the usual previous / next
+    lv_group_focus_obj(to);
+    return true;
+}
+
+const gui_screen_t scr_home = {.create = create, .frame = frame, .key = key};

@@ -140,9 +140,83 @@ static void test_note_names(void)
     i18n_set_lang(LANG_EN);
 }
 
+// The printf conversions each text must have (the C call sites pass these types). A
+// change here needs the call site checked too: changing all three languages the same
+// way would otherwise pass the "languages agree" test and break the call.
+static const struct {
+    i18n_str_t id;
+    const char *conv;
+} s_formats[] = {
+    {S_RUNS_SO_FAR, "%ld"},
+    {S_DAYS_THIS_WEEK, "%ld"},
+    {S_HI_NAME, "%s"},
+    {S_SONG_N_OF, "%d %d"},
+    {S_BEST_PCT, "%d"},
+    {S_CHOOSE_SONG, "%d"},
+    {S_FOR_MODE, "%s"},
+    {S_N_SONGS, "%ld"},
+    {S_N_SONGS_ON_DEVICE, "%ld"},
+    {S_MB_FREE, "%.1f"},
+    {S_USB_INTO_PORT, "%s"},
+    {S_OCTAVE_HIGH, "%s %ld"},
+    {S_OCTAVE_LOW, "%s %ld"},
+    {S_FASTER, "%d"},
+    {S_COUNTIN_INFO, "%d %d %d"},
+    {S_SOUND_N_OF, "%d %d"},
+    {S_VOICES, "%d"},
+    {S_COUNTIN_BARS, "%ld"},
+    {S_HITS_N, "%lu"},
+    {S_MISSED_N, "%lu"},
+    {S_STREAK_N, "%lu"},
+    {S_SHORT_N, "%lu"},
+    {S_RIGHT_N, "%lu"},
+    {S_LONG_N, "%lu"},
+    {S_BAR_N, "%lu %lu"},
+    {S_BEST_SO_FAR, "%d"},
+    {S_LAST_RUNS, "%ld"},
+    {S_NEW_RECORD, "%lu"},
+    {S_RECORD_BY, "%lu %s"},
+    {S_RECORD, "%lu"},
+    {S_OF_N, "%d"},
+};
+
+static void format_of(const char *t, char *out, size_t len)
+{
+    size_t o = 0;
+    out[0] = '\0';
+    for (; *t && *t != '|'; t++) {
+        if (*t != '%') continue;
+        if (t[1] == '%') {
+            t++;
+            continue;
+        }
+        if (o && o + 1 < len) out[o++] = ' ';
+        do {
+            if (o + 1 < len) out[o++] = *t;
+        } while (*t && !strchr("dusfxc", *t++));
+        t--;
+        out[o] = '\0';
+    }
+}
+
+static void test_format_types(void)
+{
+    for (int id = 0; id < S_COUNT; id++) {
+        const char *want = "";
+        for (size_t k = 0; k < sizeof(s_formats) / sizeof(s_formats[0]); k++) {
+            if ((int)s_formats[k].id == id) want = s_formats[k].conv;
+        }
+        char got[64], msg[96];
+        format_of(tr_lang(LANG_EN, (i18n_str_t)id), got, sizeof(got));
+        snprintf(msg, sizeof(msg), "text %d: \"%s\"", id, tr_lang(LANG_EN, (i18n_str_t)id));
+        TEST_ASSERT_EQUAL_STRING_MESSAGE(want, got, msg);
+    }
+}
+
 void run_i18n_tests(void)
 {
     RUN_TEST(test_complete_and_formats_match);
+    RUN_TEST(test_format_types);
     RUN_TEST(test_plural_rules);
     RUN_TEST(test_trn_and_parts);
     RUN_TEST(test_note_names);

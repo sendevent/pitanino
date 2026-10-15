@@ -19,10 +19,15 @@ static void back_clicked(lv_event_t *e)
     gui_show(SCR_HOME);
 }
 
+static lv_obj_t *s_footer;
+
 static void song_clicked(lv_event_t *e)
 {
     int idx = (int)(intptr_t)lv_event_get_user_data(e);
-    if (!gui_select_song(idx)) return;
+    if (!gui_select_song(idx)) {
+        gui_toast(tr(S_CANT_OPEN));
+        return;
+    }
     gui_show(g_gui.after_songs == SCR_PLAY ? SCR_PLAY : SCR_HOME);
 }
 
@@ -102,15 +107,21 @@ static void mode_text(void)
 // the mode that will start)
 static void mode_clicked(lv_event_t *e)
 {
+    // Which results the list shows (the mode that starts stays the one picked on Home)
     s_mode = (practice_mode_t)((s_mode % 3) + 1);           // Follow -> Train -> Game -> Follow
-    if (g_gui.after_songs == SCR_PLAY) g_gui.mode = s_mode;
     mode_text();
     fill_list();
+    // The rows were added again at the end of the focus order: the footer goes after them
+    if (s_footer) {
+        lv_group_remove_obj(s_footer);
+        lv_group_add_obj(lv_group_get_default(), s_footer);
+    }
     lv_group_focus_obj(lv_event_get_target(e));
 }
 
 static void create(lv_obj_t *scr)
 {
+    s_footer = NULL;
     lv_obj_t *back;
     lv_obj_t *hdr = header_create(scr, tr(S_SONGS), back_clicked, &back);
     s_mode = g_gui.mode == PRACTICE_FREE ? PRACTICE_FOLLOW : g_gui.mode;
@@ -144,6 +155,7 @@ static void create(lv_obj_t *scr)
 
     // Footer: how to add songs (opens the Add songs screen)
     lv_obj_t *ft = theme_button(scr, COL_BAR);
+    s_footer = ft;
     lv_obj_set_style_radius(ft, 0, 0);
     lv_obj_set_style_outline_pad(ft, -2, LV_STATE_FOCUSED);
     lv_obj_set_pos(ft, 0, 214);

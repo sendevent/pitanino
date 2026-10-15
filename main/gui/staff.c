@@ -528,6 +528,9 @@ static void draw_cb(lv_event_t *e)
 static void free_buf(lv_draw_buf_t *b)
 {
     if (!b) return;
+    // If an image cache is ever turned on, it must not keep this (soon reused) address
+    lv_image_cache_drop(b);
+    lv_image_header_cache_drop(b);
     heap_caps_free(b->data);
     lv_free(b);
 }
