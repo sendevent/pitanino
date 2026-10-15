@@ -13,6 +13,7 @@ lv_color_t theme_mode_color(int mode)
     case 0: return COL_TEAL;
     case 1: return COL_SKY;
     case 2: return COL_SUN;
+    case 4: return COL_LILAC;            // Beetles
     default: return COL_PINK;
     }
 }
@@ -46,8 +47,9 @@ void theme_note_name(uint8_t pitch, int8_t key_fifths, bool with_octave, bool sh
 
 const char *theme_mode_caps(int mode)
 {
-    static const i18n_str_t ids[4] = {S_MODE_FREE_CAPS, S_MODE_FOLLOW_CAPS, S_MODE_TRAIN_CAPS, S_MODE_GAME_CAPS};
-    return tr(ids[(unsigned)mode < 4 ? mode : 0]);
+    static const i18n_str_t ids[5] = {S_MODE_FREE_CAPS, S_MODE_FOLLOW_CAPS, S_MODE_TRAIN_CAPS, S_MODE_GAME_CAPS,
+                                      S_MODE_BEETLES_CAPS};
+    return tr(ids[(unsigned)mode < 5 ? mode : 0]);
 }
 
 const char *theme_patch_name(int idx)
@@ -61,8 +63,8 @@ const char *theme_patch_name(int idx)
 
 const char *theme_mode_name(int mode)
 {
-    static const i18n_str_t ids[4] = {S_MODE_FREE, S_MODE_FOLLOW, S_MODE_TRAIN, S_MODE_GAME};
-    return tr(ids[(unsigned)mode < 4 ? mode : 0]);
+    static const i18n_str_t ids[5] = {S_MODE_FREE, S_MODE_FOLLOW, S_MODE_TRAIN, S_MODE_GAME, S_MODE_BEETLES};
+    return tr(ids[(unsigned)mode < 5 ? mode : 0]);
 }
 
 lv_obj_t *theme_box(lv_obj_t *parent)

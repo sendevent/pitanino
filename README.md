@@ -25,6 +25,7 @@ All four end with a summary and are kept in a history, so progress shows per son
 | **Follow** | The score scrolls on screen (one or two staves). By default it waits at each note until it is played; the next keys are hinted on the key strip. |
 | **Train** | Notes as bars as long as they should be held; a held key fills its bar and a chip says "keep holding" / "let go!"; played bars turn teal (right), yellow (too short) or coral (too long). |
 | **Game** | Note pills fly towards Pyta the mascot; catch them in time for points and combos. Levels Easy / Normal / Hard (timing window 300 / 200 / 120 ms, 7 / 5 / 3 hearts), catch and miss sounds, optional speed-up (+5 % per 10 hits in a row, up to +30 %), a finish line at the end. |
+| **Beetles** | Note reading: a beetle sits on the staff where a note is (or only its name is shown) and the child presses its key. Ten levels, from C-G around middle C to both clefs with sharps and flats; each opens the next at 90 % right first time and 3 s a note. Missed and slow notes come back more often. |
 
 Song modes start with a count-in that shows the first note. The summary shows the
 right-notes ring, the last runs, early / on time / late and short / ok / long counts,

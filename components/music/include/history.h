@@ -25,6 +25,8 @@ extern "C" {
 #define HISTORY_SONG_LEN 40
 #define HISTORY_LINE_MAX 224
 #define HISTORY_NAME_LEN 17                // player name, 16 characters + NUL
+#define HISTORY_MODE_BEETLES 4             // a Beetles round (after the practice modes)
+#define HISTORY_MODE_COUNT   5
 
 typedef struct {
     uint32_t seq;                      // run number on this device
@@ -41,7 +43,7 @@ typedef struct {
     uint32_t time;                     // Unix seconds when the run ended, 0 unknown
     uint16_t early, on_time, late;     // timed hits (practice_stats_t)
     uint16_t dur_short, dur_good, dur_long;
-    int8_t level;                      // game level 0..2, -1 other modes
+    int8_t level;                      // game level 0..2, Beetles level 0..15, -1 other modes
     char player[HISTORY_NAME_LEN];     // who played ("" unknown)
 } history_rec_t;
 

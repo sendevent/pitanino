@@ -154,6 +154,8 @@ static const struct {
     {S_BEST_PCT, "%d"},
     {S_CHOOSE_SONG, "%d"},
     {S_FOR_MODE, "%s"},
+    {S_BT_LEVEL, "%d"},
+    {S_BT_WHERE, "%s"},
     {S_N_SONGS, "%ld"},
     {S_N_SONGS_ON_DEVICE, "%ld"},
     {S_MB_FREE, "%.1f"},

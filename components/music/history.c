@@ -58,7 +58,7 @@ static int16_t na(int16_t v)
 
 size_t history_format(char *buf, size_t len, const history_rec_t *r)
 {
-    if (r->mode >= PRACTICE_MODE_COUNT || memchr(r->song, ';', strnlen(r->song, HISTORY_SONG_LEN)) ||
+    if (r->mode >= HISTORY_MODE_COUNT || memchr(r->song, ';', strnlen(r->song, HISTORY_SONG_LEN)) ||
         memchr(r->song, '\n', strnlen(r->song, HISTORY_SONG_LEN))) {
         if (len) buf[0] = '\0';
         return 0;
@@ -70,7 +70,7 @@ size_t history_format(char *buf, size_t len, const history_rec_t *r)
             return 0;
         }
     }
-    int level = r->level >= 0 && r->level <= 2 ? r->level : -1;
+    int level = r->level >= 0 && r->level <= 15 ? r->level : -1;
     int n = snprintf(buf, len, "%lu;%u;%s;%d;%d;%d;%d;%lu;%lu;%lu;%lu;%lu;%u;%u;%u;%u;%u;%u;%d;%.16s\n", (unsigned long)r->seq,
                      (unsigned)r->mode, r->song, na(r->accuracy), na(r->timing_ms), na(r->duration_pct), na(r->tempo_bpm),
                      (unsigned long)r->keys, (unsigned long)r->elapsed_s, (unsigned long)r->best_streak,
@@ -131,7 +131,7 @@ bool history_parse(const char *line, size_t len, history_rec_t *r)
     long long v;
     if (!num(&p, end, false, 0, 4294967295LL, &v) || !sep(&p, end)) return false;
     r->seq = (uint32_t)v;
-    if (!num(&p, end, false, 0, PRACTICE_MODE_COUNT - 1, &v) || !sep(&p, end)) return false;
+    if (!num(&p, end, false, 0, HISTORY_MODE_COUNT - 1, &v) || !sep(&p, end)) return false;
     r->mode = (uint8_t)v;
     size_t n = 0;
     while (p < end && *p != ';') {
@@ -161,7 +161,7 @@ bool history_parse(const char *line, size_t len, history_rec_t *r)
         *counts[i] = (uint16_t)v;
     }
     if (p == end) return true;                      // no level and player yet
-    if (!sep(&p, end) || !num(&p, end, true, -1, 2, &v)) return false;
+    if (!sep(&p, end) || !num(&p, end, true, -1, 15, &v)) return false;
     r->level = (int8_t)v;
     if (!sep(&p, end)) return false;
     size_t k = 0;

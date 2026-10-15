@@ -17,6 +17,28 @@ X(S_MODE_FREE_SUB, "Play anything", "Что хочешь", "Šta hoćeš")
 X(S_MODE_FOLLOW_SUB, "Read the notes", "Читай ноты", "Čitaj note")
 X(S_MODE_TRAIN_SUB, "Hold it right", "Держи верно", "Drži tačno")
 X(S_MODE_GAME_SUB, "Catch notes!", "Лови ноты!", "Hvataj note!")
+X(S_MODE_BEETLES, "Beetles", "Жучки", "Bubice")
+X(S_MODE_BEETLES_CAPS, "BEETLES", "ЖУЧКИ", "BUBICE")
+X(S_MODE_BEETLES_SUB, "Find the key", "Найди клавишу", "Nađi tipku")
+
+// ---- beetles
+X(S_BT_LEVEL, "Level %d", "Уровень %d", "Nivo %d")
+X(S_BT_LEVEL_NAMES, "C D E F G|C to C|Find by name|C to G|Ledger lines|Bass clef|Bass, ledger lines|Both clefs|"
+  "Sharps and flats|Everything",
+  "До Ре Ми Фа Соль|От До до До|Найди по имени|От До до Соль|Добавочные линейки|Басовый ключ|Бас, добавочные|"
+  "Оба ключа|Диезы и бемоли|Всё вместе",
+  "C D E F G|Od C do C|Nađi po imenu|Od C do G|Pomoćne linije|Bas ključ|Bas, pomoćne linije|Oba ključa|"
+  "Povisilice i snizilice|Sve zajedno")
+X(S_BT_CATCH, "Catch the beetle!", "Поймай жучка!", "Uhvati bubicu!")
+X(S_BT_WHERE, "Where is %s?", "Где %s?", "Gdje je %s?")
+X(S_BT_OCTAVE, "Right note, other octave", "Та нота, другая октава", "Prava nota, druga oktava")
+X(S_BT_LEVEL_UP, "New level open!", "Новый уровень открыт!", "Novi nivo otvoren!")
+X(S_BT_FIRST_TRY, "right first time", "верно сразу", "tačno odmah")
+X(S_BT_PER_NOTE, "s a note", "с на ноту", "s po noti")
+X(S_BT_PASS_HINT, "90%% right, 3 s a note: next level", "90%% верно, 3 с на ноту: дальше",
+  "90%% tačno, 3 s po noti: dalje")
+X(S_BT_NEXT_LEVEL, "Next level", "Дальше", "Sljedeći")
+X(S_BT_LEVELS, "Levels", "Уровни", "Nivoi")
 
 // ---- home
 X(S_RUNS_SO_FAR, "%ld run so far|%ld runs so far", "%ld занятие|%ld занятия|%ld занятий",

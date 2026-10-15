@@ -109,11 +109,26 @@ static void test_malformed(void)
     // Cut short or out of range
     const char *cut[] = {"1;1;s;1;1;1;1;1;1;1;1;9", "1;1;s;1;1;1;1;1;1;1;1;9;1;2;3;4;5", "1;1;s;1;1;1;1;1;1;1;1;",
                          "1;1;s;1;1;1;1;1;1;1;1;9;1;2;3;4;5;70000", "1;1;s;1;1;1;1;1;1;1;1;-9;1;2;3;4;5;6",
-                         "1;3;s;1;1;1;1;1;1;1;1;9;1;2;3;4;5;6;3;x", "1;3;s;1;1;1;1;1;1;1;1;9;1;2;3;4;5;6;1",
+                         "1;3;s;1;1;1;1;1;1;1;1;9;1;2;3;4;5;6;16;x", "1;3;s;1;1;1;1;1;1;1;1;9;1;2;3;4;5;6;1",
                          "1;3;s;1;1;1;1;1;1;1;1;9;1;2;3;4;5;6;1;12345678901234567"};
     for (size_t i = 0; i < sizeof(cut) / sizeof(cut[0]); i++) {
         TEST_ASSERT_FALSE_MESSAGE(history_parse(cut[i], strlen(cut[i]), &r), cut[i]);
     }
+}
+
+// A Beetles round: mode 4, its level up to 15, no song
+static void test_beetles_line(void)
+{
+    history_rec_t r = {.seq = 3, .mode = HISTORY_MODE_BEETLES, .accuracy = 95, .timing_ms = 900, .duration_pct = -1,
+                       .tempo_bpm = -1, .keys = 22, .elapsed_s = 40, .best_streak = 12, .level = 7};
+    char line[HISTORY_LINE_MAX];
+    TEST_ASSERT_TRUE(history_format(line, sizeof(line), &r) > 0);
+    history_rec_t back;
+    TEST_ASSERT_TRUE(history_parse(line, strlen(line), &back));
+    TEST_ASSERT_EQUAL_UINT8(HISTORY_MODE_BEETLES, back.mode);
+    TEST_ASSERT_EQUAL_INT8(7, back.level);
+    r.mode = HISTORY_MODE_COUNT;
+    TEST_ASSERT_EQUAL_size_t(0, history_format(line, sizeof(line), &r));
 }
 
 static void test_player_names(void)
@@ -248,6 +263,7 @@ void run_history_tests(void)
     RUN_TEST(test_format_too_small);
     RUN_TEST(test_utf8_and_control_chars);
     RUN_TEST(test_player_names);
+    RUN_TEST(test_beetles_line);
     RUN_TEST(test_from_run_counts);
     RUN_TEST(test_medals);
     RUN_TEST(test_days_and_week);

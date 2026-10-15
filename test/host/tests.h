@@ -14,4 +14,5 @@ void run_netutil_tests(void);
 void run_pianobank_tests(void);
 void run_usbmidi_tests(void);
 void run_uiutil_tests(void);
+void run_beetles_tests(void);
 void practice_tests_cleanup(void);

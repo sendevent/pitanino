@@ -46,6 +46,7 @@ static app_settings_t s_settings;
 static uint8_t s_hint_modes = LIBRARY_HINTS_DEFAULT;
 static uint8_t s_lang, s_note_names;
 static uint8_t s_game = LIBRARY_GAME_DEFAULT;
+static library_beetles_t s_beetles;
 static touch_cal_t s_touch_cal;
 static bool s_touch_cal_ok;
 static uint32_t s_hist_seq;
@@ -296,6 +297,8 @@ static void scan(void)
 
 static void load_settings(void)
 {
+    memset(&s_beetles, 0, sizeof(s_beetles));         // nothing stored: level 1, never played
+    memset(s_beetles.best, 255, sizeof(s_beetles.best));
     s_settings = s_default_settings;
     nvs_handle_t h;
     if (nvs_open(NVS_NS, NVS_READONLY, &h) != ESP_OK) return;
@@ -321,6 +324,16 @@ static void load_settings(void)
     if (nvs_get_str(h, "name", s_settings.name, &n) != ESP_OK) s_settings.name[0] = '\0';
     if (nvs_get_u8(h, "hints", &s_hint_modes) != ESP_OK) s_hint_modes = LIBRARY_HINTS_DEFAULT;
     if (nvs_get_u8(h, "lang", &s_lang) != ESP_OK) s_lang = 0;
+    len = sizeof(s_beetles);
+    if (nvs_get_blob(h, "beetles", &s_beetles, &len) != ESP_OK || len != sizeof(s_beetles)) {
+        memset(&s_beetles, 0, sizeof(s_beetles));
+        memset(s_beetles.best, 255, sizeof(s_beetles.best));
+    }
+    // Damaged values: within the levels there are, percentages up to 100
+    if (s_beetles.unlocked >= LIBRARY_BEETLE_LEVELS) s_beetles.unlocked = 0;
+    for (int i = 0; i < LIBRARY_BEETLE_LEVELS; i++) {
+        if (s_beetles.best[i] > 100) s_beetles.best[i] = 255;
+    }
     if (nvs_get_u8(h, "game", &s_game) != ESP_OK || LIBRARY_GAME_LEVEL(s_game) > LIBRARY_GAME_HARD) {
         s_game = LIBRARY_GAME_DEFAULT;
     }
@@ -433,6 +446,22 @@ void library_set_last_choice(const char *song, uint8_t mode)
         s_mode = mode;
     }
     nvs_close(h);
+}
+
+library_beetles_t *library_beetles(void)
+{
+    return &s_beetles;
+}
+
+esp_err_t library_beetles_save(void)
+{
+    nvs_handle_t h;
+    esp_err_t err = nvs_open(NVS_NS, NVS_READWRITE, &h);
+    if (err != ESP_OK) return err;
+    err = nvs_set_blob(h, "beetles", &s_beetles, sizeof(s_beetles));
+    if (err == ESP_OK) err = nvs_commit(h);
+    nvs_close(h);
+    return err;
 }
 
 uint8_t library_game(void)
@@ -692,6 +721,9 @@ esp_err_t library_reset_progress(void)
         }
     }
     s_recent_n = 0;
+    memset(&s_beetles, 0, sizeof(s_beetles));
+    memset(s_beetles.best, 255, sizeof(s_beetles.best));
+    library_beetles_save();
     if (!s_fs_ok) return ESP_OK;
     bool ok = (remove(HISTORY_FILE) == 0 || errno == ENOENT);
     ok = (remove(RECORDS_FILE) == 0 || errno == ENOENT) && ok;

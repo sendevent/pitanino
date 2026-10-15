@@ -14,7 +14,7 @@
 
 static status_bar_t s_bar;
 static lv_obj_t *s_week;
-static lv_obj_t *s_gear, *s_tile[4], *s_song_row;     // for up/down through the 2x2 tiles
+static lv_obj_t *s_gear, *s_tile[5], *s_song_row;     // for up/down: 2x2 tiles, Beetles below
 static int s_week_shown;
 
 typedef struct {
@@ -29,12 +29,14 @@ static const tile_t s_tiles[] = {
     {PRACTICE_FOLLOW, S_MODE_FOLLOW, S_MODE_FOLLOW_SUB, LV_SYMBOL_LIST},
     {PRACTICE_TRAIN, S_MODE_TRAIN, S_MODE_TRAIN_SUB, LV_SYMBOL_BELL},
     {PRACTICE_GAME, S_MODE_GAME, S_MODE_GAME_SUB, LV_SYMBOL_PLAY},
+    {4, S_MODE_BEETLES, S_MODE_BEETLES_SUB, NULL},       // not a song mode: its own screen
 };
 
 static void tile_clicked(lv_event_t *e)
 {
     const tile_t *t = lv_event_get_user_data(e);
-    gui_start_mode(t->mode);
+    if (t->mode == 4) gui_show(SCR_BEETLES);
+    else gui_start_mode(t->mode);
 }
 
 static void songs_clicked(lv_event_t *e)
@@ -131,26 +133,36 @@ static void create(lv_obj_t *scr)
     lv_obj_set_size(s_week, 104, 40);
     build_week();
 
-    // 2x2 mode tiles; the last mode used has the focus
+    // 2x2 mode tiles and the Beetles tile under them; the last mode used has the focus
     lv_obj_t *focus = NULL;
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < 5; i++) {
         const tile_t *t = &s_tiles[i];
+        bool wide = i == 4;
         lv_obj_t *b = theme_button(scr, COL_SURFACE);
         s_tile[i] = b;
-        lv_obj_set_pos(b, 8 + (i % 2) * 156, 68 + (i / 2) * 66);
-        lv_obj_set_size(b, 148, 60);
-        lv_obj_t *disc = theme_rect(b, 10, 15, 30, 30, theme_mode_color(t->mode), LV_RADIUS_CIRCLE);
-        lv_obj_center(theme_label(disc, FONT_14, COL_BG, t->symbol));
+        lv_obj_set_pos(b, wide ? 8 : 8 + (i % 2) * 156, wide ? 158 : 66 + (i / 2) * 46);
+        lv_obj_set_size(b, wide ? 304 : 148, wide ? 40 : 42);
+        lv_obj_t *disc = theme_rect(b, 8, wide ? 7 : 8, 26, 26, theme_mode_color(t->mode), LV_RADIUS_CIRCLE);
+        if (t->symbol) {
+            lv_obj_center(theme_label(disc, FONT_14, COL_BG, t->symbol));
+        } else {
+            // A little beetle: body, head, two antennae
+            theme_rect(disc, 9, 8, 12, 10, COL_BG, LV_RADIUS_CIRCLE);
+            theme_rect(disc, 5, 10, 6, 6, COL_BG, LV_RADIUS_CIRCLE);
+            theme_rect(disc, 3, 7, 2, 4, COL_BG, 1);
+            theme_rect(disc, 3, 16, 2, 4, COL_BG, 1);
+        }
         // Long names (other languages) a size smaller, then cut with dots
+        int nw = wide ? 120 : 100;
         const char *name_t = tr(t->name);
-        const lv_font_t *nf = view_text_width(name_t, FONT_16) > 92 ? FONT_14 : FONT_16;
+        const lv_font_t *nf = view_text_width(name_t, FONT_16) > nw ? FONT_14 : FONT_16;
         lv_obj_t *nm = theme_label(b, nf, COL_TEXT, name_t);
-        lv_obj_set_pos(nm, 50, nf == FONT_16 ? 11 : 12);
-        lv_obj_set_width(nm, 94);
+        lv_obj_set_pos(nm, 42, wide ? 9 : 2);
+        lv_obj_set_width(nm, nw);
         lv_label_set_long_mode(nm, LV_LABEL_LONG_DOT);
         lv_obj_t *hn = theme_label(b, FONT_12, COL_DIM, tr(t->hint));
-        lv_obj_set_pos(hn, 50, 31);
-        lv_obj_set_width(hn, 94);
+        lv_obj_set_pos(hn, wide ? 168 : 42, wide ? 11 : 22);
+        lv_obj_set_width(hn, wide ? 128 : 100);
         lv_label_set_long_mode(hn, LV_LABEL_LONG_DOT);
         lv_obj_add_event_cb(b, tile_clicked, LV_EVENT_CLICKED, (void *)t);
         if (t->mode == g_gui.mode) focus = b;
@@ -220,13 +232,14 @@ static bool key(uint32_t k)
     if (k != LV_KEY_UP && k != LV_KEY_DOWN) return false;
     lv_obj_t *f = lv_group_get_focused(lv_group_get_default());
     int i = -1;
-    for (int t = 0; t < 4; t++) {
+    for (int t = 0; t < 5; t++) {
         if (s_tile[t] == f) i = t;
     }
     lv_obj_t *to = NULL;
-    if (i >= 0) to = k == LV_KEY_UP ? (i >= 2 ? s_tile[i - 2] : s_gear) : (i < 2 ? s_tile[i + 2] : s_song_row);
+    if (i == 4) to = k == LV_KEY_UP ? s_tile[2] : s_song_row;
+    else if (i >= 0) to = k == LV_KEY_UP ? (i >= 2 ? s_tile[i - 2] : s_gear) : (i < 2 ? s_tile[i + 2] : s_tile[4]);
     else if (f == s_gear && k == LV_KEY_DOWN) to = s_tile[0];
-    else if (f == s_song_row && k == LV_KEY_UP) to = s_tile[2];
+    else if (f == s_song_row && k == LV_KEY_UP) to = s_tile[4];
     if (!to) return false;                  // elsewhere: the usual previous / next
     lv_group_focus_obj(to);
     return true;

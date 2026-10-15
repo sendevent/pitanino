@@ -69,6 +69,17 @@ esp_err_t library_history_add(history_rec_t *rec);   // fills rec->seq
 // Last `max` runs of a song (NULL = any) in a mode (-1 = any), oldest first
 int library_history_recent(const char *song, int mode, history_rec_t *out, int max);
 
+// Beetles progress (own NVS key): levels unlocked, best % per level, how well each
+// note is known (the trainer asks the weak ones more)
+#define LIBRARY_BEETLE_LEVELS 16
+typedef struct {
+    uint8_t unlocked;                  // levels 0..unlocked are open
+    uint8_t best[LIBRARY_BEETLE_LEVELS];   // best % per level, 255 never played
+    uint8_t mastery[128];              // per MIDI note, 0..255
+} library_beetles_t;
+library_beetles_t *library_beetles(void);
+esp_err_t library_beetles_save(void);
+
 // Forget all practice results: history, bests and records (a parent's "start over")
 esp_err_t library_reset_progress(void);
 

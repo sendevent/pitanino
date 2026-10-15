@@ -89,6 +89,7 @@ static const gui_screen_t *const s_screens[SCR_COUNT] = {
     [SCR_ADD_SONGS] = &scr_add_songs,
     [SCR_TOUCH_CAL] = &scr_touch_cal,
     [SCR_NAME] = &scr_name,
+    [SCR_BEETLES] = &scr_beetles,
 };
 
 // "Plug in the keyboard": over every screen (top layer) while no keyboard is there,
@@ -729,7 +730,7 @@ void gui_progress_reset(void)
     g_gui.prev_record = 0;
     g_gui.prev_holder[0] = '\0';
     g_gui.new_record = false;
-    if (s_cur == SCR_SUMMARY) gui_show(SCR_SUMMARY);
+    if (s_cur == SCR_SUMMARY || s_cur == SCR_BEETLES) gui_show(s_cur);   // drawn again without them
     else gui_library_changed();
 }
 
