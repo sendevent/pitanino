@@ -9,6 +9,7 @@
 #include "esp_timer.h"
 #include "theme.h"
 #include "views.h"
+#include "widgets.h"
 
 #define BEAT_PX      40
 #define HIT_X        64
@@ -99,6 +100,17 @@ static void draw_cb(lv_event_t *e)
 
     int32_t pos = practice_position(run);
     double ppt = (double)BEAT_PX / SONG_PPQ;
+
+    // Finish line at the end of the song: a chequered post with a flag on top
+    int fx = HIT_X + (int)(((double)s->length - pos) * ppt);
+    if (fx > -8 && fx < w) {
+        for (int y = oy + 16, k = 0; y < ground; y += 6, k++) {
+            view_fill(layer, ox + fx, y, ox + fx + 2, y + 5, k % 2 ? COL_TEXT : COL_BG, 0);
+            view_fill(layer, ox + fx + 3, y, ox + fx + 5, y + 5, k % 2 ? COL_BG : COL_TEXT, 0);
+        }
+        view_text(layer, PYT_SYMBOL_FLAG, ox + fx - 4, oy, 20, FONT_14, COL_SUN, LV_TEXT_ALIGN_LEFT);
+    }
+
     for (uint32_t i = 0; i < s->n_notes; i++) {
         const song_note_t *n = &s->notes[i];
         const practice_note_t *pn = &run->notes[i];
@@ -177,7 +189,9 @@ void game_view_feedback(lv_obj_t *view, bool hit, int timing_ms, int pitch)
     c->fb_hit = hit;
     c->fb_lane = pitch >= 0 && pitch < 128 ? c->lane_of[pitch] : -1;
     int a = abs(timing_ms);
-    c->fb_text = tr(!hit ? S_FB_MISS : a < 60 ? S_FB_GREAT : a < 130 ? S_FB_GOOD : S_FB_OK);
+    // Great / Good / OK by thirds of the level's timing window (200 ms: 60 / 130)
+    int win = c->common.run && c->common.run->cfg.window_ms ? c->common.run->cfg.window_ms : 200;
+    c->fb_text = tr(!hit ? S_FB_MISS : a < win * 3 / 10 ? S_FB_GREAT : a < win * 13 / 20 ? S_FB_GOOD : S_FB_OK);
 }
 
 static void delete_cb(lv_event_t *e)

@@ -12,6 +12,11 @@
 #define STRIP_Y    178
 #define STRIP_H    44
 
+#define STATUS_MAX_LIVES 7
+#define PYT_SYMBOL_HEART        "\xEF\x80\x84"   // U+F004 (FontAwesome, in our fonts)
+#define PYT_SYMBOL_HEART_BROKEN "\xEF\x9E\xA9"   // U+F7A9
+#define PYT_SYMBOL_FLAG         "\xEF\x84\x9E"   // U+F11E chequered flag
+
 // ---- top status bar (y 0..20): MODE + title on the left; tempo, keyboard, lives,
 // Wi-Fi and volume on the right
 typedef struct {
@@ -20,9 +25,9 @@ typedef struct {
     lv_obj_t *title;          // song title / screen name
     lv_obj_t *info;           // dim text: tempo, elapsed time, instrument ...
     lv_obj_t *kbd;            // keyboard indicator (home, no-keyboard screen)
-    lv_obj_t *lives;          // game: 5 dots
-    lv_obj_t *life[5];
-    int shown_lives;
+    lv_obj_t *lives;          // game: a heart per life, broken when lost
+    lv_obj_t *life[STATUS_MAX_LIVES];
+    int shown_lives, max_lives;
     lv_obj_t *wifi;           // Wi-Fi indicator (tap: Wi-Fi settings)
     lv_obj_t *vol;            // volume knob %
 } status_bar_t;
@@ -31,8 +36,10 @@ void status_bar_create(status_bar_t *sb, lv_obj_t *parent, const char *left, lv_
 void status_bar_set_info(status_bar_t *sb, const char *text);
 // Keyboard indicator: shows the instrument (connected) or "no keys" in red
 void status_bar_show_keyboard(status_bar_t *sb, bool show);
-// Game lives (-1 hides them)
-void status_bar_set_lives(status_bar_t *sb, int lives);
+// Game lives: max hearts, lives of them whole (red), the rest broken (grey); -1 hides
+void status_bar_set_lives(status_bar_t *sb, int lives, int max);
+// The last heart blinks (on = shown): call every frame while one life is left
+void status_bar_blink_last(status_bar_t *sb, bool on);
 // Refresh the live parts (volume, Wi-Fi, keyboard). Cheap; call every frame.
 void status_bar_update(status_bar_t *sb);
 

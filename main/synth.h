@@ -14,6 +14,11 @@ void synth_handle_midi(const midi_msg_t *m);
 // gain: master volume 0..1, already perceptually shaped by the caller.
 void synth_render(int16_t *out, int n, float gain);
 
+// Game sound effects, mixed in like a voice but outside MIDI (the practice engine
+// never sees them). Any task may call it; the audio task picks it up.
+typedef enum { SFX_NONE = 0, SFX_CATCH, SFX_MISS, SFX_LAST_LIFE } synth_sfx_t;
+void synth_sfx(synth_sfx_t kind);
+
 int synth_patch_count(void);
 const char *synth_patch_name(int idx);
 // Which sound of the full list (s_patches order, also the UI name table) idx is; -1 none

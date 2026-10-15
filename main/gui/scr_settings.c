@@ -20,7 +20,8 @@
 #include "widgets.h"
 
 typedef enum {
-    ROW_TEMPO, ROW_HANDS, ROW_WAIT, ROW_VIEW, ROW_COUNTIN, ROW_AUTOPLAY, ROW_HINTS, ROW_INSTRUMENT, ROW_LANG, ROW_NOTES,
+    ROW_TEMPO, ROW_HANDS, ROW_WAIT, ROW_VIEW, ROW_COUNTIN, ROW_AUTOPLAY, ROW_HINTS, ROW_GAME_LEVEL, ROW_GAME_SOUNDS,
+    ROW_SPEEDUP, ROW_INSTRUMENT, ROW_LANG, ROW_NOTES,
     ROW_WIFI, ROW_TOUCH,
     ROW_COUNT
 } row_t;
@@ -37,6 +38,9 @@ static const struct {
     [ROW_COUNTIN] = {S_COUNT_IN, KIND_SWITCH},
     [ROW_AUTOPLAY] = {S_OTHER_HAND, KIND_SWITCH},
     [ROW_HINTS] = {S_KEY_HINTS, KIND_CHIPS},
+    [ROW_GAME_LEVEL] = {S_GAME_LEVEL, KIND_SEGMENTS},
+    [ROW_GAME_SOUNDS] = {S_GAME_SOUNDS, KIND_SWITCH},
+    [ROW_SPEEDUP] = {S_SPEED_UP, KIND_SWITCH},
     [ROW_INSTRUMENT] = {S_SOUND_ROW, KIND_STEPPER},
     [ROW_LANG] = {S_LANGUAGE, KIND_SEGMENTS},
     [ROW_NOTES] = {S_NOTE_NAMES, KIND_SEGMENTS},
@@ -112,6 +116,11 @@ static void segment_clicked(lv_event_t *e)
     }
     if (row == ROW_NOTES) {
         library_set_note_names((uint8_t)idx);
+        refresh_later();
+        return;
+    }
+    if (row == ROW_GAME_LEVEL) {
+        library_set_game((uint8_t)((library_game() & ~0x03) | idx));
         refresh_later();
         return;
     }
@@ -227,6 +236,13 @@ static void refresh(void)
             segments(box, ROW_VIEW, names, 3, s->view);
             break;
         }
+        case ROW_GAME_LEVEL: {
+            const char *const names[3] = {tr(S_SEG_EASY), tr(S_SEG_NORMAL), tr(S_SEG_HARD)};
+            segments(box, ROW_GAME_LEVEL, names, 3, LIBRARY_GAME_LEVEL(library_game()));
+            break;
+        }
+        case ROW_GAME_SOUNDS: toggle(box, library_game() & LIBRARY_GAME_SOUNDS); break;
+        case ROW_SPEEDUP: toggle(box, library_game() & LIBRARY_GAME_SPEEDUP); break;
         case ROW_LANG: {
             const char *const names[LANG_COUNT] = {i18n_lang_tag(LANG_EN), i18n_lang_tag(LANG_RU),
                                                    i18n_lang_tag(LANG_ME)};
@@ -286,6 +302,9 @@ static void change(row_t row, int dir)
         break;
     }
     case ROW_VIEW: s.view = (uint8_t)((s.view + 3 + dir) % 3); break;
+    case ROW_GAME_LEVEL:
+        library_set_game((uint8_t)((library_game() & ~0x03) | ((LIBRARY_GAME_LEVEL(library_game()) + 3 + dir) % 3)));
+        return;
     case ROW_LANG: set_language(((int)i18n_lang() + LANG_COUNT + dir) % LANG_COUNT, true); return;
     case ROW_NOTES: library_set_note_names((uint8_t)((library_note_names() + 3 + dir) % 3)); return;
     case ROW_INSTRUMENT: {
@@ -387,6 +406,11 @@ static void row_clicked(lv_event_t *e)
     if (s_editing >= 0 && s_editing != (int)row) s_editing = -1;
     switch (s_rows[row].kind) {
     case KIND_SWITCH:
+        if (row == ROW_GAME_SOUNDS || row == ROW_SPEEDUP) {
+            library_set_game(library_game() ^ (row == ROW_GAME_SOUNDS ? LIBRARY_GAME_SOUNDS : LIBRARY_GAME_SPEEDUP));
+            refresh();
+            break;
+        }
         if (row == ROW_WAIT) s.wait_for_notes = !s.wait_for_notes;
         else if (row == ROW_COUNTIN) s.count_in = !s.count_in;
         else s.autoplay_other_hand = !s.autoplay_other_hand;

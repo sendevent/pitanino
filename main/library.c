@@ -43,6 +43,7 @@ static bool s_fs_ok;
 static app_settings_t s_settings;
 static uint8_t s_hint_modes = LIBRARY_HINTS_DEFAULT;
 static uint8_t s_lang, s_note_names;
+static uint8_t s_game = LIBRARY_GAME_DEFAULT;
 static touch_cal_t s_touch_cal;
 static bool s_touch_cal_ok;
 static uint32_t s_hist_seq;
@@ -233,6 +234,9 @@ static void load_settings(void)
     if (nvs_get_str(h, "name", s_settings.name, &n) != ESP_OK) s_settings.name[0] = '\0';
     if (nvs_get_u8(h, "hints", &s_hint_modes) != ESP_OK) s_hint_modes = LIBRARY_HINTS_DEFAULT;
     if (nvs_get_u8(h, "lang", &s_lang) != ESP_OK) s_lang = 0;
+    if (nvs_get_u8(h, "game", &s_game) != ESP_OK || LIBRARY_GAME_LEVEL(s_game) > LIBRARY_GAME_HARD) {
+        s_game = LIBRARY_GAME_DEFAULT;
+    }
     if (nvs_get_u8(h, "notenames", &s_note_names) != ESP_OK || s_note_names > LIBRARY_NOTES_SOLFEGE) s_note_names = 0;
     len = sizeof(s_touch_cal);
     s_touch_cal_ok = nvs_get_blob(h, "touch_cal", &s_touch_cal, &len) == ESP_OK && len == sizeof(s_touch_cal) &&
@@ -298,6 +302,17 @@ esp_err_t library_set_lang(uint8_t lang)
 {
     s_lang = lang;
     return save_u8("lang", lang);
+}
+
+uint8_t library_game(void)
+{
+    return s_game;
+}
+
+esp_err_t library_set_game(uint8_t game)
+{
+    s_game = game;
+    return save_u8("game", game);
 }
 
 uint8_t library_note_names(void)

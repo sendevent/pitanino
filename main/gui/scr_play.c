@@ -40,6 +40,7 @@ static uint32_t s_hint_toast_ms;
 static lv_obj_t *s_oct_toast;        // "1 octave too high: press OCTAVE -"
 static uint32_t s_oct_toast_ms;
 static int s_oct_off, s_oct_count;   // octave offset of the last wrong-octave presses in a row
+static uint32_t s_seen_lives, s_seen_speedups;
 
 // Free play
 static lv_obj_t *s_instr_name, *s_instr_count, *s_time, *s_notes, *s_rate, *s_vel_lo, *s_vel_hi, *s_vel_bar;
@@ -76,6 +77,11 @@ static void end_run(void)
     if (!practice_finished(run())) practice_stop(run(), gui_now_ms());
     stop_accompaniment();
     const practice_t *r = run();
+    // The game ends on the last life: that miss still gets its sound (the summary
+    // comes right away, so there is no frame for it)
+    if (r->cfg.mode == PRACTICE_GAME && r->stats.lives == 0 && !r->stopped && (library_game() & LIBRARY_GAME_SOUNDS)) {
+        synth_sfx(SFX_MISS);
+    }
     ESP_LOGI(TAG, "run end: mode %d, %s, engine %lu ms, t0 %lld, lives %d, hit %lu, missed %lu, wrong %lu, len %lu",
              r->cfg.mode, r->stopped ? "stopped" : "finished", (unsigned long)r->now_ms, (long long)r->t0_ms,
              r->stats.lives, (unsigned long)r->stats.hit, (unsigned long)r->stats.missed, (unsigned long)r->stats.wrong,
@@ -105,6 +111,15 @@ static void start_run(void)
         s_countin_bars = bar_ms < 1500 ? 2 : 1;
         uint32_t lead = bar_ms * s_countin_bars;
         cfg.lead_in_ms = set->count_in ? (uint16_t)(lead > 60000 ? 60000 : lead) : 800;
+    }
+    if (mode == PRACTICE_GAME) {
+        // Level: the timing window and the lives
+        static const uint16_t window[3] = {300, 200, 120};
+        static const uint8_t lives[3] = {7, 5, 3};
+        uint8_t g = library_game();
+        cfg.window_ms = window[LIBRARY_GAME_LEVEL(g)];
+        cfg.lives = lives[LIBRARY_GAME_LEVEL(g)];
+        cfg.speed_up = g & LIBRARY_GAME_SPEEDUP;
     }
     if (g_gui.run_valid) practice_free(run());
     if (!practice_start(run(), song, &cfg, gui_now_ms())) {
@@ -141,6 +156,17 @@ static void next_clicked(lv_event_t *e)
     instrument_step(1);
 }
 
+// A message in the chip above the key strip for a few seconds (octave advice, game)
+static void toast(const char *text, lv_color_t bg)
+{
+    if (!s_oct_toast) return;
+    theme_set_color(s_oct_toast, bg);
+    theme_set_text(lv_obj_get_child(s_oct_toast, 0), text);
+    lv_obj_remove_flag(s_oct_toast, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_move_foreground(s_oct_toast);
+    s_oct_toast_ms = gui_now_ms();
+}
+
 // The right note in the wrong octave (the keyboard's octave buttons shift every key,
 // and the keyboard doesn't report it): say which way to shift. Only when it happens
 // twice in a row with the same offset: one stray key is just a slip, and shifting the
@@ -174,10 +200,7 @@ static void octave_advice(uint8_t pitch)
         long n = oct < 0 ? -oct : oct;
         theme_note_name(pitch, r->song->key_fifths, true, false, name, sizeof(name));
         snprintf(buf, sizeof(buf), trn(oct > 0 ? S_OCTAVE_HIGH : S_OCTAVE_LOW, n), name, n);
-        theme_set_text(lv_obj_get_child(s_oct_toast, 0), buf);
-        lv_obj_remove_flag(s_oct_toast, LV_OBJ_FLAG_HIDDEN);
-        lv_obj_move_foreground(s_oct_toast);
-        s_oct_toast_ms = gui_now_ms();
+        toast(buf, COL_CORAL);
     }
 }
 
@@ -193,7 +216,10 @@ static void midi(uint8_t status, uint8_t d1, uint8_t d2, uint32_t t)
         if (run()->cfg.mode != PRACTICE_FREE) octave_advice(d1);
         if (s_view && run()->cfg.mode == PRACTICE_GAME) {
             uint32_t idx = run()->held_note[d1];
-            if (run()->stats.hit > hits && idx) game_view_feedback(s_view, true, run()->notes[idx - 1].timing_ms, d1);
+            if (run()->stats.hit > hits && idx) {
+                game_view_feedback(s_view, true, run()->notes[idx - 1].timing_ms, d1);
+                if (library_game() & LIBRARY_GAME_SOUNDS) synth_sfx(SFX_CATCH);
+            }
         }
         if (run()->cfg.mode == PRACTICE_FREE) {
             if (s_n_last == LAST_NOTES) memmove(s_last, s_last + 1, LAST_NOTES - 1);
@@ -445,7 +471,9 @@ static void create(lv_obj_t *scr)
     }
     bottom_bar_create(&s_bottom, scr);
     if (mode == PRACTICE_GAME) {
-        status_bar_set_lives(&s_bar, run()->stats.lives);
+        status_bar_set_lives(&s_bar, run()->stats.lives, run()->cfg.lives);
+        s_seen_lives = run()->stats.lives;
+        s_seen_speedups = 0;
     } else if (song) {
         char buf[16];
         snprintf(buf, sizeof(buf), LV_SYMBOL_BELL " %d", (int)(song_bpm(song) * run()->cfg.tempo_scale + 0.5f));
@@ -630,8 +658,24 @@ static void frame(uint32_t now)
     if (cur > bars) cur = bars;
 
     if (r->cfg.mode == PRACTICE_GAME) {
-        status_bar_set_lives(&s_bar, st->lives);
-        if (st->missed > s_seen_missed) game_view_feedback(s_view, false, 0, -1);
+        status_bar_set_lives(&s_bar, st->lives, r->cfg.lives);
+        bool sounds = library_game() & LIBRARY_GAME_SOUNDS;
+        if (st->missed > s_seen_missed) {
+            game_view_feedback(s_view, false, 0, -1);
+            if (sounds && st->lives != 1) synth_sfx(SFX_MISS);
+        }
+        if (st->lives < s_seen_lives && st->lives == 1) {
+            // On the last life: a warning sound, a word, and the heart blinks
+            if (sounds) synth_sfx(SFX_LAST_LIFE);
+            toast(tr(S_LAST_LIFE), COL_RED);
+        }
+        s_seen_lives = st->lives;
+        if (st->lives == 1) status_bar_blink_last(&s_bar, (now / 400) % 2);
+        if (st->speedups > s_seen_speedups) {
+            s_seen_speedups = st->speedups;
+            snprintf(buf, sizeof(buf), tr(S_FASTER), (int)(r->cfg.tempo_scale * 100.0f + 0.5f));
+            toast(buf, COL_SUN);
+        }
         s_seen_missed = st->missed;
         snprintf(buf, sizeof(buf), tr(S_HITS_N), (unsigned long)st->hit);
         theme_set_text(s_bottom.l[0], buf);

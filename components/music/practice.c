@@ -93,6 +93,7 @@ bool practice_start(practice_t *p, const song_t *song, const practice_cfg_t *cfg
         p->song = song;
         uint32_t tempo = song->tempo_us ? song->tempo_us : 500000;
         p->ms_per_tick = (double)tempo / SONG_PPQ / 1000.0 / p->cfg.tempo_scale;
+        p->start_scale = p->cfg.tempo_scale;
         for (uint32_t i = 0; i < song->n_notes; i++) {
             uint8_t hand = song->notes[i].staff == STAFF_BASS ? PRACTICE_HAND_LEFT : PRACTICE_HAND_RIGHT;
             if (p->cfg.hands & hand) {
@@ -103,6 +104,19 @@ bool practice_start(practice_t *p, const song_t *song, const practice_cfg_t *cfg
         }
     }
     return true;
+}
+
+void practice_set_tempo(practice_t *p, float scale, uint32_t now_raw)
+{
+    if (!p->song || !(scale > 0.05f && scale < 20.0f) || scale == p->cfg.tempo_scale) return;
+    uint32_t now = engine_ms(p, now_raw);
+    if (now > p->now_ms) p->now_ms = now;
+    // Keep the exact (fractional) position at now: tick 0 moves instead. While
+    // waiting the song stands at frozen_pos (the release re-bases t0 from it anyway)
+    double pos = p->waiting ? (double)p->frozen_pos : ((double)((int64_t)p->now_ms - p->t0_ms)) / p->ms_per_tick;
+    p->ms_per_tick = p->ms_per_tick * p->cfg.tempo_scale / scale;
+    p->t0_ms = (int64_t)p->now_ms - (int64_t)floor(pos * p->ms_per_tick + 0.5);
+    p->cfg.tempo_scale = scale;
 }
 
 void practice_free(practice_t *p)
@@ -320,6 +334,15 @@ void practice_note_on(practice_t *p, uint8_t pitch, uint8_t vel, uint32_t now_ra
         uint32_t mult = 1 + st->combo / 10;
         if (mult > GAME_MAX_MULT) mult = GAME_MAX_MULT;
         st->score += (uint32_t)pts * mult;
+        if (p->cfg.speed_up && st->combo % PRACTICE_SPEEDUP_EVERY == 0) {
+            float limit = p->start_scale * PRACTICE_SPEEDUP_MAX;
+            float next = p->cfg.tempo_scale * PRACTICE_SPEEDUP_STEP;
+            if (next > limit) next = limit;
+            if (next > p->cfg.tempo_scale) {
+                practice_set_tempo(p, next, now_raw);
+                st->speedups++;
+            }
+        }
     }
     practice_tick(p, now_raw);   // a completed chord may release the wait right away
 }

@@ -312,6 +312,77 @@ static void test_game_combo_multiplier(void)
     song_free(&s_song);
 }
 
+static void test_set_tempo_keeps_position(void)
+{
+    uint8_t pitches[8] = {60, 62, 64, 65, 67, 69, 71, 72};
+    make_song(pitches, NULL, 8, Q);
+    practice_t p;
+    practice_cfg_t c = cfg(PRACTICE_GAME, false);
+    practice_start(&p, &s_song, &c, 0);
+    practice_tick(&p, 2000);                       // 2 quarters after the lead-in
+    TEST_ASSERT_EQUAL_INT32(2 * Q, practice_position(&p));
+    practice_set_tempo(&p, 2.0f, 2000);            // twice as fast from here
+    TEST_ASSERT_EQUAL_INT32(2 * Q, practice_position(&p));
+    TEST_ASSERT_EQUAL_INT64(2000 + QMS / 2, practice_tick_time_ms(&p, 3 * Q));
+    // Notes 0 and 1 passed unplayed; note 2 now, note 3 at its new time: on time
+    practice_note_on(&p, 64, 80, 2000);
+    practice_tick(&p, 2000 + QMS / 2);
+    TEST_ASSERT_EQUAL_INT32(3 * Q, practice_position(&p));
+    practice_note_on(&p, 65, 80, 2000 + QMS / 2);
+    TEST_ASSERT_EQUAL_UINT32(2, p.stats.hit);
+    TEST_ASSERT_EQUAL_INT16(0, p.notes[3].timing_ms);
+    // Out of range or no change: ignored
+    practice_set_tempo(&p, 0.0f, 2300);
+    practice_set_tempo(&p, 50.0f, 2300);
+    TEST_ASSERT_EQUAL_FLOAT(2.0f, p.cfg.tempo_scale);
+    practice_free(&p);
+    song_free(&s_song);
+}
+
+// Game speed-up: a step every 10 hits in a row, up to 30 % faster
+static void test_game_speed_up(void)
+{
+    uint8_t pitches[80];
+    for (int i = 0; i < 80; i++) pitches[i] = 60 + (i % 12);
+    make_song(pitches, NULL, 80, Q);
+    practice_t p;
+    practice_cfg_t c = cfg(PRACTICE_GAME, false);
+    c.speed_up = true;
+    c.lives = 9;
+    practice_start(&p, &s_song, &c, 0);
+    for (int i = 0; i < 30; i++) {
+        uint32_t at = (uint32_t)practice_tick_time_ms(&p, s_song.notes[i].start);
+        practice_note_on(&p, pitches[i], 80, at);
+    }
+    TEST_ASSERT_EQUAL_UINT32(30, p.stats.hit);
+    TEST_ASSERT_EQUAL_UINT32(0, p.stats.missed);
+    TEST_ASSERT_EQUAL_UINT32(3, p.stats.speedups);
+    TEST_ASSERT_FLOAT_WITHIN(0.001f, 1.05f * 1.05f * 1.05f, p.cfg.tempo_scale);
+    // A wrong key resets the run of hits: the next step needs 10 new ones
+    practice_note_on(&p, 20, 80, (uint32_t)practice_tick_time_ms(&p, s_song.notes[30].start) - 100);
+    for (int i = 30; i < 39; i++) {
+        practice_note_on(&p, pitches[i], 80, (uint32_t)practice_tick_time_ms(&p, s_song.notes[i].start));
+    }
+    TEST_ASSERT_EQUAL_UINT32(3, p.stats.speedups);
+    for (int i = 39; i < 80; i++) {
+        practice_note_on(&p, pitches[i], 80, (uint32_t)practice_tick_time_ms(&p, s_song.notes[i].start));
+    }
+    TEST_ASSERT_EQUAL_UINT32(0, p.stats.missed);
+    TEST_ASSERT_FLOAT_WITHIN(0.001f, 1.30f, p.cfg.tempo_scale);   // capped
+    TEST_ASSERT_EQUAL_UINT32(6, p.stats.speedups);
+    practice_free(&p);
+    song_free(&s_song);
+
+    // Off: the tempo stays
+    make_song(pitches, NULL, 20, Q);
+    c.speed_up = false;
+    practice_start(&p, &s_song, &c, 0);
+    for (int i = 0; i < 20; i++) practice_note_on(&p, pitches[i], 80, 1000 + i * QMS);
+    TEST_ASSERT_EQUAL_FLOAT(1.0f, p.cfg.tempo_scale);
+    practice_free(&p);
+    song_free(&s_song);
+}
+
 static void test_free_mode_stats(void)
 {
     practice_t p;
@@ -518,6 +589,8 @@ void run_practice_tests(void)
     RUN_TEST(test_tempo_scale);
     RUN_TEST(test_game_score_combo_lives);
     RUN_TEST(test_game_combo_multiplier);
+    RUN_TEST(test_set_tempo_keeps_position);
+    RUN_TEST(test_game_speed_up);
     RUN_TEST(test_free_mode_stats);
     RUN_TEST(test_repeated_key_and_clock);
     RUN_TEST(test_stop_early_and_lead_in);

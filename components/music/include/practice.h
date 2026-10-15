@@ -46,7 +46,12 @@ typedef struct {
     uint16_t window_ms;                // timing tolerance either side of a note (timed modes)
     uint16_t lead_in_ms;               // countdown before the first beat
     uint8_t lives;                     // GAME only
+    bool speed_up;                     // GAME: every PRACTICE_SPEEDUP_EVERY hits in a row, a bit faster
 } practice_cfg_t;
+
+#define PRACTICE_SPEEDUP_EVERY  10     // GAME speed-up: hits in a row per step
+#define PRACTICE_SPEEDUP_STEP   1.05f  // tempo factor per step
+#define PRACTICE_SPEEDUP_MAX    1.30f  // at most this much faster than the tempo at the start
 
 typedef enum {
     NOTE_PENDING = 0,                  // not reached yet / not played yet
@@ -87,6 +92,7 @@ typedef struct {
     // game
     uint32_t score;
     uint32_t combo;
+    uint32_t speedups;                 // GAME speed-up steps taken
     uint8_t lives;
 } practice_stats_t;
 
@@ -108,6 +114,7 @@ typedef struct {
     uint32_t start_raw;                // caller's clock at practice_start
     double ms_per_tick;                // at the configured tempo scale
     int64_t t0_ms;                     // engine time at which song tick 0 is (moves in wait mode)
+    float start_scale;                 // cfg.tempo_scale at the start (speed-up limit)
     uint32_t now_ms;                   // engine clock: ms since practice_start
     bool miss_tick_valid;              // GAME: a chord missed at one moment costs one life
     uint32_t miss_tick;
@@ -130,6 +137,9 @@ void practice_free(practice_t *p);
 
 void practice_note_on(practice_t *p, uint8_t pitch, uint8_t vel, uint32_t now_ms);
 void practice_note_off(practice_t *p, uint8_t pitch, uint32_t now_ms);
+// Change the tempo during the run: the song position stays where it is, the rest of
+// the song plays at the new speed (scale like cfg.tempo_scale)
+void practice_set_tempo(practice_t *p, float scale, uint32_t now_ms);
 // Advance time: resolves missed notes, wait mode, end of song. Call every frame.
 void practice_tick(practice_t *p, uint32_t now_ms);
 // End the run early (FREE mode ends this way)

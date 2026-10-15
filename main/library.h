@@ -90,6 +90,17 @@ esp_err_t library_set_lang(uint8_t lang);
 uint8_t library_note_names(void);
 esp_err_t library_set_note_names(uint8_t mode);
 
+// Game options (own NVS key): level in bits 0-1 (LIBRARY_GAME_EASY..HARD), flags
+#define LIBRARY_GAME_EASY      0       // wide window, 7 lives
+#define LIBRARY_GAME_NORMAL    1       // 200 ms, 5 lives
+#define LIBRARY_GAME_HARD      2       // tight window, 3 lives
+#define LIBRARY_GAME_LEVEL(g)  ((g) & 0x03)
+#define LIBRARY_GAME_SOUNDS    0x04    // catch / miss sounds
+#define LIBRARY_GAME_SPEEDUP   0x08    // faster with every 10 hits in a row
+#define LIBRARY_GAME_DEFAULT   (LIBRARY_GAME_NORMAL | LIBRARY_GAME_SOUNDS)
+uint8_t library_game(void);
+esp_err_t library_set_game(uint8_t game);
+
 // Touch calibration (own NVS key); false when the panel was never calibrated
 bool library_touch_cal(touch_cal_t *out);
 esp_err_t library_touch_cal_save(const touch_cal_t *cal);

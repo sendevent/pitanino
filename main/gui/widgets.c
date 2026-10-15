@@ -50,12 +50,13 @@ void status_bar_create(status_bar_t *sb, lv_obj_t *parent, const char *left, lv_
     lv_obj_add_flag(sb->kbd, LV_OBJ_FLAG_HIDDEN);
 
     sb->lives = theme_box(sb->bar);
-    lv_obj_set_size(sb->lives, 5 * 9 + 4 * 3, 9);
-    for (int i = 0; i < 5; i++) {
-        lv_obj_t *d = theme_rect(sb->lives, i * 12, 0, 9, 9, COL_PINK, LV_RADIUS_CIRCLE);
-        lv_obj_set_style_border_color(d, COL_PINK, 0);
-        lv_obj_set_style_border_width(d, 2, 0);
-        sb->life[i] = d;
+    lv_obj_set_size(sb->lives, LV_SIZE_CONTENT, 16);
+    lv_obj_set_flex_flow(sb->lives, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(sb->lives, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(sb->lives, 2, 0);
+    for (int i = 0; i < STATUS_MAX_LIVES; i++) {
+        sb->life[i] = theme_label(sb->lives, FONT_12, COL_RED, PYT_SYMBOL_HEART);
+        lv_obj_add_flag(sb->life[i], LV_OBJ_FLAG_HIDDEN);
     }
     lv_obj_add_flag(sb->lives, LV_OBJ_FLAG_HIDDEN);
 
@@ -89,16 +90,35 @@ void status_bar_show_keyboard(status_bar_t *sb, bool show)
     status_bar_update(sb);
 }
 
-void status_bar_set_lives(status_bar_t *sb, int lives)
+void status_bar_set_lives(status_bar_t *sb, int lives, int max)
 {
-    if (!sb->bar || lives == sb->shown_lives) return;
+    if (max > STATUS_MAX_LIVES) max = STATUS_MAX_LIVES;
+    if (!sb->bar || (lives == sb->shown_lives && max == sb->max_lives)) return;
     sb->shown_lives = lives;
+    sb->max_lives = max;
     if (lives < 0) {
         lv_obj_add_flag(sb->lives, LV_OBJ_FLAG_HIDDEN);
         return;
     }
     lv_obj_remove_flag(sb->lives, LV_OBJ_FLAG_HIDDEN);
-    for (int i = 0; i < 5; i++) lv_obj_set_style_bg_opa(sb->life[i], i < lives ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
+    for (int i = 0; i < STATUS_MAX_LIVES; i++) {
+        lv_obj_t *h = sb->life[i];
+        if (i >= max) {
+            lv_obj_add_flag(h, LV_OBJ_FLAG_HIDDEN);
+            continue;
+        }
+        lv_obj_remove_flag(h, LV_OBJ_FLAG_HIDDEN);
+        bool whole = i < lives;
+        theme_set_text(h, whole ? PYT_SYMBOL_HEART : PYT_SYMBOL_HEART_BROKEN);
+        theme_set_text_color(h, whole ? COL_RED : COL_MUTE);
+        lv_obj_set_style_text_opa(h, LV_OPA_COVER, 0);
+    }
+}
+
+void status_bar_blink_last(status_bar_t *sb, bool on)
+{
+    if (!sb->bar || sb->shown_lives != 1) return;
+    lv_obj_set_style_text_opa(sb->life[0], on ? LV_OPA_COVER : LV_OPA_20, 0);
 }
 
 void status_bar_update(status_bar_t *sb)

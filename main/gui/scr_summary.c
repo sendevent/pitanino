@@ -224,7 +224,8 @@ static void create(lv_obj_t *scr)
         stacked(scr, 152, tr(S_NOTE_LENGTH), lnames, ln, lcol, NULL);
         // Tempo played (of the written one) and the best streak
         char tv[12], tu[32];
-        int written = song ? (int)(song->bpm * run->cfg.tempo_scale + 0.5f) : 0;
+        // The tempo set at the start (a sped-up game ends faster than that)
+        int written = song ? (int)(song->bpm * run->start_scale + 0.5f) : 0;
         snprintf(tv, sizeof(tv), "%d", r->tempo_bpm >= 0 ? r->tempo_bpm : 0);
         snprintf(tu, sizeof(tu), tr(S_OF_N), written);
         small_tile(scr, 116, LV_SYMBOL_BELL, tv, tu);

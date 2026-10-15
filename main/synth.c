@@ -114,6 +114,72 @@ static float s_channel_volume = 1.0f;   // CC7 from the keyboard's volume slider
 static float s_lfo_phase;
 static float s_mix_l[AUDIO_BLOCK], s_mix_r[AUDIO_BLOCK];
 
+// ---------------------------------------------------------------------------
+// Game sound effects: one sine with a pitch glide and a fade, a few hundred ms
+
+typedef struct {
+    float phase, freq, glide, amp, decay;   // glide: frequency factor per sample
+    float level;                            // amp smoothed: a new sound never jumps (no click)
+    int left, len;                          // samples to go, of
+    int kind;
+} sfx_voice_t;
+
+static volatile int s_sfx_req;
+static sfx_voice_t s_sfx;
+
+void synth_sfx(synth_sfx_t kind)
+{
+    s_sfx_req = kind;
+}
+
+static void sfx_start(int kind)
+{
+    // freq from -> to over the sound, level, length
+    float f0, f1, amp, ms;
+    switch (kind) {
+    case SFX_CATCH: f0 = 1320.0f, f1 = 1980.0f, amp = 0.06f, ms = 110.0f; break;   // a bright "pling"
+    case SFX_MISS: f0 = 220.0f, f1 = 120.0f, amp = 0.10f, ms = 220.0f; break;      // a soft low "bonk"
+    case SFX_LAST_LIFE: f0 = 660.0f, f1 = 440.0f, amp = 0.08f, ms = 380.0f; break; // a falling warning
+    default: return;
+    }
+    int n = (int)(ms * SAMPLE_RATE / 1000.0f);
+    // A chord is several catches within a few ms: one sound is enough
+    if (kind == SFX_CATCH && s_sfx.kind == SFX_CATCH && s_sfx.left > 0 && s_sfx.len - s_sfx.left < SAMPLE_RATE / 33) {
+        return;
+    }
+    // A new sound over a running one keeps the phase (no jump in the wave: no click)
+    if (s_sfx.left <= 0) {
+        s_sfx.phase = 0.0f;
+        s_sfx.level = 0.0f;
+    }
+    s_sfx.freq = f0;
+    s_sfx.glide = powf(f1 / f0, 1.0f / n);
+    s_sfx.amp = amp;
+    s_sfx.decay = powf(0.01f, 1.0f / n);    // -40 dB by the end
+    s_sfx.left = n;
+    s_sfx.len = n;
+    s_sfx.kind = kind;
+}
+
+static void sfx_render(int n)
+{
+    int req = s_sfx_req;
+    if (req) {
+        s_sfx_req = SFX_NONE;
+        sfx_start(req);
+    }
+    for (int i = 0; i < n && s_sfx.left > 0; i++, s_sfx.left--) {
+        s_sfx.level += (s_sfx.amp - s_sfx.level) * 0.02f;     // ~1 ms to follow
+        float s = sinf(s_sfx.phase) * s_sfx.level;
+        s_mix_l[i] += s;
+        s_mix_r[i] += s;
+        s_sfx.phase += 2.0f * (float)M_PI * s_sfx.freq / SAMPLE_RATE;
+        if (s_sfx.phase > 2.0f * (float)M_PI) s_sfx.phase -= 2.0f * (float)M_PI;
+        s_sfx.freq *= s_sfx.glide;
+        s_sfx.amp *= s_sfx.decay;
+    }
+}
+
 static inline float sine_lookup(uint32_t phase)
 {
     return s_sine[phase >> PHASE_SHIFT];
@@ -502,6 +568,7 @@ void synth_render(int16_t *out, int n, float gain)
             active++;
         }
         g_state.active_voices = active;
+        sfx_render(chunk);
 
         s_lfo_phase += 2.0f * (float)M_PI * 5.5f * chunk / SAMPLE_RATE;
         if (s_lfo_phase > 2.0f * (float)M_PI) s_lfo_phase -= 2.0f * (float)M_PI;
