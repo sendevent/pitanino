@@ -89,9 +89,10 @@ static void test_malformed(void)
     TEST_ASSERT_EQUAL_UINT32(7, r.score);
     TEST_ASSERT_EQUAL_UINT32(0, r.time);
     TEST_ASSERT_EQUAL_UINT16(0, r.dur_long);
-    // Lines without level and player (before them): games count as "normal"
+    // Lines without level and player (before them): a game's level is unknown, not
+    // guessed (it must not land in a level's records)
     TEST_ASSERT_TRUE(history_parse("1;3;s;1;1;1;1;1;1;1;1;9;1;2;3;4;5;6", strlen("1;3;s;1;1;1;1;1;1;1;1;9;1;2;3;4;5;6"), &r));
-    TEST_ASSERT_EQUAL_INT8(1, r.level);
+    TEST_ASSERT_EQUAL_INT8(-1, r.level);
     TEST_ASSERT_EQUAL_STRING("", r.player);
     TEST_ASSERT_TRUE(history_parse("1;1;s;1;1;1;1;1;1;1;1;9;1;2;3;4;5;6", strlen("1;1;s;1;1;1;1;1;1;1;1;9;1;2;3;4;5;6"), &r));
     TEST_ASSERT_EQUAL_INT8(-1, r.level);

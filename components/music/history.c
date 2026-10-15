@@ -151,7 +151,7 @@ bool history_parse(const char *line, size_t len, history_rec_t *r)
         *big[i] = (uint32_t)v;
         if (i < 3 && !sep(&p, end)) return false;
     }
-    r->level = r->mode == PRACTICE_GAME ? 1 : -1;   // older lines: games were "normal"
+    r->level = -1;                                  // older lines: the game level is unknown
     if (p == end) return true;                      // a line from older firmware
     if (!sep(&p, end) || !num(&p, end, false, 0, 4294967295LL, &v)) return false;
     r->time = (uint32_t)v;

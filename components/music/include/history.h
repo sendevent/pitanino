@@ -9,7 +9,7 @@
 // Unix seconds (0: the clock was not set). `level` is the game level (0 easy, 1 normal,
 // 2 hard; -1 other modes), `player` the name (printable ASCII without ';', may be
 // empty). Lines from older firmware end after `score` (the later fields read as 0) or
-// after `long` (level: normal for games, -1 otherwise; no player).
+// after `long` (level -1: unknown, also for games; no player).
 #pragma once
 
 #include <stdbool.h>
