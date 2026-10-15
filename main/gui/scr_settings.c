@@ -21,7 +21,7 @@
 
 typedef enum {
     ROW_TEMPO, ROW_HANDS, ROW_WAIT, ROW_VIEW, ROW_COUNTIN, ROW_AUTOPLAY, ROW_HINTS, ROW_GAME_LEVEL, ROW_GAME_SOUNDS,
-    ROW_SPEEDUP, ROW_INSTRUMENT, ROW_LANG, ROW_NOTES,
+    ROW_SPEEDUP, ROW_INSTRUMENT, ROW_PLAYER, ROW_LANG, ROW_NOTES,
     ROW_WIFI, ROW_TOUCH,
     ROW_COUNT
 } row_t;
@@ -42,6 +42,7 @@ static const struct {
     [ROW_GAME_SOUNDS] = {S_GAME_SOUNDS, KIND_SWITCH},
     [ROW_SPEEDUP] = {S_SPEED_UP, KIND_SWITCH},
     [ROW_INSTRUMENT] = {S_SOUND_ROW, KIND_STEPPER},
+    [ROW_PLAYER] = {S_PLAYER_NAME, KIND_LINK},
     [ROW_LANG] = {S_LANGUAGE, KIND_SEGMENTS},
     [ROW_NOTES] = {S_NOTE_NAMES, KIND_SEGMENTS},
     [ROW_WIFI] = {S_WIFI, KIND_LINK},
@@ -269,6 +270,15 @@ static void refresh(void)
             theme_label(box, FONT_14, COL_DIM, LV_SYMBOL_RIGHT);
             break;
         }
+        case ROW_PLAYER: {
+            const char *nm = s->name[0] ? s->name : tr(S_NOBODY);
+            lv_obj_t *l = theme_label(box, FONT_14, s->name[0] ? COL_TEAL : COL_DIM, nm);
+            lv_obj_set_width(l, 120);
+            lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_RIGHT, 0);
+            lv_label_set_long_mode(l, LV_LABEL_LONG_DOT);
+            theme_label(box, FONT_14, COL_DIM, LV_SYMBOL_RIGHT);
+            break;
+        }
         case ROW_TOUCH: {
             touch_cal_t cal;
             theme_label(box, FONT_14, COL_DIM, tr(library_touch_cal(&cal) ? S_CALIBRATE : S_NOT_CALIBRATED));
@@ -419,6 +429,10 @@ static void row_clicked(lv_event_t *e)
         break;
     case KIND_LINK:
         if (row == ROW_TOUCH) gui_show(SCR_TOUCH_CAL);
+        else if (row == ROW_PLAYER) {
+            g_gui.name_for_record = false;
+            gui_show(SCR_NAME);
+        }
         else open_wifi();
         break;
     case KIND_CHIPS:

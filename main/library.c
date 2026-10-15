@@ -21,6 +21,7 @@ static const char *TAG = "LIBRARY";
 #define FS_BASE        "/fs"
 #define SONG_DIR       FS_BASE "/songs"
 #define HISTORY_FILE   FS_BASE "/history.txt"
+#define RECORDS_FILE   FS_BASE "/records.txt"   // Game bests per song and level (history format)
 #define HISTORY_MAX    (48 * 1024)        // trimmed to the newer half beyond this
 #define SONG_FILE_MAX  (256 * 1024)
 #define NVS_NS         "pytanyano"
@@ -138,6 +139,7 @@ static void add_entry(const char *name, bool builtin, const uint8_t *data, size_
     strlcpy(e->name, name, sizeof(e->name));
     e->builtin = builtin;
     for (int m = 0; m < 4; m++) e->best[m] = -1;
+    for (int l = 0; l < 3; l++) e->game_best[l] = -1;
     song_t s;
     song_status_t st;
     if (song_parse(data, len, &s, &st) != SONG_OK) {
@@ -156,6 +158,79 @@ static int cmp_entry(const void *a, const void *b)
     return strcmp(x->name, y->name);
 }
 
+// A run's result into its song's bests and records; true when a Game best or record
+// of a level changed (those are kept in RECORDS_FILE too)
+static bool note_result(const history_rec_t *r)
+{
+    int idx = library_find(r->song);
+    if (idx < 0 || r->mode >= 4) return false;
+    library_song_t *e = &s_songs[idx];
+    if (r->accuracy > e->best[r->mode]) e->best[r->mode] = r->accuracy;
+    if (r->mode != PRACTICE_GAME || r->level < 0 || r->level > 2) return false;
+    int l = r->level;
+    bool changed = false;
+    if (r->accuracy > e->game_best[l]) {
+        e->game_best[l] = r->accuracy;
+        changed = true;
+    }
+    if (r->score > e->game_record[l]) {
+        e->game_record[l] = r->score;
+        strlcpy(e->game_holder[l], r->player, sizeof(e->game_holder[l]));
+        changed = true;
+    }
+    return changed;
+}
+
+// The history file is trimmed when it grows: Game records live in their own file,
+// rewritten when one changes (a line per song and level, history format)
+static void save_records(void)
+{
+    if (!s_fs_ok) return;
+    FILE *f = fopen(RECORDS_FILE ".tmp", "wb");
+    if (!f) return;
+    bool ok = true;
+    for (int i = 0; i < s_count && ok; i++) {
+        const library_song_t *e = &s_songs[i];
+        for (int l = 0; l < 3; l++) {
+            if (e->game_best[l] < 0 && e->game_record[l] == 0) continue;
+            history_rec_t r = {.mode = PRACTICE_GAME, .accuracy = e->game_best[l], .timing_ms = -1,
+                               .duration_pct = -1, .tempo_bpm = -1, .score = e->game_record[l], .level = (int8_t)l};
+            strlcpy(r.song, e->name, sizeof(r.song));
+            strlcpy(r.player, e->game_holder[l], sizeof(r.player));
+            char line[HISTORY_LINE_MAX];
+            size_t n = history_format(line, sizeof(line), &r);
+            if (n) ok = fwrite(line, 1, n, f) == n;
+        }
+    }
+    ok = (fclose(f) == 0) && ok;
+    if (ok) {
+        remove(RECORDS_FILE);
+        rename(RECORDS_FILE ".tmp", RECORDS_FILE);
+    }
+}
+
+static void load_records(void)
+{
+    size_t len;
+    char *buf = (char *)read_file(RECORDS_FILE, &len);
+    if (!buf) return;
+    for (size_t i = 0; i < len;) {
+        size_t j = i;
+        while (j < len && buf[j] != '\n') j++;
+        history_rec_t r;
+        if (history_parse(buf + i, j - i, &r)) note_result(&r);
+        i = j + 1;
+    }
+    free(buf);
+}
+
+int library_best(const library_song_t *e, int mode, int level)
+{
+    if (!e || mode < 0 || mode >= 4) return -1;
+    if (mode == PRACTICE_GAME && level >= 0 && level <= 2) return e->game_best[level];
+    return e->best[mode];
+}
+
 static void apply_history_bests(void)
 {
     size_t len;
@@ -169,8 +244,7 @@ static void apply_history_bests(void)
         if (history_parse(buf + i, j - i, &r)) {
             if (r.seq > s_hist_seq) s_hist_seq = r.seq;
             remember_time(r.time);
-            int idx = library_find(r.song);
-            if (idx >= 0 && r.mode < 4 && r.accuracy > s_songs[idx].best[r.mode]) s_songs[idx].best[r.mode] = r.accuracy;
+            note_result(&r);
         }
         i = j + 1;
     }
@@ -202,6 +276,7 @@ static void scan(void)
     }
     qsort(s_songs, s_count, sizeof(s_songs[0]), cmp_entry);
     apply_history_bests();
+    load_records();
     ESP_LOGI(TAG, "%d songs (%d built in)", s_count, g_builtin_song_count);
 }
 
@@ -529,10 +604,7 @@ esp_err_t library_history_add(history_rec_t *rec)
     time_t now = time(NULL);
     rec->time = now >= (time_t)CLOCK_VALID ? (uint32_t)now : 0;
     remember_time(rec->time);
-    int idx = library_find(rec->song);
-    if (idx >= 0 && rec->mode < 4 && rec->accuracy > s_songs[idx].best[rec->mode]) {
-        s_songs[idx].best[rec->mode] = rec->accuracy;
-    }
+    if (note_result(rec)) save_records();
     if (!s_fs_ok) return ESP_ERR_INVALID_STATE;
     char line[HISTORY_LINE_MAX];
     size_t n = history_format(line, sizeof(line), rec);

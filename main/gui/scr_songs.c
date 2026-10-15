@@ -34,7 +34,7 @@ static void add_clicked(lv_event_t *e)
 // The best result in the mode shown
 static int best_of(const library_song_t *e)
 {
-    return s_mode < 4 ? e->best[s_mode] : -1;
+    return library_best(e, s_mode, LIBRARY_GAME_LEVEL(library_game()));
 }
 
 static void fill_list(void)
@@ -66,7 +66,7 @@ static void fill_list(void)
 
         int best = best_of(e);
         if (best >= 0) {
-            char b[8];
+            char b[16];
             snprintf(b, sizeof(b), "%d%%", best);
             lv_obj_t *bl = theme_label(row, FONT_12, COL_TEAL, b);
             lv_obj_align(bl, LV_ALIGN_TOP_RIGHT, -10, 5);
@@ -86,6 +86,12 @@ static void mode_text(void)
 {
     char buf[64];
     snprintf(buf, sizeof(buf), tr(S_FOR_MODE), theme_mode_name(s_mode));
+    if (s_mode == PRACTICE_GAME) {
+        // Game bests are per level: say which
+        static const i18n_str_t lv[3] = {S_SEG_EASY, S_SEG_NORMAL, S_SEG_HARD};
+        strlcat(buf, " - ", sizeof(buf));
+        strlcat(buf, tr(lv[LIBRARY_GAME_LEVEL(library_game())]), sizeof(buf));
+    }
     strlcat(buf, " " LV_SYMBOL_DOWN, sizeof(buf));
     lv_label_set_text(s_mode_label, buf);
     lv_obj_set_style_text_color(s_mode_label, theme_mode_color(s_mode), 0);

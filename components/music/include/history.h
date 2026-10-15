@@ -4,10 +4,12 @@
 //
 // Line format, ';'-separated, newline-terminated:
 //   seq;mode;song;accuracy;timing_ms;duration_pct;tempo_bpm;keys;elapsed_s;best_streak;score;
-//   time;early;on_time;late;short;good;long
+//   time;early;on_time;late;short;good;long;level;player
 // Numbers that do not apply are -1. `song` never contains ';' or newlines. `time` is
-// Unix seconds (0: the clock was not set). Lines from older firmware end after `score`:
-// the later fields then read as 0.
+// Unix seconds (0: the clock was not set). `level` is the game level (0 easy, 1 normal,
+// 2 hard; -1 other modes), `player` the name (printable ASCII without ';', may be
+// empty). Lines from older firmware end after `score` (the later fields read as 0) or
+// after `long` (level: normal for games, -1 otherwise; no player).
 #pragma once
 
 #include <stdbool.h>
@@ -21,7 +23,8 @@ extern "C" {
 #endif
 
 #define HISTORY_SONG_LEN 40
-#define HISTORY_LINE_MAX 200
+#define HISTORY_LINE_MAX 224
+#define HISTORY_NAME_LEN 17                // player name, 16 characters + NUL
 
 typedef struct {
     uint32_t seq;                      // run number on this device
@@ -38,7 +41,12 @@ typedef struct {
     uint32_t time;                     // Unix seconds when the run ended, 0 unknown
     uint16_t early, on_time, late;     // timed hits (practice_stats_t)
     uint16_t dur_short, dur_good, dur_long;
+    int8_t level;                      // game level 0..2, -1 other modes
+    char player[HISTORY_NAME_LEN];     // who played ("" unknown)
 } history_rec_t;
+
+// A player name as history stores it: printable ASCII without ';' (others become '_')
+void history_set_player(history_rec_t *r, const char *name);
 
 // Fill a record from a finished run
 void history_from_run(history_rec_t *r, uint32_t seq, const char *song, const practice_t *p);

@@ -47,6 +47,8 @@ static const char *TAG = "GUI";
 #define MCU_DOWN    97
 #define MCU_LEFT    98
 #define MCU_RIGHT   99
+#define MCU_ZOOM    100     // the button in the middle of the arrows (Mackie "Zoom")
+#define MCU_SCRUB   101     // (some firmware sends this one for it)
 
 typedef enum { EV_MIDI, EV_KEY, EV_CALL } ev_type_t;
 
@@ -84,6 +86,7 @@ static const gui_screen_t *const s_screens[SCR_COUNT] = {
     [SCR_SETTINGS] = &scr_settings,
     [SCR_ADD_SONGS] = &scr_add_songs,
     [SCR_TOUCH_CAL] = &scr_touch_cal,
+    [SCR_NAME] = &scr_name,
 };
 
 // "Plug in the keyboard": over every screen (top layer) while no keyboard is there,
@@ -140,7 +143,7 @@ void gui_library_changed(void)
         int idx = library_find(g_gui.song_name);
         if (idx < 0) {
             // The chosen song was deleted: leave screens that use it before freeing it
-            if (s_cur == SCR_PLAY || s_cur == SCR_SUMMARY) gui_show(SCR_HOME);
+            if (s_cur == SCR_PLAY || s_cur == SCR_SUMMARY || s_cur == SCR_NAME) gui_show(SCR_HOME);
             if (g_gui.run_valid) {
                 practice_free(&g_gui.run);
                 g_gui.run_valid = false;
@@ -479,6 +482,29 @@ static void poll_button(uint32_t now)
     }
 }
 
+static lv_obj_t *s_btn_toast;
+static uint32_t s_btn_toast_ms;
+
+static void unknown_button(uint8_t note)
+{
+    if (!s_btn_toast) {
+        s_btn_toast = theme_rect(lv_layer_top(), 200, 2, 116, 16, COL_SURFACE2, 8);
+        lv_obj_center(theme_label(s_btn_toast, FONT_10, COL_DIM, ""));
+    }
+    char buf[24];
+    snprintf(buf, sizeof(buf), "button %d", note);
+    theme_set_text(lv_obj_get_child(s_btn_toast, 0), buf);
+    lv_obj_remove_flag(s_btn_toast, LV_OBJ_FLAG_HIDDEN);
+    s_btn_toast_ms = gui_now_ms();
+}
+
+static void unknown_button_frame(uint32_t now)
+{
+    if (s_btn_toast && !lv_obj_has_flag(s_btn_toast, LV_OBJ_FLAG_HIDDEN) && now - s_btn_toast_ms > 2000) {
+        lv_obj_add_flag(s_btn_toast, LV_OBJ_FLAG_HIDDEN);
+    }
+}
+
 static void transport_button(uint8_t status, uint8_t d1, uint8_t d2)
 {
     bool on = (status & 0xF0) == 0x90 && d2 > 0;
@@ -493,9 +519,13 @@ static void transport_button(uint8_t status, uint8_t d1, uint8_t d2)
     case MCU_RIGHT: case MCU_FFWD: nav_key(LV_KEY_RIGHT); break;
     case MCU_UP: nav_key(LV_KEY_UP); break;
     case MCU_DOWN: nav_key(LV_KEY_DOWN); break;
-    case MCU_PLAY: case MCU_RECORD: nav_key(LV_KEY_ENTER); break;
+    case MCU_ZOOM: case MCU_SCRUB: nav_key(LV_KEY_ENTER); break;   // confirm: the arrows' center
     case MCU_STOP: nav_key(LV_KEY_ESC); break;
-    default: ESP_LOGI(TAG, "keyboard button note %d", d1); break;
+    default:
+        // Not mapped (Play, Record, ...): shown for a moment, so a new mapping is easy
+        ESP_LOGI(TAG, "keyboard button note %d", d1);
+        unknown_button(d1);
+        break;
     }
 }
 
@@ -611,6 +641,7 @@ static void gui_task(void *arg)
             last_frame = now;
             nokbd_frame(now);
             vol_frame(now);
+            unknown_button_frame(now);
 #if GUI_PERF
             perf_frame(now);
 #endif

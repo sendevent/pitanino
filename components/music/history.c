@@ -36,6 +36,7 @@ void history_from_run(history_rec_t *r, uint32_t seq, const char *song, const pr
         }
     }
     r->song[i] = '\0';
+    r->level = -1;
     r->accuracy = clamp16(s.accuracy_pct);
     r->timing_ms = clamp16(s.timing_mean_abs_ms);
     r->duration_pct = clamp16(s.duration_pct);
@@ -62,11 +63,19 @@ size_t history_format(char *buf, size_t len, const history_rec_t *r)
         if (len) buf[0] = '\0';
         return 0;
     }
-    int n = snprintf(buf, len, "%lu;%u;%s;%d;%d;%d;%d;%lu;%lu;%lu;%lu;%lu;%u;%u;%u;%u;%u;%u\n", (unsigned long)r->seq,
+    for (size_t i = 0; i < HISTORY_NAME_LEN && r->player[i]; i++) {
+        unsigned char c = (unsigned char)r->player[i];
+        if (c < 0x20 || c > 0x7E || c == ';') {
+            if (len) buf[0] = '\0';
+            return 0;
+        }
+    }
+    int level = r->level >= 0 && r->level <= 2 ? r->level : -1;
+    int n = snprintf(buf, len, "%lu;%u;%s;%d;%d;%d;%d;%lu;%lu;%lu;%lu;%lu;%u;%u;%u;%u;%u;%u;%d;%.16s\n", (unsigned long)r->seq,
                      (unsigned)r->mode, r->song, na(r->accuracy), na(r->timing_ms), na(r->duration_pct), na(r->tempo_bpm),
                      (unsigned long)r->keys, (unsigned long)r->elapsed_s, (unsigned long)r->best_streak,
                      (unsigned long)r->score, (unsigned long)r->time, r->early, r->on_time, r->late, r->dur_short,
-                     r->dur_good, r->dur_long);
+                     r->dur_good, r->dur_long, level, r->player);
     if (n < 0 || (size_t)n >= len) {
         if (len) buf[0] = '\0';
         return 0;
@@ -95,6 +104,16 @@ static bool num(const char **p, const char *end, bool neg_ok, long long lo, long
     *out = v;
     *p = s;
     return true;
+}
+
+void history_set_player(history_rec_t *r, const char *name)
+{
+    size_t i = 0;
+    for (; name && name[i] && i < HISTORY_NAME_LEN - 1; i++) {
+        unsigned char c = (unsigned char)name[i];
+        r->player[i] = (c < 0x20 || c > 0x7E || c == ';') ? '_' : (char)c;
+    }
+    r->player[i] = '\0';
 }
 
 static bool sep(const char **p, const char *end)
@@ -132,6 +151,7 @@ bool history_parse(const char *line, size_t len, history_rec_t *r)
         *big[i] = (uint32_t)v;
         if (i < 3 && !sep(&p, end)) return false;
     }
+    r->level = r->mode == PRACTICE_GAME ? 1 : -1;   // older lines: games were "normal"
     if (p == end) return true;                      // a line from older firmware
     if (!sep(&p, end) || !num(&p, end, false, 0, 4294967295LL, &v)) return false;
     r->time = (uint32_t)v;
@@ -140,6 +160,17 @@ bool history_parse(const char *line, size_t len, history_rec_t *r)
         if (!sep(&p, end) || !num(&p, end, false, 0, 65535, &v)) return false;
         *counts[i] = (uint16_t)v;
     }
+    if (p == end) return true;                      // no level and player yet
+    if (!sep(&p, end) || !num(&p, end, true, -1, 2, &v)) return false;
+    r->level = (int8_t)v;
+    if (!sep(&p, end)) return false;
+    size_t k = 0;
+    while (p < end && *p != ';') {
+        unsigned char c = (unsigned char)*p;
+        if (k >= HISTORY_NAME_LEN - 1 || c < 0x20 || c > 0x7E) return false;
+        r->player[k++] = *p++;
+    }
+    r->player[k] = '\0';
     // Fields added by newer firmware may follow: ignore them
     return p == end || *p == ';';
 }

@@ -137,6 +137,9 @@ X(S_BEST_SO_FAR, "best so far: %d%%", "рекорд: %d%%", "rekord: %d%%")
 X(S_LAST_RUNS, "last %ld run|last %ld runs", "последних: %ld|последних: %ld|последних: %ld",
   "posljednjih: %ld|posljednjih: %ld|posljednjih: %ld")
 X(S_SCORE, "score", "очки", "bodovi")
+X(S_NEW_RECORD, "New record: %lu", "Новый рекорд: %lu", "Novi rekord: %lu")
+X(S_RECORD_BY, "record %lu: %s", "рекорд %lu: %s", "rekord %lu: %s")
+X(S_RECORD, "record %lu", "рекорд %lu", "rekord %lu")
 X(S_SOUND, "sound", "звук", "zvuk")
 X(S_EARLY, "early", "рано", "rano")
 X(S_ON_TIME, "on", "вовремя", "tačno")
@@ -190,6 +193,17 @@ X(S_WIFI_NAME, "Wi-Fi name (2.4 GHz)", "Имя Wi-Fi (2,4 ГГц)", "Ime Wi-Fi m
 X(S_PASSWORD, "password", "пароль", "lozinka")
 X(S_SAVE_RESTART, "Save + restart", "Сохранить", "Sačuvaj")
 X(S_CANCEL, "Cancel", "Отмена", "Otkaži")
+
+// ---- name entry
+X(S_YOUR_NAME, "Your name", "Твоё имя", "Tvoje ime")
+X(S_SIGN_RECORD, "New record! Who played?", "Новый рекорд! Кто играл?", "Novi rekord! Ko je svirao?")
+X(S_NAME_HINT, "white keys are letters", "белые клавиши - буквы", "bijele tipke su slova")
+X(S_NAME_DONE_HINT, "center button: done   back: skip", "центр. кнопка: готово   назад: пропуск",
+  "srednje dugme: gotovo   nazad: preskoči")
+X(S_OCTAVE_OFF, "Keys out of range: both OCTAVE lights off", "Клавиши вне диапазона: выключи OCTAVE",
+  "Tipke van opsega: isključi OCTAVE")
+X(S_PLAYER_NAME, "Player name", "Имя игрока", "Ime igrača")
+X(S_NOBODY, "not set", "не задано", "nije postavljeno")
 
 // ---- touch calibration
 X(S_TAP_CROSS, "Tap the centre of the cross", "Нажми в центр крестика", "Dodirni centar krstića")

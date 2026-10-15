@@ -36,7 +36,9 @@ wait for notes, notes as score or roll, count-in, key hints per mode (the keys t
 press next, and faintly the ones after; holding the key strip toggles them while
 playing), sound, language (English, Russian, Montenegrin), note names (C D E or
 Do Re Mi / До Ре Ми), Wi-Fi, touch calibration (tap four crosses). The player's name
-for the greetings is set on the web page.
+for the greetings is set on the web page or typed with the piano (Settings >
+Player name: the white keys are A..Z). A new Game record (records are per level)
+asks who played the same way.
 
 The UI follows the Claude Design redesign: [docs/UI_SPEC.md](docs/UI_SPEC.md).
 
@@ -67,8 +69,9 @@ Arduino test firmware is kept in `legacy/`.
 - **Touch** the screen (calibrate it once: Settings > Touch screen), or:
 - **BOOT button**: short press = next item, long press = select. While playing:
   short = next instrument, long = finish (to the summary).
-- **Keystation buttons** (DAW mode "Mackie", the default): arrows = move,
-  Play/Record = select, Stop = back / finish. Other button messages are logged.
+- **Keystation buttons** (DAW mode "Mackie", the default): arrows = move, the
+  button in the middle of the arrows = select, Stop = back / finish. Other buttons
+  show their number for a moment (top right) and are logged.
 - **Web page** (`http://<ip>/` when Wi-Fi is up): remote buttons, test keys, live screen.
 - **Volume pot**: master volume. The keyboard's **volume slider** (CC7) also scales it;
   a pop-up shows both whenever one moves. Sustain pedal, pitch wheel, mod wheel (vibrato) and Program Change work;

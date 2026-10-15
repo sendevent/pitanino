@@ -30,8 +30,14 @@ typedef struct {
     uint16_t bpm;
     uint16_t n_notes;
     uint8_t level;                     // 1 easy .. 3 hard (song_level)
-    int16_t best[4];                   // best accuracy per practice mode, -1 = never played
+    int16_t best[4];                   // best accuracy per practice mode (any level), -1 = never played
+    int16_t game_best[3];              // Game: best accuracy per level (easy, normal, hard), -1 none
+    uint32_t game_record[3];           // Game: top score per level, 0 none
+    char game_holder[3][HISTORY_NAME_LEN];   // who made it ("" unknown)
 } library_song_t;
+
+// Best accuracy of a song in a mode; Game at a level (0..2)
+int library_best(const library_song_t *e, int mode, int level);
 
 typedef struct {
     uint8_t tempo_pct;                 // 40..150, % of the written tempo

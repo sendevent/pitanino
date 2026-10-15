@@ -152,6 +152,22 @@ static void create(lv_obj_t *scr)
             snprintf(buf, sizeof(buf), tr(S_BEST_SO_FAR), g_gui.prev_best);
             sub = buf;
         }
+        // Game: the score record of this level, and who holds it
+        if (mode == PRACTICE_GAME) {
+            if (g_gui.new_record) {
+                best_now = true;
+                snprintf(buf, sizeof(buf), tr(S_NEW_RECORD), (unsigned long)st->score);
+                sub = buf;
+            } else if (g_gui.prev_record > 0) {
+                if (g_gui.prev_holder[0]) {
+                    snprintf(buf, sizeof(buf), tr(S_RECORD_BY), (unsigned long)g_gui.prev_record, g_gui.prev_holder);
+                } else {
+                    snprintf(buf, sizeof(buf), tr(S_RECORD), (unsigned long)g_gui.prev_record);
+                }
+                best_now = false;
+                sub = buf;
+            }
+        }
     }
     mascot_create(scr, 96, 26, 26);
     char cheer_buf[80];

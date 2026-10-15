@@ -89,9 +89,23 @@ static void end_run(void)
 
     const library_song_t *e = run()->song ? library_get(g_gui.song_idx) : NULL;
     int mode = run()->cfg.mode;
-    g_gui.prev_best = e ? e->best[mode] : -1;
+    int level = mode == PRACTICE_GAME ? LIBRARY_GAME_LEVEL(library_game()) : -1;
+    g_gui.prev_best = library_best(e, mode, level);
+    g_gui.prev_record = e && level >= 0 ? e->game_record[level] : 0;
+    strlcpy(g_gui.prev_holder, e && level >= 0 ? e->game_holder[level] : "", sizeof(g_gui.prev_holder));
     history_from_run(&g_gui.last, 0, e ? e->name : "", run());
+    g_gui.last.level = (int8_t)level;
+    history_set_player(&g_gui.last, library_settings()->name);
+    // A new Game record (for its level) is signed with a name first, then saved
+    g_gui.new_record = e && level >= 0 && g_gui.last.score > g_gui.prev_record;
+    if (g_gui.new_record) {
+        g_gui.last_saved = false;
+        g_gui.name_for_record = true;
+        gui_show(SCR_NAME);
+        return;
+    }
     library_history_add(&g_gui.last);
+    g_gui.last_saved = true;
     gui_show(SCR_SUMMARY);
 }
 

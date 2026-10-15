@@ -9,11 +9,12 @@ static void test_round_trip(void)
     history_rec_t r = {.seq = 42, .mode = PRACTICE_TRAIN, .accuracy = 93, .timing_ms = -1, .duration_pct = 81,
                        .tempo_bpm = 88, .keys = 120, .elapsed_s = 95, .best_streak = 23, .score = 0,
                        .time = 1792042902, .early = 4, .on_time = 44, .late = 6, .dur_short = 3, .dur_good = 46,
-                       .dur_long = 5};
+                       .dur_long = 5, .level = -1};
     strcpy(r.song, "ode_to_joy.abc");
+    strcpy(r.player, "Anna M.");
     char line[HISTORY_LINE_MAX];
     size_t n = history_format(line, sizeof(line), &r);
-    TEST_ASSERT_EQUAL_STRING("42;2;ode_to_joy.abc;93;-1;81;88;120;95;23;0;1792042902;4;44;6;3;46;5\n", line);
+    TEST_ASSERT_EQUAL_STRING("42;2;ode_to_joy.abc;93;-1;81;88;120;95;23;0;1792042902;4;44;6;3;46;5;-1;Anna M.\n", line);
     TEST_ASSERT_EQUAL_size_t(strlen(line), n);
     history_rec_t back;
     TEST_ASSERT_TRUE(history_parse(line, n, &back));
@@ -88,17 +89,48 @@ static void test_malformed(void)
     TEST_ASSERT_EQUAL_UINT32(7, r.score);
     TEST_ASSERT_EQUAL_UINT32(0, r.time);
     TEST_ASSERT_EQUAL_UINT16(0, r.dur_long);
-    // Fields added by newer firmware are ignored
-    const char *newer = "1;1;s;1;1;1;1;1;1;1;1;9;1;2;3;4;5;6;x;y";
+    // Lines without level and player (before them): games count as "normal"
+    TEST_ASSERT_TRUE(history_parse("1;3;s;1;1;1;1;1;1;1;1;9;1;2;3;4;5;6", strlen("1;3;s;1;1;1;1;1;1;1;1;9;1;2;3;4;5;6"), &r));
+    TEST_ASSERT_EQUAL_INT8(1, r.level);
+    TEST_ASSERT_EQUAL_STRING("", r.player);
+    TEST_ASSERT_TRUE(history_parse("1;1;s;1;1;1;1;1;1;1;1;9;1;2;3;4;5;6", strlen("1;1;s;1;1;1;1;1;1;1;1;9;1;2;3;4;5;6"), &r));
+    TEST_ASSERT_EQUAL_INT8(-1, r.level);
+    // Level and player, then fields added by newer firmware are ignored
+    const char *newer = "1;3;s;1;1;1;1;1;1;1;1;9;1;2;3;4;5;6;2;Bo;x;y";
     TEST_ASSERT_TRUE(history_parse(newer, strlen(newer), &r));
     TEST_ASSERT_EQUAL_UINT32(9, r.time);
     TEST_ASSERT_EQUAL_UINT16(6, r.dur_long);
+    TEST_ASSERT_EQUAL_INT8(2, r.level);
+    TEST_ASSERT_EQUAL_STRING("Bo", r.player);
+    // An empty player is fine
+    TEST_ASSERT_TRUE(history_parse("1;3;s;1;1;1;1;1;1;1;1;9;1;2;3;4;5;6;0;", strlen("1;3;s;1;1;1;1;1;1;1;1;9;1;2;3;4;5;6;0;"), &r));
+    TEST_ASSERT_EQUAL_INT8(0, r.level);
     // Cut short or out of range
     const char *cut[] = {"1;1;s;1;1;1;1;1;1;1;1;9", "1;1;s;1;1;1;1;1;1;1;1;9;1;2;3;4;5", "1;1;s;1;1;1;1;1;1;1;1;",
-                         "1;1;s;1;1;1;1;1;1;1;1;9;1;2;3;4;5;70000", "1;1;s;1;1;1;1;1;1;1;1;-9;1;2;3;4;5;6"};
+                         "1;1;s;1;1;1;1;1;1;1;1;9;1;2;3;4;5;70000", "1;1;s;1;1;1;1;1;1;1;1;-9;1;2;3;4;5;6",
+                         "1;3;s;1;1;1;1;1;1;1;1;9;1;2;3;4;5;6;3;x", "1;3;s;1;1;1;1;1;1;1;1;9;1;2;3;4;5;6;1",
+                         "1;3;s;1;1;1;1;1;1;1;1;9;1;2;3;4;5;6;1;12345678901234567"};
     for (size_t i = 0; i < sizeof(cut) / sizeof(cut[0]); i++) {
         TEST_ASSERT_FALSE_MESSAGE(history_parse(cut[i], strlen(cut[i]), &r), cut[i]);
     }
+}
+
+static void test_player_names(void)
+{
+    history_rec_t r = {.mode = PRACTICE_GAME, .level = 2};
+    history_set_player(&r, "Ana;\x01Lee\xd0\x90");
+    TEST_ASSERT_EQUAL_STRING("Ana__Lee__", r.player);
+    history_set_player(&r, "ABCDEFGHIJKLMNOPQRSTU");
+    TEST_ASSERT_EQUAL_STRING("ABCDEFGHIJKLMNOP", r.player);
+    char line[HISTORY_LINE_MAX];
+    TEST_ASSERT_TRUE(history_format(line, sizeof(line), &r) > 0);
+    history_rec_t back;
+    TEST_ASSERT_TRUE(history_parse(line, strlen(line), &back));
+    TEST_ASSERT_EQUAL_STRING("ABCDEFGHIJKLMNOP", back.player);
+    TEST_ASSERT_EQUAL_INT8(2, back.level);
+    // A name with the separator cannot be written (it would break the line)
+    strcpy(r.player, "a;b");
+    TEST_ASSERT_EQUAL_size_t(0, history_format(line, sizeof(line), &r));
 }
 
 static void test_from_run_counts(void)
@@ -214,6 +246,7 @@ void run_history_tests(void)
     RUN_TEST(test_malformed);
     RUN_TEST(test_format_too_small);
     RUN_TEST(test_utf8_and_control_chars);
+    RUN_TEST(test_player_names);
     RUN_TEST(test_from_run_counts);
     RUN_TEST(test_medals);
     RUN_TEST(test_days_and_week);
