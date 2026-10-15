@@ -66,11 +66,12 @@ static lv_obj_t *pill(lv_obj_t *parent, int x, int y, int w, const char *text, l
     lv_obj_set_pos(b, x, y);
     lv_obj_set_size(b, w, 34);
     lv_obj_set_style_radius(b, 17, 0);
-    lv_obj_t *l = theme_label(b, FONT_14, fg, text);
-    int tw = view_text_width(text, FONT_14) + 2;
-    if (tw > w - 16) {                   // (longer languages: cut with dots)
+    // Longer languages: a size smaller, then cut with dots (one line)
+    const lv_font_t *f = view_text_width(text, FONT_14) + 2 > w - 16 ? FONT_12 : FONT_14;
+    lv_obj_t *l = theme_label(b, f, fg, text);
+    if (view_text_width(text, f) + 2 > w - 16) {
         lv_label_set_long_mode(l, LV_LABEL_LONG_DOT);
-        lv_obj_set_width(l, w - 16);
+        lv_obj_set_size(l, w - 16, f->line_height);
     }
     lv_obj_center(l);
     lv_obj_add_event_cb(b, cb, LV_EVENT_CLICKED, user);
@@ -118,6 +119,13 @@ void dialog_instrument(void)
 
 // --------------------------------------------------------------------------- Wi-Fi
 
+static void try_again_clicked(lv_event_t *e)
+{
+    dialog_close();
+    net_log_start_now();
+    dialog_wifi();                       // (now: connecting, and why not)
+}
+
 static void wifi_settings_clicked(lv_event_t *e)
 {
     dialog_close();
@@ -149,6 +157,7 @@ static void wifi_fill(void)
         }
     } else if (state == WIFI_STATE_SKIPPED) {
         strlcpy(buf[1], tr(S_OFF_POWER), sizeof(buf[1]));
+        strlcpy(buf[2], tr(S_WIFI_DIPPED), sizeof(buf[2]));
     } else {
         strlcpy(buf[1], tr(ssid[0] ? S_SET_NOT_RUNNING : S_NOT_SET), sizeof(buf[1]));
     }
@@ -167,8 +176,16 @@ void dialog_wifi(void)
     }
     s_wifi_shown = UINT32_MAX;
     wifi_fill();
-    lv_obj_t *set = pill(c, 10, 120, 150, tr(S_WIFI_SETTINGS), COL_SKY, COL_BG, wifi_settings_clicked, NULL);
-    pill(c, 168, 120, 100, tr(S_CLOSE), COL_SURFACE2, COL_TEXT, close_clicked, NULL);
+    lv_obj_t *set;
+    if (g_state.wifi_state == WIFI_STATE_SKIPPED) {
+        // Off after a brownout: start it now (if the power dips again, the board
+        // restarts and stays without Wi-Fi)
+        set = pill(c, 10, 120, 120, tr(S_TRY_AGAIN_BTN), COL_SKY, COL_BG, try_again_clicked, NULL);
+        pill(c, 138, 120, 130, tr(S_WIFI_SETTINGS), COL_SURFACE2, COL_TEXT, wifi_settings_clicked, NULL);
+    } else {
+        set = pill(c, 10, 120, 150, tr(S_WIFI_SETTINGS), COL_SKY, COL_BG, wifi_settings_clicked, NULL);
+        pill(c, 168, 120, 100, tr(S_CLOSE), COL_SURFACE2, COL_TEXT, close_clicked, NULL);
+    }
     lv_group_focus_obj(set);
 }
 

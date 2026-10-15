@@ -32,6 +32,11 @@ void sim_home(const char *tag)
     lv_timer_handler();
     snprintf(n, sizeof(n), "%s_dlg_wifi_fail", tag);
     sim_shot(n);
+    g_state.wifi_state = WIFI_STATE_SKIPPED;
+    dialog_wifi();
+    lv_timer_handler();
+    snprintf(n, sizeof(n), "%s_dlg_wifi_skipped", tag);
+    sim_shot(n);
     g_state.wifi_state = WIFI_STATE_UP;
     strcpy(g_state.wifi_ip, "192.168.2.57");
     dialog_wifi();

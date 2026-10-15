@@ -83,7 +83,7 @@ static void instrument_clicked(lv_event_t *e)
 void status_bar_focusable(lv_obj_t *item)
 {
     lv_obj_add_flag(item, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_set_ext_click_area(item, 8);
+    lv_obj_set_ext_click_area(item, 12);
     lv_obj_set_style_outline_color(item, COL_SUN, LV_STATE_FOCUSED);
     lv_obj_set_style_outline_width(item, 2, LV_STATE_FOCUSED);
     lv_obj_set_style_outline_pad(item, 2, LV_STATE_FOCUSED);
@@ -94,6 +94,9 @@ void status_bar_focusable(lv_obj_t *item)
 
 void status_bar_make_buttons(status_bar_t *sb)
 {
+    // The bar is thin and at the edge, where touch is least exact: the items' tap areas
+    // reach below it (a child is hit only inside its parent, unless that lets it out)
+    lv_obj_add_flag(sb->bar, LV_OBJ_FLAG_OVERFLOW_VISIBLE);
     status_bar_focusable(sb->kbd);
     lv_obj_add_event_cb(sb->kbd, instrument_clicked, LV_EVENT_CLICKED, NULL);
     status_bar_focusable(sb->wifi);

@@ -42,3 +42,4 @@ bool gui_select_song(int idx) { return true; }
 
 int net_log_rssi(void) { return g_state.wifi_state == WIFI_STATE_UP ? -58 : 0; }
 void gui_set_instrument(int idx) { g_state.instrument = idx; }
+void net_log_start_now(void) {}

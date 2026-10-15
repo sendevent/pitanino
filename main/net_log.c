@@ -278,16 +278,29 @@ void net_log_start(void)
     // The network set on the device (Settings, web page) wins over the build-time one
     const app_settings_t *set = library_settings();
     const char *ssid = set->wifi_ssid[0] ? set->wifi_ssid : CONFIG_PYT_WIFI_SSID;
-    const char *pass = set->wifi_ssid[0] ? set->wifi_pass : CONFIG_PYT_WIFI_PASSWORD;
     if (strlen(ssid) == 0) return;
+    strlcpy(g_state.wifi_ssid, ssid, sizeof(g_state.wifi_ssid));   // (shown also when skipped)
 
     // Starting the radio draws current peaks that can brown out a board with a weak
-    // 3.3 V supply. If that is why we just reset, stay off so the instrument still works.
+    // 3.3 V supply. If that is why we just reset, stay off so the instrument still works
+    // (the Wi-Fi dialog can try again: net_log_start_now)
     if (esp_reset_reason() == ESP_RST_BROWNOUT) {
         g_state.wifi_state = WIFI_STATE_SKIPPED;
         ESP_LOGW(TAG, "last reset was a brownout, leaving Wi-Fi off");
         return;
     }
+    net_log_start_now();
+}
+
+void net_log_start_now(void)
+{
+    static bool started;
+    if (started) return;
+    const app_settings_t *set = library_settings();
+    const char *ssid = set->wifi_ssid[0] ? set->wifi_ssid : CONFIG_PYT_WIFI_SSID;
+    const char *pass = set->wifi_ssid[0] ? set->wifi_pass : CONFIG_PYT_WIFI_PASSWORD;
+    if (strlen(ssid) == 0) return;
+    started = true;
     g_state.wifi_state = WIFI_STATE_CONNECTING;
 
     s_lock = xSemaphoreCreateMutex();
@@ -315,6 +328,7 @@ void net_log_start(void)
     esp_err_t err = esp_wifi_set_mode(WIFI_MODE_STA);
     if (err == ESP_OK) err = esp_wifi_set_config(WIFI_IF_STA, &cfg);
     if (err == ESP_OK) err = esp_wifi_start();
+
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "Wi-Fi not started: %s", esp_err_to_name(err));
         g_state.wifi_state = WIFI_STATE_OFF;
