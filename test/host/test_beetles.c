@@ -12,7 +12,7 @@ static bool black(int p)
 
 static void test_levels(void)
 {
-    TEST_ASSERT_EQUAL_INT(10, bt_level_count());
+    TEST_ASSERT_EQUAL_INT(13, bt_level_count());
     for (int i = 0; i < bt_level_count(); i++) {
         bt_round_t r;
         bt_start(&r, i, 1, NULL, 0);
@@ -28,7 +28,7 @@ static void test_levels(void)
     TEST_ASSERT_EQUAL_INT(5, r.n_pool);
     TEST_ASSERT_EQUAL_UINT8_ARRAY(first, r.pool, 5);
     TEST_ASSERT_EQUAL_PTR(bt_level(0), bt_level(-3));        // clamped
-    TEST_ASSERT_EQUAL_PTR(bt_level(9), bt_level(99));
+    TEST_ASSERT_EQUAL_PTR(bt_level(12), bt_level(99));
 }
 
 // Twenty quick right answers: 100 %, passed; no note twice in a row
@@ -214,6 +214,68 @@ static void test_find_level(void)
     TEST_ASSERT_EQUAL(BT_OCTAVE, bt_answer(&r, (uint8_t)(want - 24), 100));
 }
 
+// Note lengths: the right key, then held for the note's value
+static void test_lengths(void)
+{
+    const int L = 10;                                         // whole, half, quarter
+    TEST_ASSERT_TRUE(bt_level(L)->lengths != 0);
+    bt_round_t r;
+    bt_start(&r, L, 13, NULL, 0);
+    uint32_t t = 0;
+    int seen[9] = {0};
+    for (int k = 0; k < BT_ROUND; k++) {
+        bt_note_t n = r.cur;
+        TEST_ASSERT_TRUE(n.len == BT_LEN_WHOLE || n.len == BT_LEN_HALF || n.len == BT_LEN_QUARTER);
+        seen[n.len]++;
+        t += 800;
+        TEST_ASSERT_EQUAL(BT_HOLD, bt_answer(&r, n.pitch, t));
+        TEST_ASSERT_FALSE(bt_hint_due(&r, t + 99999));        // no glow while holding
+        uint32_t held, want;
+        TEST_ASSERT_TRUE(bt_hold(&r, t + 100, &held, &want));
+        TEST_ASSERT_EQUAL_UINT32(100, held);
+        TEST_ASSERT_EQUAL_UINT32((uint32_t)n.len * BT_BEAT_MS / 2, want);
+        TEST_ASSERT_EQUAL(BT_WRONG, bt_answer(&r, n.pitch, t + 50));   // a second press: nothing
+        t += want;
+        TEST_ASSERT_EQUAL(BT_RIGHT, bt_release(&r, n.pitch, t));
+    }
+    TEST_ASSERT_TRUE(seen[BT_LEN_WHOLE] && seen[BT_LEN_HALF] && seen[BT_LEN_QUARTER]);
+    bt_result_t res = bt_result(&r);
+    TEST_ASSERT_EQUAL_INT(100, res.pct);
+    TEST_ASSERT_EQUAL_UINT32(800, res.avg_ms);                // reaction time, not the hold
+    TEST_ASSERT_TRUE(res.passed);
+    TEST_ASSERT_EQUAL_INT(BT_ROUND, r.len_good);
+
+    // Too short, too long, held on and on (judged by the tick)
+    bt_start(&r, L, 13, NULL, 0);
+    uint32_t want = (uint32_t)r.cur.len * BT_BEAT_MS / 2, tol = bt_len_tolerance(want);
+    bt_answer(&r, r.cur.pitch, 500);
+    TEST_ASSERT_EQUAL(BT_SHORT, bt_release(&r, r.hold_pitch, 500 + want - tol - 1));
+    TEST_ASSERT_EQUAL_INT(0, r.right);
+    TEST_ASSERT_EQUAL_INT(1, r.len_short);
+    want = (uint32_t)r.cur.len * BT_BEAT_MS / 2;
+    tol = bt_len_tolerance(want);
+    bt_answer(&r, r.cur.pitch, 10000);
+    TEST_ASSERT_EQUAL(BT_LONG, bt_release(&r, r.hold_pitch, 10000 + want + tol + 1));
+    want = (uint32_t)r.cur.len * BT_BEAT_MS / 2;
+    tol = bt_len_tolerance(want);
+    bt_answer(&r, r.cur.pitch, 20000);
+    TEST_ASSERT_EQUAL(BT_WRONG, bt_tick(&r, 20000 + want));  // still fine
+    TEST_ASSERT_EQUAL(BT_LONG, bt_tick(&r, 20000 + want + tol + 601));
+    TEST_ASSERT_FALSE(r.holding);
+    TEST_ASSERT_EQUAL_INT(2, r.len_long);
+    TEST_ASSERT_EQUAL(BT_WRONG, bt_release(&r, 60, 30000)); // nothing held
+    // Tolerance: 30 %, at least 250 ms (40 % of a short note): eighth and quarter apart
+    TEST_ASSERT_EQUAL_UINT32(150, bt_len_tolerance(375));
+    TEST_ASSERT_EQUAL_UINT32(250, bt_len_tolerance(750));
+    TEST_ASSERT_TRUE(375 + bt_len_tolerance(375) <= 750 - bt_len_tolerance(750) + 25);
+    TEST_ASSERT_EQUAL_UINT32(900, bt_len_tolerance(3000));
+    // Levels without lengths: no length, release does nothing
+    bt_start(&r, 0, 13, NULL, 0);
+    TEST_ASSERT_EQUAL_UINT8(0, r.cur.len);
+    TEST_ASSERT_EQUAL(BT_RIGHT, bt_answer(&r, r.cur.pitch, 500));
+    TEST_ASSERT_EQUAL(BT_WRONG, bt_release(&r, 60, 600));
+}
+
 void run_beetles_tests(void)
 {
     RUN_TEST(test_levels);
@@ -226,4 +288,5 @@ void run_beetles_tests(void)
     RUN_TEST(test_find_level);
     RUN_TEST(test_shown_time);
     RUN_TEST(test_caught_staff);
+    RUN_TEST(test_lengths);
 }

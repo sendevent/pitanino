@@ -1,7 +1,7 @@
 // Settings: practice options (stored in NVS), instrument, Wi-Fi network, credits.
 //
 // Switch rows toggle on select. Stepper and segmented rows enter an edit mode on
-// select: next/prev (arrows, BOOT short) change the value, select or back leave it.
+// select: the arrows change the value, select or back leave it.
 // The key hint chips (one per mode) work the same, except that next/prev move a
 // cursor over the chips, select toggles the one under it, and moving past either
 // end (or back) leaves.
@@ -317,8 +317,7 @@ static void change(row_t row, int dir, bool wrap)
     app_settings_t s = *library_settings();
     switch (row) {
     case ROW_TEMPO: {
-        // With keys it wraps around (BOOT gives only "next": it must reach slower too);
-        // the -/+ buttons stop at the ends
+        // With keys it wraps around at the ends; the -/+ buttons stop there
         if (wrap) {
             s.tempo_pct = (uint8_t)uu_step_wrap(s.tempo_pct, dir, 10, 40, 150);
         } else {

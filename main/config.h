@@ -23,8 +23,8 @@
 #define PIN_I2S_LRCLK     17
 #define PIN_I2S_DOUT      18
 
-// DevKitC BOOT button, usable at runtime: cycles the instrument
-#define PIN_BOOT_BUTTON   0
+// The BOOT and RST buttons are for the board only (flashing, reset): the firmware
+// doesn't use them. Navigation is the keyboard's buttons and the touch screen.
 
 // Native USB OTG (D-/D+ = GPIO19/20) is used as USB host for the keyboard.
 

@@ -68,8 +68,7 @@ Arduino test firmware is kept in `legacy/`.
 ## Controls
 
 - **Touch** the screen (calibrate it once: Settings > Touch screen), or:
-- **BOOT button**: short press = next item, long press = select. While playing:
-  short = next instrument, long = pause.
+- **BOOT / RST**: only for the board (flashing, reset); the firmware doesn't use them.
 - **Keystation buttons** (DAW mode "Mackie", the default): arrows = move, the
   button in the middle of the arrows = select, Stop = back. While playing: Play,
   Stop or the middle button pause (a panel: Go on / Finish; Stop again finishes),

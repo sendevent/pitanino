@@ -10,7 +10,6 @@
 #include "freertos/queue.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
-#include "driver/gpio.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_timer.h"
@@ -34,7 +33,6 @@ static const char *TAG = "GUI";
 #define DRAW_LINES      80       // the score/roll view (158 lines) goes out in two bands, not four
 #define DRAW_LINES_MIN  40       // if internal RAM is short
 #define FRAME_MS        33
-#define LONG_PRESS_MS   600
 #define EVENT_QUEUE_LEN 128
 #define NO_KBD_MS       3000     // no keyboard this long: ask to plug it in
 
@@ -564,26 +562,6 @@ static void nav_key(uint32_t key)
     if (!s_pending_key && !s_key_down) s_pending_key = key;
 }
 
-// BOOT button: short press = next item, long press = select
-static void poll_button(uint32_t now)
-{
-    static bool down;
-    static uint32_t since;
-    static bool long_sent;
-    bool pressed = gpio_get_level(PIN_BOOT_BUTTON) == 0;
-    if (pressed && !down) {
-        down = true;
-        since = now;
-        long_sent = false;
-    } else if (pressed && down && !long_sent && now - since > LONG_PRESS_MS) {
-        long_sent = true;
-        nav_key(LV_KEY_ENTER);
-    } else if (!pressed && down) {
-        down = false;
-        if (!long_sent && now - since > 30) nav_key(LV_KEY_NEXT);
-    }
-}
-
 #if GUI_PERF
 static lv_obj_t *s_btn_toast;
 static uint32_t s_btn_toast_ms;
@@ -785,7 +763,6 @@ static void gui_task(void *arg)
                 s_screens[s_cur]->midi(e.status, e.d1, e.d2, e.t_ms);
             }
         }
-        poll_button(now);
         if (now - last_frame >= FRAME_MS) {
             last_frame = now;
             nokbd_frame(now);
@@ -805,44 +782,27 @@ static void gui_task(void *arg)
     }
 }
 
-// Without a display there is no GUI, but BOOT should still switch instruments
-// Without a display: BOOT still switches instruments, and the web page's requests
-// for the song library and settings (gui_run) are still served here
-static void fallback_button_task(void *arg)
+// Without a display: the web page's requests for the song library and settings
+// (gui_run) are still served here (the instrument plays on its own)
+static void fallback_task(void *arg)
 {
-    int prev = 1;
-    TickType_t last = 0;
     while (1) {
         gui_event_t e;
-        if (s_events && xQueueReceive(s_events, &e, pdMS_TO_TICKS(20)) == pdTRUE) {
-            if (e.type == EV_CALL) {
-                e.fn(e.arg);
-                xSemaphoreGive(e.done);
-            }
-        } else if (!s_events) {
-            vTaskDelay(pdMS_TO_TICKS(20));
+        if (xQueueReceive(s_events, &e, portMAX_DELAY) == pdTRUE && e.type == EV_CALL) {
+            e.fn(e.arg);
+            xSemaphoreGive(e.done);
         }
-        int b = gpio_get_level(PIN_BOOT_BUTTON);
-        TickType_t now = xTaskGetTickCount();
-        if (b == 0 && prev == 1 && now - last > pdMS_TO_TICKS(250)) {
-            last = now;
-            midi_post(0xC0, (uint8_t)((g_state.instrument + 1) % synth_patch_count()), 0);
-        }
-        prev = b;
     }
 }
 
 static void start_fallback(void)
 {
     if (!s_events) s_events = xQueueCreate(EVENT_QUEUE_LEN, sizeof(gui_event_t));
-    xTaskCreatePinnedToCore(fallback_button_task, "button", 6144, NULL, 3, NULL, 0);
+    xTaskCreatePinnedToCore(fallback_task, "gui_jobs", 6144, NULL, 3, NULL, 0);
 }
 
 esp_err_t gui_start(void)
 {
-    gpio_config_t btn = {.pin_bit_mask = 1ULL << PIN_BOOT_BUTTON, .mode = GPIO_MODE_INPUT, .pull_up_en = 1};
-    gpio_config(&btn);
-
     esp_err_t err = lcd_init();
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "display init failed: %s (instrument still plays)", esp_err_to_name(err));

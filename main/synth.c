@@ -140,6 +140,7 @@ static void sfx_start(int kind)
     case SFX_CATCH: f0 = 1320.0f, f1 = 1980.0f, amp = 0.06f, ms = 110.0f; break;   // a bright "pling"
     case SFX_MISS: f0 = 220.0f, f1 = 120.0f, amp = 0.10f, ms = 220.0f; break;      // a soft low "bonk"
     case SFX_LAST_LIFE: f0 = 660.0f, f1 = 440.0f, amp = 0.08f, ms = 380.0f; break; // a falling warning
+    case SFX_TICK: f0 = 1800.0f, f1 = 1700.0f, amp = 0.05f, ms = 30.0f; break;     // a metronome tick
     default: return;
     }
     int n = (int)(ms * SAMPLE_RATE / 1000.0f);

@@ -16,6 +16,20 @@ extern "C" {
 #define BT_PASS_PCT     90       // right on the first try, to unlock the next level
 #define BT_PASS_MS      3000     // ... and this fast on average
 #define BT_MAX_POOL     40
+#define BT_BEAT_MS      750      // note lengths: 80 beats a minute (a whole note is 3 s)
+
+// Note lengths, in half beats (an eighth is the shortest)
+#define BT_LEN_EIGHTH       1
+#define BT_LEN_QUARTER      2
+#define BT_LEN_HALF         4
+#define BT_LEN_DOTTED_HALF  6
+#define BT_LEN_WHOLE        8
+// Bits of bt_level_t.lengths
+#define BT_L_EIGHTH       0x01
+#define BT_L_QUARTER      0x02
+#define BT_L_HALF         0x04
+#define BT_L_DOTTED_HALF  0x08
+#define BT_L_WHOLE        0x10
 
 typedef enum {
     BT_CLEF_TREBLE = 0,
@@ -29,6 +43,7 @@ typedef struct {
     bool accidentals;            // black keys too (written as sharp or flat)
     bool find;                   // the name is shown, the beetle appears after the answer
     uint16_t hint_ms;            // the key glows after this long (0: never)
+    uint8_t lengths;             // BT_L_* allowed: the key is held that long (0: just press)
 } bt_level_t;
 
 int bt_level_count(void);
@@ -39,6 +54,7 @@ typedef struct {
     uint8_t pitch;
     int8_t acc;
     uint8_t staff;               // 0 treble, 1 bass
+    uint8_t len;                 // BT_LEN_* in half beats, 0 when only the key counts
 } bt_note_t;
 
 typedef struct {
@@ -60,6 +76,11 @@ typedef struct {
     int asked, right, streak, best_streak, wrong_keys;
     uint32_t time_sum_ms;        // first-try answers only
     bt_note_t answered;          // the note just caught (the screen shows where it sits)
+    // Note lengths: the right key is down and being held
+    bool holding;
+    uint8_t hold_pitch;
+    uint32_t press_ms, reaction_ms;
+    int len_good, len_short, len_long;
     bt_note_stat_t stat[BT_MAX_POOL];
 } bt_round_t;
 
@@ -68,11 +89,24 @@ typedef enum {
     BT_RIGHT,                    // and the next note is shown (unless the round is over)
     BT_OCTAVE,                   // the right note name in another octave: try again (on staff
                                  // levels it counts as a reading slip: not first try)
+    BT_HOLD,                     // the right key, on a length level: now hold it
+    BT_SHORT,                    // let go too early (the next note is shown)
+    BT_LONG,                     // held too long (the next note is shown)
 } bt_answer_t;
 
 // Starts a round of a level (clamped to the valid range); shows the first note
 void bt_start(bt_round_t *r, int level, uint32_t seed, uint8_t *mastery, uint32_t now_ms);
 bt_answer_t bt_answer(bt_round_t *r, uint8_t pitch, uint32_t now_ms);
+// A key let go: on length levels this judges the held time (BT_RIGHT / SHORT / LONG),
+// otherwise BT_WRONG (nothing happens)
+bt_answer_t bt_release(bt_round_t *r, uint8_t pitch, uint32_t now_ms);
+// Call every frame: a key held far too long is judged without waiting (BT_LONG once)
+bt_answer_t bt_tick(bt_round_t *r, uint32_t now_ms);
+// While holding: the time held and the time wanted, in ms (false when not holding)
+bool bt_hold(const bt_round_t *r, uint32_t now_ms, uint32_t *held_ms, uint32_t *want_ms);
+// The window a held time counts as right: want +- this (30 %; at least 250 ms, or
+// 40 % of a short note)
+uint32_t bt_len_tolerance(uint32_t want_ms);
 bool bt_done(const bt_round_t *r);
 // The current note really appears now (the screen showed the caught one a moment
 // longer): its time, and its hint, count from here

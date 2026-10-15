@@ -15,7 +15,7 @@ typedef struct {
 // Queue of midi_msg_t consumed by the synth (created in main.c)
 extern QueueHandle_t g_midi_queue;
 
-// Inject a message (from USB or from local controls such as the BOOT button)
+// Inject a message (from USB, the web page's test keys, the accompaniment)
 static inline void midi_post(uint8_t status, uint8_t d1, uint8_t d2)
 {
     midi_msg_t m = {status, d1, d2};

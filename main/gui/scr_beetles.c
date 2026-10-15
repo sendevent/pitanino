@@ -34,7 +34,9 @@ static state_t s_state;
 static bt_round_t s_round;
 static int s_level;
 static uint32_t s_start_ms, s_caught_ms, s_wrong_ms;
-static bt_note_t s_caught;               // shown green for a moment after a catch
+static bt_note_t s_caught;               // shown for a moment after a catch
+static bt_answer_t s_verdict;            // ... in the colour of how it went (lengths)
+static int s_ticks;                      // metronome beats played for the held key
 static bool s_down[128], s_wrong_key[128];
 static lv_obj_t *s_scr, *s_view, *s_panel;
 static status_bar_t s_bar;
@@ -75,8 +77,11 @@ static void glyph(lv_layer_t *layer, const lv_image_dsc_t *g, int x, int y, lv_c
     lv_draw_image(layer, &d, &a);
 }
 
-// A beetle the size of a note head: body, head with antennae, three legs a side
-static void beetle(lv_layer_t *layer, int cx, int cy, lv_color_t body, lv_color_t legs)
+// A beetle the size of a note head: body, head with antennae, three legs a side. On
+// length levels it is also the note's shape: hollow for half and whole notes, a stem
+// (up below the middle line), a flag for an eighth, a dot for a dotted half.
+static void beetle(lv_layer_t *layer, int cx, int cy, lv_color_t body, lv_color_t legs, uint8_t len, bool stem_up,
+                   bool on_line)
 {
     int bw = GAP + 8, bh = GAP + 2;
     for (int k = -1; k <= 1; k++) {
@@ -87,9 +92,29 @@ static void beetle(lv_layer_t *layer, int cx, int cy, lv_color_t body, lv_color_
     line(layer, cx - bw / 2 - 2, cy - 2, cx - bw / 2 - 8, cy - 7, legs, 1);   // antennae
     line(layer, cx - bw / 2 - 2, cy + 2, cx - bw / 2 - 8, cy + 7, legs, 1);
     view_fill(layer, cx - bw / 2 - 5, cy - 3, cx - bw / 2 + 1, cy + 3, legs, LV_RADIUS_CIRCLE);   // head
-    view_fill(layer, cx - bw / 2, cy - bh / 2, cx + bw / 2, cy + bh / 2, body, LV_RADIUS_CIRCLE);
-    line(layer, cx - bw / 2 + 4, cy, cx + bw / 2 - 2, cy, lv_color_mix(body, COL_PAPER, 160), 1);   // wing line
-    view_fill(layer, cx + 1, cy - bh / 2 + 3, cx + 3, cy - bh / 2 + 5, COL_PAPER, 1);               // a shine
+    bool hollow = len == BT_LEN_HALF || len == BT_LEN_DOTTED_HALF || len == BT_LEN_WHOLE;
+    if (hollow) {
+        view_fill(layer, cx - bw / 2, cy - bh / 2, cx + bw / 2, cy + bh / 2, COL_PAPER, LV_RADIUS_CIRCLE);
+        view_frame(layer, cx - bw / 2, cy - bh / 2, cx + bw / 2, cy + bh / 2, body, 3, LV_RADIUS_CIRCLE);
+    } else {
+        view_fill(layer, cx - bw / 2, cy - bh / 2, cx + bw / 2, cy + bh / 2, body, LV_RADIUS_CIRCLE);
+        line(layer, cx - bw / 2 + 4, cy, cx + bw / 2 - 2, cy, lv_color_mix(body, COL_PAPER, 160), 1);   // wing line
+        view_fill(layer, cx + 1, cy - bh / 2 + 3, cx + 3, cy - bh / 2 + 5, COL_PAPER, 1);               // a shine
+    }
+    if (len && len != BT_LEN_WHOLE) {
+        int sx = stem_up ? cx + bw / 2 - 1 : cx - bw / 2 + 1;
+        int sy = stem_up ? cy - 7 * GAP / 2 : cy + 7 * GAP / 2;
+        line(layer, sx, cy, sx, sy, body, 2);
+        if (len == BT_LEN_EIGHTH) {
+            line(layer, sx, sy, sx + 9, sy + (stem_up ? 12 : -12), body, 2);
+            line(layer, sx + 9, sy + (stem_up ? 12 : -12), sx + 7, sy + (stem_up ? 20 : -20), body, 2);
+        }
+    }
+    if (len == BT_LEN_DOTTED_HALF) {
+        // The dot sits in a space: a note on a line has it in the space above
+        int dy = on_line ? -GAP / 2 : 0;
+        view_fill(layer, cx + bw / 2 + 5, cy + dy - 2, cx + bw / 2 + 9, cy + dy + 2, body, LV_RADIUS_CIRCLE);
+    }
 }
 
 static void draw_note(lv_layer_t *layer, int ox, int top, const bt_note_t *n, int cx, lv_color_t body, lv_color_t legs)
@@ -113,7 +138,7 @@ static void draw_note(lv_layer_t *layer, int ox, int top, const bt_note_t *n, in
         glyph(layer, acc, cx - GAP - 8 - aw - 4, ay, legs);
     }
     (void)ox;
-    beetle(layer, cx, cy, body, legs);
+    beetle(layer, cx, cy, body, legs, n->len, p.step < 4, p.step % 2 == 0);
 }
 
 static void draw_cb(lv_event_t *e)
@@ -135,7 +160,12 @@ static void draw_cb(lv_event_t *e)
 
     int cx = ox + w / 2 + 30;
     if (caught) {
-        draw_note(layer, ox, top, n, cx, COL_TEAL, lv_color_hex(0x157A6E));
+        lv_color_t c = s_verdict == BT_SHORT ? COL_SUN : s_verdict == BT_LONG ? COL_CORAL : COL_TEAL;
+        draw_note(layer, ox, top, n, cx, c, lv_color_mix(c, COL_INK, 140));
+        if (s_verdict == BT_SHORT || s_verdict == BT_LONG) {
+            view_chip(layer, tr(s_verdict == BT_SHORT ? S_BT_TOO_SHORT : S_TOO_LONG), ox + w / 2 + 20, oy + 8, 22, FONT_14,
+                      c, COL_BG);
+        }
     } else if (lv->find) {
         // Name only: the beetle shows up where it sits once it is caught
         char name[16], q[48];
@@ -148,6 +178,33 @@ static void draw_cb(lv_event_t *e)
         if (s_wrong_ms && now - s_wrong_ms < SHAKE_MS) dx = (int)(4 * sinf((float)(now - s_wrong_ms) / 30.0f));
         bool shaking = dx != 0;
         draw_note(layer, ox, top, n, cx + dx, shaking ? COL_CORAL : COL_INK, shaking ? COL_RED : COL_INK);
+    }
+
+    // Length levels: a circle per beat, filling while the key is held, and a word on
+    // when to let go
+    uint32_t held, want;
+    const bt_note_t *ln = caught ? &s_caught : &s_round.cur;
+    if (ln->len && !lv->find) {
+        int beats = (ln->len + 1) / 2;                  // an eighth: half a circle's time
+        int r = 7, gapx = 22, bx = ox + w / 2 + 30 - (beats - 1) * gapx / 2, by = oy + h - 14;
+        bool holding = !caught && bt_hold(&s_round, now, &held, &want);
+        for (int b = 0; b < beats; b++) {
+            int x = bx + b * gapx;
+            uint32_t beat_ms = ln->len == BT_LEN_EIGHTH ? BT_BEAT_MS / 2 : BT_BEAT_MS;
+            bool full = holding && held >= (uint32_t)(b + 1) * beat_ms;
+            bool now_b = holding && !full && held >= (uint32_t)b * beat_ms;
+            view_frame(layer, x - r, by - r, x + r, by + r, COL_INK, 2, LV_RADIUS_CIRCLE);
+            if (full || now_b) {
+                view_fill(layer, x - r + 3, by - r + 3, x + r - 3, by + r - 3, full ? COL_TEAL : COL_SKY, LV_RADIUS_CIRCLE);
+            }
+        }
+        if (holding) {
+            uint32_t tol = bt_len_tolerance(want);
+            bool early = held + tol < want, late = held > want + tol;
+            const char *t = tr(early ? S_KEEP_HOLDING : late ? S_TOO_LONG : S_LET_GO);
+            lv_color_t bg = early ? COL_SURFACE2 : late ? COL_CORAL : COL_TEAL;
+            view_chip(layer, t, ox + w / 2 + 20, oy + 8, 22, FONT_14, bg, early ? COL_TEXT : COL_BG);
+        }
     }
 }
 
@@ -237,6 +294,10 @@ static void finish_round(void)
     lv_obj_set_width(msg, 182);                // two lines if needed (Russian)
     lv_obj_set_style_text_align(msg, LV_TEXT_ALIGN_RIGHT, 0);
     lv_label_set_long_mode(msg, LV_LABEL_LONG_WRAP);
+    if (bt_level(s_level)->lengths) {
+        snprintf(buf, sizeof(buf), tr(S_BT_LENGTHS), s_round.len_good, s_round.len_short, s_round.len_long);
+        lv_obj_set_pos(theme_label(p, FONT_10, COL_DIM, buf), 14, 90);
+    }
     // The notes of this round: green known, amber sometimes, red not yet
     int shown = 0;
     for (int i = 0; i < s_round.n_pool && shown < 14; i++) {
@@ -254,6 +315,15 @@ static void finish_round(void)
     lv_group_focus_obj(level_up && next_open ? lv_obj_get_child(p, -2) : again);
 }
 
+// A note finished: shown for a moment in the colour of how it went
+static void note_done(bt_answer_t verdict, uint32_t now)
+{
+    s_caught = s_round.answered;
+    s_caught_ms = now ? now : 1;
+    s_verdict = verdict;
+    if (verdict == BT_RIGHT && (library_game() & LIBRARY_GAME_SOUNDS)) synth_sfx(SFX_CATCH);
+}
+
 static void midi(uint8_t status, uint8_t d1, uint8_t d2, uint32_t t)
 {
     uint8_t type = status & 0xF0;
@@ -261,6 +331,12 @@ static void midi(uint8_t status, uint8_t d1, uint8_t d2, uint32_t t)
     if (type == 0x80 || (type == 0x90 && d2 == 0)) {
         s_down[d1] = false;
         s_wrong_key[d1] = false;
+        // Length levels: letting go of the held key judges its length
+        if (s_state == ST_PLAY) {
+            uint32_t now = gui_now_ms();
+            bt_answer_t v = bt_release(&s_round, d1, now);
+            if (v == BT_RIGHT || v == BT_SHORT || v == BT_LONG) note_done(v, now);
+        }
         return;
     }
     if (type != 0x90) return;
@@ -270,12 +346,13 @@ static void midi(uint8_t status, uint8_t d1, uint8_t d2, uint32_t t)
     uint32_t now = gui_now_ms();
     bt_answer_t a = bt_answer(&s_round, d1, now);
     if (a == BT_RIGHT) {
-        s_caught = s_round.answered;
-        s_caught_ms = now ? now : 1;
-        if (library_game() & LIBRARY_GAME_SOUNDS) synth_sfx(SFX_CATCH);
+        note_done(BT_RIGHT, now);
+    } else if (a == BT_HOLD) {
+        s_ticks = 0;                                    // the metronome starts with the key
     } else if (a == BT_OCTAVE) {
         gui_toast(tr(S_BT_OCTAVE));
-    } else {
+    } else if (!s_round.holding) {
+        // (a neighbour brushed while holding a note counts for nothing: no feedback)
         s_wrong_key[d1] = true;
         s_wrong_ms = now ? now : 1;
     }
@@ -299,7 +376,7 @@ static void build_play(void)
     const bt_level_t *lv = bt_level(s_level);
     keystrip_create(&s_keys, s_scr, keystrip_fit(lv->lo, lv->hi));
     bottom_bar_create(&s_bottom, s_scr);
-    theme_set_text(s_bottom.right, tr(S_BT_CATCH));
+    theme_set_text(s_bottom.right, tr(bt_level(s_level)->lengths ? S_BT_HOLD_IT : S_BT_CATCH));
 }
 
 static void start_round(int level)
@@ -343,11 +420,26 @@ static void show_levels(void)
     header_create(s_scr, tr(S_MODE_BEETLES), back_clicked, NULL);
     const library_beetles_t *b = library_beetles();
     lv_obj_t *focus = NULL;
+    // Two columns, scrolling: the focused level is always in view
+    lv_obj_t *list = theme_box(s_scr);
+    lv_obj_add_flag(list, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_pos(list, 0, HEADER_H + 2);
+    lv_obj_set_size(list, 320, 240 - HEADER_H - 2 - 20);
+    lv_obj_set_flex_flow(list, LV_FLEX_FLOW_ROW_WRAP);
+    lv_obj_set_style_pad_left(list, 8, 0);
+    lv_obj_set_style_pad_top(list, 4, 0);
+    lv_obj_set_style_pad_bottom(list, 4, 0);
+    lv_obj_set_style_pad_column(list, 8, 0);
+    lv_obj_set_style_pad_row(list, 4, 0);
+    lv_obj_set_scrollbar_mode(list, LV_SCROLLBAR_MODE_ACTIVE);
+    lv_obj_set_style_width(list, 3, LV_PART_SCROLLBAR);
+    lv_obj_set_style_bg_color(list, COL_SCROLL, LV_PART_SCROLLBAR);
+    lv_obj_set_style_bg_opa(list, LV_OPA_COVER, LV_PART_SCROLLBAR);
     for (int i = 0; i < bt_level_count(); i++) {
         bool open = i <= b->unlocked;
-        lv_obj_t *btn = theme_button(s_scr, open ? COL_SURFACE : COL_BAR);
-        lv_obj_set_pos(btn, 8 + (i % 2) * 156, HEADER_H + 6 + (i / 2) * 36);
+        lv_obj_t *btn = theme_button(list, open ? COL_SURFACE : COL_BAR);
         lv_obj_set_size(btn, 148, 32);
+        lv_obj_add_flag(btn, LV_OBJ_FLAG_SCROLL_ON_FOCUS);
         lv_obj_set_style_radius(btn, 8, 0);
         char num[8];
         snprintf(num, sizeof(num), "%d", i + 1);
@@ -370,7 +462,7 @@ static void show_levels(void)
         if (i == LV_MIN(b->unlocked, bt_level_count() - 1)) focus = btn;   // the newest open level
     }
     lv_obj_t *hint = theme_label(s_scr, FONT_12, COL_DIM, tr(S_BT_PASS_HINT));
-    lv_obj_align(hint, LV_ALIGN_BOTTOM_MID, 0, -4);
+    lv_obj_align(hint, LV_ALIGN_BOTTOM_MID, 0, -3);
     if (focus) lv_group_focus_obj(focus);
 }
 
@@ -398,6 +490,20 @@ static void frame(uint32_t now)
         bt_shown(&s_round, now);
     }
     if (s_state == ST_PLAY) {
+        // Holding a length: a tick on every beat, and a key held on and on is judged
+        uint32_t held, want;
+        if (bt_hold(&s_round, now, &held, &want)) {
+            uint32_t beat = s_round.cur.len == BT_LEN_EIGHTH ? BT_BEAT_MS / 2 : BT_BEAT_MS;
+            // The metronome is part of learning lengths: it ticks whatever the game
+            // sounds setting; not after the note's time is over
+            int beats = (int)(held / beat);
+            if (beats > s_ticks && held <= want + bt_len_tolerance(want)) {
+                s_ticks = beats;
+                synth_sfx(SFX_TICK);
+            }
+        }
+        bt_answer_t v = bt_tick(&s_round, now);
+        if (v == BT_LONG) note_done(v, now);
         // The keyboard taken away mid-round: back to the levels (nothing kept); the
         // round's times would be meaningless after the "plug in" notice
         bool kbd_on = g_state.usb_state == USB_STATE_CONNECTED;

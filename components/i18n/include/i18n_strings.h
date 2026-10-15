@@ -24,11 +24,11 @@ X(S_MODE_BEETLES_SUB, "Find the key", "Найди клавишу", "Nađi tipku"
 // ---- beetles
 X(S_BT_LEVEL, "Level %d", "Уровень %d", "Nivo %d")
 X(S_BT_LEVEL_NAMES, "C D E F G|C to C|Find by name|C to G|Ledger lines|Bass clef|Bass, ledger lines|Both clefs|"
-  "Sharps and flats|Everything",
+  "Sharps and flats|Everything|Note lengths|Lengths and eighths|All lengths, both clefs",
   "До Ре Ми Фа Соль|От До до До|Найди по имени|От До до Соль|Добавочные линейки|Басовый ключ|Бас, добавочные|"
-  "Оба ключа|Диезы и бемоли|Всё вместе",
+  "Оба ключа|Диезы и бемоли|Всё вместе|Длительности|Длительности и восьмые|Все длительности, оба ключа",
   "C D E F G|Od C do C|Nađi po imenu|Od C do G|Pomoćne linije|Bas ključ|Bas, pomoćne linije|Oba ključa|"
-  "Povisilice i snizilice|Sve zajedno")
+  "Povisilice i snizilice|Sve zajedno|Trajanje nota|Trajanje i osmine|Sva trajanja, oba ključa")
 X(S_BT_CATCH, "Catch the beetle!", "Поймай жучка!", "Uhvati bubicu!")
 X(S_BT_WHERE, "Where is %s?", "Где %s?", "Gdje je %s?")
 X(S_BT_OCTAVE, "Right note, other octave", "Та нота, другая октава", "Prava nota, druga oktava")
@@ -39,6 +39,10 @@ X(S_BT_PASS_HINT, "90%% right, 3 s a note: next level", "90%% верно, 3 с �
   "90%% tačno, 3 s po noti: dalje")
 X(S_BT_NEXT_LEVEL, "Next level", "Дальше", "Sljedeći")
 X(S_BT_LEVELS, "Levels", "Уровни", "Nivoi")
+X(S_BT_TOO_SHORT, "too short!", "слишком коротко!", "prekratko!")
+X(S_BT_HOLD_IT, "hold it for its length", "держи сколько длится нота", "drži koliko nota traje")
+X(S_BT_LENGTHS, "length: right %d, short %d, long %d", "длина: верно %d, коротко %d, долго %d",
+  "trajanje: tačno %d, kratko %d, dugo %d")
 
 // ---- home
 X(S_RUNS_SO_FAR, "%ld run so far|%ld runs so far", "%ld занятие|%ld занятия|%ld занятий",
@@ -124,7 +128,7 @@ X(S_NOTES, "notes", "нот", "nota")
 X(S_NOTES_PER_MIN, "notes / min", "нот в мин.", "nota / min")
 X(S_SOFT_LOUD, "soft - loud", "тихо - громко", "tiho - glasno")
 X(S_LAST_NOTES, "last notes", "последние ноты", "posljednje note")
-X(S_HOLD_BOOT, "hold BOOT: pause", "держи BOOT: пауза", "drži BOOT: pauza")
+X(S_STOP_PAUSE, "Stop: pause", "Стоп: пауза", "Stop: pauza")
 X(S_GET_READY, "Get ready!", "Приготовься!", "Spremi se!")
 X(S_FIRST_NOTE, "first note", "первая нота", "prva nota")
 X(S_COUNTIN_INFO, "%d/%d  -  tempo %d", "%d/%d  -  темп %d", "%d/%d  -  tempo %d")

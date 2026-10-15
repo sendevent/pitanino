@@ -3,7 +3,8 @@
 // runner. Song modes start with a count-in. All modes run the practice engine, so
 // every run ends in a summary and the history.
 //
-// Keys: BOOT short / arrows = instrument, BOOT long / Play / Stop / tap the top bar = end.
+// Keys: arrows = instrument (Free play) or hints (up/down); Play, Stop, the middle
+// button or a tap on the top bar = pause (Go on / Finish).
 
 #include <stdio.h>
 #include <string.h>
@@ -446,7 +447,7 @@ static void song_range(const song_t *s, int *lo, int *hi)
 
 static void create_free(lv_obj_t *scr)
 {
-    // Instrument picker (focused): arrows or BOOT change it
+    // Instrument picker (focused): the arrows change it
     lv_obj_t *pick = theme_button(scr, COL_SURFACE);
     lv_obj_set_pos(pick, 6, 24);
     lv_obj_set_size(pick, 182, 46);
@@ -506,7 +507,7 @@ static void create_free(lv_obj_t *scr)
     for (int i = 0; i < 3; i++) lv_obj_set_style_text_color(s_bottom.l[i], COL_DIM, 0);
     lv_obj_set_style_text_font(s_bottom.right, FONT_12, 0);
     lv_obj_set_style_text_color(s_bottom.right, COL_TEXT, 0);
-    lv_label_set_text(s_bottom.right, tr(S_HOLD_BOOT));
+    lv_label_set_text(s_bottom.right, tr(S_STOP_PAUSE));
 }
 
 static void create_countin(lv_obj_t *scr, const song_t *song)

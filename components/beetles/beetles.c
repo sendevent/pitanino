@@ -7,18 +7,27 @@
 // From easy to hard. Treble first (the right hand around middle C), then the name
 // alone (find the key, see where the beetle sits), wider ranges, ledger lines, the
 // bass clef, both clefs, and black keys last.
+// Then note lengths: the key is held for the note's value (whole, half, quarter...).
 static const bt_level_t s_levels[] = {
-    {60, 67, BT_CLEF_TREBLE, false, false, 3000},   // 1: C4..G4 (5 white keys)
-    {60, 72, BT_CLEF_TREBLE, false, false, 4000},   // 2: C4..C5
-    {60, 72, BT_CLEF_TREBLE, false, true, 4000},    // 3: the name only, C4..C5
-    {60, 79, BT_CLEF_TREBLE, false, false, 6000},   // 4: C4..G5
-    {57, 83, BT_CLEF_TREBLE, false, false, 0},      // 5: A3..B5 (ledger lines; fits the key strip)
-    {43, 60, BT_CLEF_BASS, false, false, 5000},     // 6: bass G2..C4
-    {40, 64, BT_CLEF_BASS, false, false, 0},        // 7: bass E2..E4 (ledger lines)
-    {48, 72, BT_CLEF_BOTH, false, false, 0},        // 8: both clefs C3..C5
-    {60, 72, BT_CLEF_TREBLE, true, false, 6000},    // 9: sharps and flats C4..C5
-    {48, 83, BT_CLEF_BOTH, true, false, 0},         // 10: everything C3..B5 (three octaves)
+    {60, 67, BT_CLEF_TREBLE, false, false, 3000, 0},   // 1: C4..G4 (5 white keys)
+    {60, 72, BT_CLEF_TREBLE, false, false, 4000, 0},   // 2: C4..C5
+    {60, 72, BT_CLEF_TREBLE, false, true, 4000, 0},    // 3: the name only, C4..C5
+    {60, 79, BT_CLEF_TREBLE, false, false, 6000, 0},   // 4: C4..G5
+    {57, 83, BT_CLEF_TREBLE, false, false, 0, 0},      // 5: A3..B5 (ledger lines; fits the key strip)
+    {43, 60, BT_CLEF_BASS, false, false, 5000, 0},     // 6: bass G2..C4
+    {40, 64, BT_CLEF_BASS, false, false, 0, 0},        // 7: bass E2..E4 (ledger lines)
+    {48, 72, BT_CLEF_BOTH, false, false, 0, 0},        // 8: both clefs C3..C5
+    {60, 72, BT_CLEF_TREBLE, true, false, 6000, 0},    // 9: sharps and flats C4..C5
+    {48, 83, BT_CLEF_BOTH, true, false, 0, 0},         // 10: everything C3..B5 (three octaves)
+    {60, 67, BT_CLEF_TREBLE, false, false, 3000,       // 11: lengths: whole, half, quarter
+     BT_L_WHOLE | BT_L_HALF | BT_L_QUARTER},
+    {60, 72, BT_CLEF_TREBLE, false, false, 0,          // 12: ... and eighths
+     BT_L_WHOLE | BT_L_HALF | BT_L_QUARTER | BT_L_EIGHTH},
+    {48, 72, BT_CLEF_BOTH, false, false, 0,            // 13: all lengths, both clefs
+     BT_L_WHOLE | BT_L_DOTTED_HALF | BT_L_HALF | BT_L_QUARTER | BT_L_EIGHTH},
 };
+
+static const uint8_t s_len_of_bit[5] = {BT_LEN_EIGHTH, BT_LEN_QUARTER, BT_LEN_HALF, BT_LEN_DOTTED_HALF, BT_LEN_WHOLE};
 
 int bt_level_count(void)
 {
@@ -79,7 +88,18 @@ static void show_next(bt_round_t *r, uint32_t now_ms)
     r->cur.pitch = p;
     r->cur.acc = is_black(p) ? ((next_rand(r) & 1) ? 1 : -1) : 0;
     r->cur.staff = lv->clef == BT_CLEF_BASS ? 1 : lv->clef == BT_CLEF_BOTH ? (p < 60 ? 1 : (p == 60 ? (uint8_t)(next_rand(r) & 1) : 0)) : 0;
+    // A length from the level's ones (none: only the key counts)
+    r->cur.len = 0;
+    if (lv->lengths) {
+        uint8_t opts[5];
+        int n = 0;
+        for (int b = 0; b < 5; b++) {
+            if (lv->lengths & (1 << b)) opts[n++] = s_len_of_bit[b];
+        }
+        r->cur.len = opts[next_rand(r) % (uint32_t)n];
+    }
     r->cur_wrong = false;
+    r->holding = false;
     r->shown_ms = now_ms;
     r->stat[idx].asked++;
     r->asked++;
@@ -108,9 +128,49 @@ bool bt_done(const bt_round_t *r)
     return r->asked > BT_ROUND || (r->asked == BT_ROUND && r->cur_idx < 0);
 }
 
+// The current note is done: counted (right only when the key was right first time
+// and, on length levels, held right), then the next one or the end of the round
+static void complete(bt_round_t *r, uint8_t pitch, uint32_t reaction_ms, bool length_ok, uint32_t now_ms)
+{
+    int i = r->cur_idx;
+    const bt_level_t *lv = bt_level(r->level);
+    // Shown where it was asked (middle C may be on either staff); a name-only answer
+    // in another octave goes where that key is written
+    r->answered = r->cur;
+    if (pitch != r->cur.pitch) {
+        r->answered.pitch = pitch;
+        r->answered.staff = lv->clef == BT_CLEF_BASS || (lv->clef == BT_CLEF_BOTH && pitch < 60) ? 1 : 0;
+    }
+    if (!r->cur_wrong) {
+        // The key was found at once (the note's mastery and reaction count from that)
+        if (r->mastery) {
+            int gain = reaction_ms < 1500 ? 30 : reaction_ms < 3000 ? 15 : 5;
+            int m = r->mastery[pitch] + gain;
+            r->mastery[pitch] = (uint8_t)(m > 255 ? 255 : m);
+        }
+    }
+    if (!r->cur_wrong && length_ok) {
+        r->right++;
+        r->stat[i].first_try++;
+        r->streak++;
+        if (r->streak > r->best_streak) r->best_streak = r->streak;
+        r->time_sum_ms += reaction_ms;
+    } else {
+        r->streak = 0;
+        if (!length_ok) r->misses[i]++;                 // a length wrong: this note comes back too
+    }
+    r->holding = false;
+    if (r->asked >= BT_ROUND) {
+        r->cur_idx = -1;                                // the round is over
+        r->asked = BT_ROUND;
+        return;
+    }
+    show_next(r, now_ms);
+}
+
 bt_answer_t bt_answer(bt_round_t *r, uint8_t pitch, uint32_t now_ms)
 {
-    if (bt_done(r) || r->cur_idx < 0) return BT_WRONG;
+    if (bt_done(r) || r->cur_idx < 0 || r->holding) return BT_WRONG;
     int i = r->cur_idx;
     uint8_t want = r->cur.pitch;
     // Name-only levels: the name fits every octave in the level's range ("C": C4 or C5)
@@ -131,33 +191,61 @@ bt_answer_t bt_answer(bt_round_t *r, uint8_t pitch, uint32_t now_ms)
         return octave ? BT_OCTAVE : BT_WRONG;
     }
     uint32_t took = now_ms - r->shown_ms;
-    // Shown where it was asked (middle C may be on either staff); a name-only answer
-    // in another octave goes where that key is written
-    r->answered = r->cur;
-    if (pitch != r->cur.pitch) {
-        r->answered.pitch = pitch;
-        r->answered.staff = lv->clef == BT_CLEF_BASS || (lv->clef == BT_CLEF_BOTH && pitch < 60) ? 1 : 0;
+    if (r->cur.len) {
+        // Now it has to be held for the note's length
+        r->holding = true;
+        r->hold_pitch = pitch;
+        r->press_ms = now_ms;
+        r->reaction_ms = took;
+        return BT_HOLD;
     }
-    if (!r->cur_wrong) {
-        r->right++;
-        r->stat[i].first_try++;
-        r->streak++;
-        if (r->streak > r->best_streak) r->best_streak = r->streak;
-        r->time_sum_ms += took;
-        if (r->mastery) {
-            // Quick and right: well known; slow but right: a little better
-            int gain = took < 1500 ? 30 : took < 3000 ? 15 : 5;
-            int m = r->mastery[want] + gain;
-            r->mastery[want] = (uint8_t)(m > 255 ? 255 : m);
-        }
-    }
-    if (r->asked >= BT_ROUND) {
-        r->cur_idx = -1;                       // the round is over
-        r->asked = BT_ROUND;
-        return BT_RIGHT;
-    }
-    show_next(r, now_ms);
+    complete(r, pitch, took, true, now_ms);
     return BT_RIGHT;
+}
+
+uint32_t bt_len_tolerance(uint32_t want_ms)
+{
+    // 30 %, but at least 250 ms - or 40 % for short notes, so an eighth (375 ms) and a
+    // quarter (750 ms) barely overlap
+    uint32_t t = want_ms * 3 / 10, floor = want_ms * 4 / 10;
+    if (floor > 250) floor = 250;
+    return t < floor ? floor : t;
+}
+
+static bt_answer_t judge(bt_round_t *r, uint32_t held, uint32_t now_ms)
+{
+    uint32_t want = (uint32_t)r->cur.len * BT_BEAT_MS / 2;
+    uint32_t tol = bt_len_tolerance(want);
+    bt_answer_t v = held + tol < want ? BT_SHORT : held > want + tol ? BT_LONG : BT_RIGHT;
+    if (v == BT_RIGHT) r->len_good++;
+    else if (v == BT_SHORT) r->len_short++;
+    else r->len_long++;
+    complete(r, r->hold_pitch, r->reaction_ms, v == BT_RIGHT, now_ms);
+    return v;
+}
+
+bt_answer_t bt_release(bt_round_t *r, uint8_t pitch, uint32_t now_ms)
+{
+    if (!r->holding || pitch != r->hold_pitch) return BT_WRONG;
+    return judge(r, now_ms - r->press_ms, now_ms);
+}
+
+bt_answer_t bt_tick(bt_round_t *r, uint32_t now_ms)
+{
+    if (!r->holding) return BT_WRONG;
+    uint32_t want = (uint32_t)r->cur.len * BT_BEAT_MS / 2;
+    uint32_t held = now_ms - r->press_ms;
+    // Still down well past the window: it was too long whatever comes; go on
+    if (held > want + bt_len_tolerance(want) + 600) return judge(r, held, now_ms);
+    return BT_WRONG;
+}
+
+bool bt_hold(const bt_round_t *r, uint32_t now_ms, uint32_t *held_ms, uint32_t *want_ms)
+{
+    if (!r->holding) return false;
+    *held_ms = now_ms - r->press_ms;
+    *want_ms = (uint32_t)r->cur.len * BT_BEAT_MS / 2;
+    return true;
 }
 
 void bt_shown(bt_round_t *r, uint32_t now_ms)
@@ -167,7 +255,7 @@ void bt_shown(bt_round_t *r, uint32_t now_ms)
 
 bool bt_hint_due(const bt_round_t *r, uint32_t now_ms)
 {
-    if (r->cur_idx < 0) return false;
+    if (r->cur_idx < 0 || r->holding) return false;
     if (r->cur_wrong) return true;
     uint16_t h = bt_level(r->level)->hint_ms;
     return h && now_ms - r->shown_ms >= h;
