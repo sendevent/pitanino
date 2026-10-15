@@ -84,9 +84,33 @@ static void test_product_name(void)
     TEST_ASSERT_EQUAL_STRING("Ke", small);
 }
 
+// The keyboard's octave shift undone; a key held across an offset change still ends
+static void test_shift(void)
+{
+    int8_t on[128] = {0};
+    um_msg_t m = {0, 0x98, 24, 100};                    // C1 from a keyboard shifted down
+    TEST_ASSERT_TRUE(um_shift(&m, 12, on));
+    TEST_ASSERT_EQUAL_UINT8(36, m.d1);
+    um_msg_t off = {0, 0x88, 24, 0};
+    TEST_ASSERT_TRUE(um_shift(&off, 0, on));            // offset changed meanwhile: still +12
+    TEST_ASSERT_EQUAL_UINT8(36, off.d1);
+    um_msg_t on0 = {0, 0x98, 24, 0};                    // note-on with velocity 0 = off
+    TEST_ASSERT_TRUE(um_shift(&on0, -12, on));
+    TEST_ASSERT_EQUAL_UINT8(36, on0.d1);
+    um_msg_t hi = {0, 0x98, 120, 90};
+    TEST_ASSERT_FALSE(um_shift(&hi, 12, on));           // beyond MIDI: dropped
+    um_msg_t cc = {0, 0xB8, 7, 64};                     // not a key: as it is
+    TEST_ASSERT_TRUE(um_shift(&cc, 12, on));
+    TEST_ASSERT_EQUAL_UINT8(7, cc.d1);
+    um_msg_t btn = {1, 0x90, 94, 127};                  // a button on cable 1: as it is
+    TEST_ASSERT_TRUE(um_shift(&btn, 12, on));
+    TEST_ASSERT_EQUAL_UINT8(94, btn.d1);
+}
+
 void run_usbmidi_tests(void)
 {
     RUN_TEST(test_packets);
     RUN_TEST(test_descriptor);
     RUN_TEST(test_product_name);
+    RUN_TEST(test_shift);
 }

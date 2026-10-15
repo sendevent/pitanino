@@ -39,6 +39,14 @@ uint32_t uu_longest_note(const song_t *s);
 // as little as needed, when the key lies outside (the keyboard was shifted); 0..72
 int uu_keyboard_follow(int low, int pitch);
 
+// The offset (semitones) that undoes the keyboard's shift, from its leftmost white key
+// as it arrived (raw); INT_MIN when that is no C (another key: ask again)
+int uu_start_offset(int raw);
+// The offset after a key arrived as `pitch` (with the offset applied): one beyond the
+// unshifted keyboard means the shift was changed meanwhile; the offset follows it by
+// whole octaves, as little as needed
+int uu_offset_follow(int offset, int pitch);
+
 #ifdef __cplusplus
 }
 #endif

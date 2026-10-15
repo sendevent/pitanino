@@ -160,6 +160,7 @@ X(S_COUNTIN_INFO, "%d/%d  -  tempo %d", "%d/%d  -  темп %d", "%d/%d  -  temp
 X(S_PAUSED, "Paused", "Пауза", "Pauza")
 X(S_GO_ON, "Go on", "Дальше", "Nastavi")
 X(S_FINISH, "Finish", "Закончить", "Završi")
+X(S_RESTART, "Restart", "Сначала", "Ispočetka")
 X(S_KBD_AWAY, "The keyboard is unplugged", "Клавиатура отключена", "Klavijatura nije priključena")
 X(S_LEFT_AUTO, "left hand: auto", "левая рука: сама", "lijeva ruka: sama")
 X(S_RIGHT_AUTO, "right hand: auto", "правая рука: сама", "desna ruka: sama")
@@ -257,8 +258,8 @@ X(S_NAME_HINT, "white keys are letters", "белые клавиши - буквы
 X(S_NAME_DONE_HINT, "center button: done   back: skip", "центр. кнопка: готово   назад: пропуск",
   "srednje dugme: gotovo   nazad: preskoči")
 X(S_OCT_BEYOND, "%s is beyond the keyboard's keys", "%s — за краем клавиатуры", "%s je van tipki klavijature")
-X(S_KBD_SHIFTED, "Shifted: press OCTAVE + and - together", "Сдвиг: нажми OCTAVE + и - вместе",
-  "Pomjereno: pritisni OCTAVE + i - zajedno")
+X(S_PRESS_LEFTMOST, "To start: the leftmost white key", "Начни: самая левая белая клавиша",
+  "Za početak: krajnja lijeva bijela tipka")
 X(S_OCT_HIGHER, "%s is %ld octave higher: hand to the right|%s is %ld octaves higher: hand to the right",
   "%s на %ld октаву выше: руку правее|%s на %ld октавы выше: руку правее|%s на %ld октав выше: руку правее",
   "%s je %ld oktavu više: ruku desno|%s je %ld oktave više: ruku desno|%s je %ld oktava više: ruku desno")

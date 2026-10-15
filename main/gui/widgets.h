@@ -96,8 +96,6 @@ void keystrip_create(keystrip_t *ks, lv_obj_t *parent);
 // A key arrived: one outside the strip means the keyboard was shifted (its OCTAVE
 // buttons): the strip moves with it (and new strips start there); true then
 bool keystrip_saw_key(keystrip_t *ks, uint8_t pitch);
-// The keyboard is taken as unshifted again (C2..C6): after asking to put it back
-void keystrip_keyboard_reset(keystrip_t *ks);
 // Move the window (a C); repaints
 void keystrip_set_low(keystrip_t *ks, uint8_t low);
 // state[128] per MIDI note

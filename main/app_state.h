@@ -34,6 +34,8 @@ typedef struct {
     volatile int cpu_pct;             // audio task: render time / real time
     volatile bool sustain;
     volatile uint32_t midi_count;     // total MIDI messages received, for diagnostics
+    volatile int key_offset;          // semitones added to the keyboard's keys: undoes its OCTAVE
+                                      // shift in songs and Beetles (0 elsewhere; set by the GUI)
     volatile wifi_state_t wifi_state;
     char wifi_ip[16];                 // written before wifi_state flips to UP
     char wifi_ssid[33];               // network being joined, written before Wi-Fi starts

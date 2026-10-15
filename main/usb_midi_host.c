@@ -22,6 +22,7 @@
 #include "usbmidi.h"
 #include "midi.h"
 #include "app_state.h"
+#include "midi_log.h"
 #include "synth.h"
 #include "gui.h"
 
@@ -65,8 +66,13 @@ static void all_notes_off(void)
     }
 }
 
+static int8_t s_on_offset[128];   // the offset each key's note-on had (its note-off uses it)
+
 static void handle_packet(const uint8_t *p)
 {
+#if MIDI_LOG
+    if (p[0] | p[1] | p[2] | p[3]) midi_log_packet(p);
+#endif
 #if MIDI_MONITOR
     // Everything but keys and active sensing, raw (SysEx too): what do the buttons send?
     uint8_t cin = p[0] & 0x0F;
@@ -78,6 +84,8 @@ static void handle_packet(const uint8_t *p)
     // Channel voice messages only, checked and masked to 7 bits (usbmidi.c)
     um_msg_t m;
     if (!um_packet(p, &m)) return;
+    // The keyboard's OCTAVE shift undone where the GUI asks for it (sound and screen alike)
+    if (!um_shift(&m, g_state.key_offset, s_on_offset)) return;
     // Cable 0 carries the keys, wheels, slider and pedal. The Keystation sends its
     // transport and arrow buttons on cable 1 ("Virtual Port 2", MIDI/Mackie/HUI);
     // in Mackie mode those are note-ons, so they must not reach the synth: the GUI
@@ -178,6 +186,13 @@ static void open_new_device(uint8_t addr)
     const usb_device_desc_t *dd;
     usb_host_get_device_descriptor(dev, &dd);
     ESP_LOGI(TAG, "device %04x:%04x at address %d", dd->idVendor, dd->idProduct, addr);
+#if MIDI_LOG
+    {
+        char t[48];
+        snprintf(t, sizeof(t), "device %04x:%04x connected", dd->idVendor, dd->idProduct);
+        midi_log_note(t);
+    }
+#endif
 
     // Hubs are handled by the host library; a keyboard behind one arrives separately
     if (dd->bDeviceClass == USB_CLASS_HUB) {
@@ -257,7 +272,11 @@ static void client_event_cb(const usb_host_client_event_msg_t *msg, void *arg)
         }
         if (msg->dev_gone.dev_hdl != s_midi.dev) break;
         ESP_LOGI(TAG, "MIDI device disconnected");
+#if MIDI_LOG
+        midi_log_note("disconnected");
+#endif
         all_notes_off();
+        memset(s_on_offset, 0, sizeof(s_on_offset));   // (the keys are up)
         if (s_midi.inflight) {
             // Cancel the pending IN transfer; its callback finishes the teardown
             s_midi.closing = true;

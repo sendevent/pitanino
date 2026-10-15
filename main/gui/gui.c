@@ -25,6 +25,7 @@
 #include "library.h"
 #include "gui.h"
 #include "gui_internal.h"
+#include "midi_log.h"
 #include "theme.h"
 #include "widgets.h"
 
@@ -276,13 +277,20 @@ static void monitor_frame(void)
     static lv_obj_t *box;
     static uint32_t shown = UINT32_MAX;
     uint32_t n = g_state.mon_n;
+#if MIDI_LOG
+    n += midi_log_count() << 16;                // (the log's count shows too)
+#endif
     if (box && n == shown) return;
     shown = n;
+    n = g_state.mon_n;
     if (!box) {
-        box = theme_rect(lv_layer_top(), 0, 150, 150, 58, COL_BG, 0);
+        box = theme_rect(lv_layer_top(), 0, 128, 150, 80, COL_BG, 0);
         lv_obj_set_pos(theme_label(box, FONT_12, COL_SUN, ""), 3, 1);
     }
-    char buf[96] = "MIDI:", line[24];
+    char buf[128] = "MIDI:", line[24];
+#if MIDI_LOG
+    snprintf(buf, sizeof(buf), "MIDI (log %lu):", (unsigned long)midi_log_count());
+#endif
     for (uint32_t i = n > 4 ? n - 4 : 0; i < n; i++) {
         uint32_t v = g_state.mon[i % 4];
         snprintf(line, sizeof(line), "\n%02X %02X %02X %02X", (unsigned)(v >> 24), (unsigned)(v >> 16 & 0xFF),

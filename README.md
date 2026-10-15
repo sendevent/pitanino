@@ -28,11 +28,13 @@ All four end with a summary and are kept in a history, so progress shows per son
 | **Beetles** | Note reading: a beetle sits on the staff where a note is (or only its name is shown) and the child presses its key. Thirteen levels, from C-G around middle C to both clefs with sharps and flats, then note lengths (hold the key for the note's value, with a metronome tick). Each opens the next at 90 % right first time and a median of 3 s a note; the first levels forgive the octave. Missed and slow notes come back more often. |
 
 Picking a song in the list asks how to play it (Follow, Train or Game). The key strip
-is the whole keyboard (49 keys, C2..C6, the same four groups of black keys). Songs
-and Beetles are played on the unshifted keyboard, both OCTAVE lights on (every built-in song fits: Für
-Elise uses E2..E5); a key only a shifted keyboard sends pauses the song or round with
-"Shifted: press OCTAVE + and - together" (that resets the shift; both lights on), and so does starting one after such a key
-(Free play just follows the shift). Nothing asks to shift the keyboard mid-song. The
+is the whole keyboard (49 keys, C2..C6, the same four groups of black keys). The
+keyboard doesn't report its OCTAVE shift (checked with a MIDI log: the buttons send
+nothing, and the shift survives power-off), so a song run or a Beetles round from the
+levels starts with "press the leftmost white key": that key tells the shift, and the
+board undoes it for the run (sound and judging; Enter starts without it). A shift
+changed mid-run is followed. Nothing ever asks to press OCTAVE; Free play keeps the
+keyboard as it is. Every built-in song fits the 49 keys (Für Elise uses E2..E5). The
 right note in the wrong octave turns its key yellow and says where the note is ("hand
 to the right"). Song modes start with a count-in that shows the first note. The summary shows the
 right-notes ring, the last runs, early / on time / late and short / ok / long counts,
@@ -68,6 +70,7 @@ The UI follows the Claude Design redesign: [docs/UI_SPEC.md](docs/UI_SPEC.md).
 | `tools/gen_fonts.sh` | UI fonts with Cyrillic and Montenegrin letters (Montserrat + LVGL symbols) |
 | `tools/piano/convert.py` | Builds the piano sample bank from Salamander / any SFZ, with preview WAVs |
 | `tools/gen_glyphs.py` | Music symbols (Noto Music) as bitmaps for the score |
+| `tools/read_midilog.py` | Reads a `MIDI_LOG` build's log of the keyboard's raw USB-MIDI packets from the board (a diagnostic) |
 | `tools/sim/` | Screens rendered on the PC into PNGs (`make -C tools/sim`, after a firmware build): the Beetles screen in all its states, Home and the song list, in every language |
 
 Plain ESP-IDF **v5.5.1** with managed components LVGL 9.2 and LittleFS. The earlier
@@ -79,9 +82,9 @@ Arduino test firmware is kept in `legacy/`.
 - **BOOT / RST**: only for the board (flashing, reset); the firmware doesn't use them.
 - **Keystation buttons** (DAW mode "Mackie", the default): arrows = move, the
   button in the middle of the arrows = select, Stop = back. While playing: Play,
-  Stop or the middle button pause (a panel: Go on / Finish; Stop again finishes),
+  Stop or the middle button pause (a panel: Go on / Restart / Finish; Stop again finishes),
   up/down turn the key hints on or off. Unplugging the keyboard pauses too. In a
-  Beetles round Stop and Play pause the same way (Resume / Levels).
+  Beetles round Stop and Play pause the same way. The pause offers Restart too.
   Other buttons are logged (and shown with GUI_PERF builds).
 - **Web page** (`http://<ip>/` when Wi-Fi is up): remote buttons, test keys, live screen.
 - **Volume pot**: master volume. The keyboard's **volume slider** (CC7) also scales it;

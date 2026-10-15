@@ -6,6 +6,7 @@
 // Keys: arrows = instrument (Free play) or hints (up/down); Play, Stop, the middle
 // button or a tap on the top bar = pause (Go on / Finish).
 
+#include <limits.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -73,7 +74,12 @@ static void auto_off(uint8_t pitch)
 }
 
 static lv_obj_t *s_pause_panel, *s_pause_why, *s_hint_icon;
-static bool s_ask_shift;             // the keyboard looked shifted at the start: say so first
+// The start: the leftmost white key tells the keyboard's OCTAVE shift (it doesn't report
+// it), which is then undone for the run (g_state.key_offset: sound and judging alike)
+static bool s_gate;                  // waiting for that key (the run is held paused)
+static lv_obj_t *s_gate_chip;
+static bool s_restart;               // Restart from the pause: the shift is known already
+static int s_restart_offset;
 static bool s_kbd_was_on;            // the keyboard was there last frame (unplugging pauses)
 static void pause_run(const char *why);
 
@@ -196,10 +202,7 @@ static void resume_run(void)
     lv_obj_delete(s_pause_panel);
     s_pause_panel = s_pause_why = NULL;
     gui_modal_end();
-    // Songs are played on the unshifted keyboard: if it was found shifted, it has been
-    // put back meanwhile (if not, the next key beyond it pauses again)
-    if (run()->cfg.mode != PRACTICE_FREE) keystrip_keyboard_reset(&s_keys);
-    practice_resume(run(), gui_now_ms());
+    if (!s_gate) practice_resume(run(), gui_now_ms());   // (before the first key it stays held)
 }
 
 static void go_on_clicked(lv_event_t *e)
@@ -212,6 +215,15 @@ static void finish_clicked(lv_event_t *e)
     end_run();
 }
 
+// The same song and mode from the start (this run isn't kept); the keyboard's shift is
+// known already
+static void restart_clicked(lv_event_t *e)
+{
+    s_restart_offset = g_state.key_offset;
+    s_restart = !s_gate;                        // (still waiting for the first key: wait again)
+    gui_show(SCR_PLAY);
+}
+
 // A panel over the play area: Go on (focused) or Finish. Stop, the status bar, the
 // pause icon and the center button come here; so do unplugging the keyboard and a
 // shifted keyboard (why: what to do about it, or NULL).
@@ -222,29 +234,37 @@ static void pause_run(const char *why)
     silence_accompaniment();
     gui_modal_begin();                         // the panel's two buttons take the keys alone
     lv_obj_t *scr = lv_screen_active();
-    lv_obj_t *p = theme_rect(scr, 20, 40, 280, 130, COL_SURFACE2, 14);
+    lv_obj_t *p = theme_rect(scr, 20, 26, 280, 152, COL_SURFACE2, 14);
     lv_obj_add_flag(p, LV_OBJ_FLAG_CLICKABLE);     // taps don't reach what is behind it
     lv_obj_set_style_border_color(p, COL_LINE, 0);
     lv_obj_set_style_border_width(p, 1, 0);
     char t[48];
     snprintf(t, sizeof(t), LV_SYMBOL_PAUSE "  %s", tr(S_PAUSED));
-    lv_obj_align(theme_label(p, FONT_20, COL_TEXT, t), LV_ALIGN_TOP_MID, 0, 12);
+    lv_obj_align(theme_label(p, FONT_20, COL_TEXT, t), LV_ALIGN_TOP_MID, 0, 10);
     s_pause_why = theme_label(p, FONT_12, COL_CORAL, why ? why : "");
-    lv_obj_align(s_pause_why, LV_ALIGN_TOP_MID, 0, 42);
+    lv_obj_align(s_pause_why, LV_ALIGN_TOP_MID, 0, 38);
+    // Go on (wide, focused); under it Restart and Finish
     lv_obj_t *go = theme_button(p, COL_TEAL);
-    lv_obj_set_pos(go, 14, 72);
-    lv_obj_set_size(go, 130, 42);
-    lv_obj_set_style_radius(go, 21, 0);
+    lv_obj_set_pos(go, 14, 58);
+    lv_obj_set_size(go, 252, 40);
+    lv_obj_set_style_radius(go, 20, 0);
     snprintf(t, sizeof(t), LV_SYMBOL_PLAY "  %s", tr(S_GO_ON));
     lv_obj_center(theme_label(go, FONT_16, COL_BG, t));
     lv_obj_add_event_cb(go, go_on_clicked, LV_EVENT_CLICKED, NULL);
-    lv_obj_t *fin = theme_button(p, COL_SURFACE);
-    lv_obj_set_pos(fin, 152, 72);
-    lv_obj_set_size(fin, 114, 42);
-    lv_obj_set_style_radius(fin, 21, 0);
-    snprintf(t, sizeof(t), LV_SYMBOL_STOP "  %s", tr(S_FINISH));
-    lv_obj_center(theme_label(fin, FONT_14, COL_TEXT, t));
-    lv_obj_add_event_cb(fin, finish_clicked, LV_EVENT_CLICKED, NULL);
+    static const struct {
+        const char *icon;
+        i18n_str_t text;
+        lv_event_cb_t cb;
+    } more[2] = {{LV_SYMBOL_REFRESH, S_RESTART, restart_clicked}, {LV_SYMBOL_STOP, S_FINISH, finish_clicked}};
+    for (int i = 0; i < 2; i++) {
+        lv_obj_t *b = theme_button(p, COL_SURFACE);
+        lv_obj_set_pos(b, 14 + i * 130, 104);
+        lv_obj_set_size(b, 122, 36);
+        lv_obj_set_style_radius(b, 18, 0);
+        snprintf(t, sizeof(t), "%s  %s", more[i].icon, tr(more[i].text));
+        lv_obj_center(theme_label(b, FONT_14, COL_TEXT, t));
+        lv_obj_add_event_cb(b, more[i].cb, LV_EVENT_CLICKED, NULL);
+    }
     lv_group_focus_obj(go);
     s_pause_panel = p;
 }
@@ -342,6 +362,13 @@ static void octave_advice(uint8_t pitch)
     toast(buf, COL_SUN);
 }
 
+static void gate_open(void)
+{
+    s_gate = false;
+    if (s_gate_chip) lv_obj_add_flag(s_gate_chip, LV_OBJ_FLAG_HIDDEN);
+    if (!s_pause_panel) practice_resume(run(), gui_now_ms());
+}
+
 static void midi(uint8_t status, uint8_t d1, uint8_t d2, uint32_t t)
 {
     if (s_ending || practice_finished(run())) return;
@@ -360,14 +387,24 @@ static void midi(uint8_t status, uint8_t d1, uint8_t d2, uint32_t t)
         s_down[d1] = true;
         s_down_ms[d1] = t;
         uint32_t hits = run()->stats.hit;
-        // A key the keyboard only sends when shifted (its OCTAVE buttons): every key is
-        // off under the hands. Songs fit the unshifted keyboard: put it back first
-        if (run()->cfg.mode != PRACTICE_FREE && keystrip_saw_key(&s_keys, d1)) {
+        if (s_gate) {
+            // The leftmost white key starts the run and tells the keyboard's shift
             s_down[d1] = false;
-            pause_run(tr(S_KBD_SHIFTED));
+            int off = uu_start_offset(d1 - g_state.key_offset);
+            if (off == INT_MIN) {
+                theme_set_color(s_gate_chip, COL_CORAL);    // another key: that one, please
+                return;
+            }
+            g_state.key_offset = off;
+            gate_open();
             return;
         }
-        if (run()->cfg.mode == PRACTICE_FREE) keystrip_saw_key(&s_keys, d1);   // (follows it)
+        if (run()->cfg.mode == PRACTICE_FREE) {
+            keystrip_saw_key(&s_keys, d1);      // the strip follows the keyboard's shift
+        } else {
+            // Shifted meanwhile (a key beyond the keyboard as it was): the next keys follow
+            g_state.key_offset = uu_offset_follow(g_state.key_offset, d1);
+        }
         practice_note_on(run(), d1, d2, t);
         if (run()->cfg.mode != PRACTICE_FREE) octave_advice(d1);
         if (s_view && run()->cfg.mode == PRACTICE_GAME) {
@@ -391,6 +428,10 @@ static void midi(uint8_t status, uint8_t d1, uint8_t d2, uint32_t t)
 
 static bool key(uint32_t k)
 {
+    if (s_gate && !s_pause_panel && (k == LV_KEY_ENTER || k == GUI_KEY_PLAY)) {
+        gate_open();                            // (no key to show: the shift stays as it was)
+        return true;
+    }
     if (k == GUI_KEY_PLAY) {                    // the keyboard's Play: pause / go on
         if (s_pause_panel) resume_run();
         else pause_run(NULL);
@@ -596,7 +637,12 @@ static void create(lv_obj_t *scr)
     lv_obj_add_event_cb(s_bar.bar, bar_clicked, LV_EVENT_CLICKED, NULL);
     status_bar_add_icon(&s_bar, LV_SYMBOL_PAUSE, COL_TEXT, pause_icon_clicked);
 
+    s_gate = false;
+    s_gate_chip = NULL;
+    bool restarted = s_restart;                 // (Restart from the pause)
+    s_restart = false;
     if (mode == PRACTICE_FREE) {
+        g_state.key_offset = 0;                 // free play: the keyboard as it is
         create_free(scr);
         return;
     }
@@ -646,8 +692,17 @@ static void create(lv_obj_t *scr)
         status_bar_set_info(&s_bar, buf);
     }
     if (song && set->count_in && practice_position(run()) < 0) create_countin(scr, song);
-    // Keys earlier showed the keyboard shifted: ask to put it back before the song
-    s_ask_shift = song && s_keys.low != UU_KEYBOARD_LO;
+    // The strip is the keyboard with its shift undone
+    keystrip_set_low(&s_keys, UU_KEYBOARD_LO);
+    if (restarted) {
+        g_state.key_offset = s_restart_offset;  // (Restart: the shift is known already)
+        return;
+    }
+    // Held until the leftmost white key: it tells the keyboard's OCTAVE shift
+    practice_pause(run(), gui_now_ms());
+    s_gate = true;
+    s_gate_chip = chip_create(scr, tr(S_PRESS_LEFTMOST), FONT_14, COL_SKY, COL_BG, 24);
+    lv_obj_align(s_gate_chip, LV_ALIGN_TOP_MID, 0, STRIP_Y - 30);
 }
 
 // --------------------------------------------------------------------------- per frame
@@ -688,6 +743,11 @@ static void hide_toasts(uint32_t now)
 static void update_keys(const practice_t *r)
 {
     uint8_t st[128] = {0};
+    if (s_gate) {
+        st[UU_KEYBOARD_LO] = KEY_NEXT;          // the key that starts it
+        keystrip_update(&s_keys, st);
+        return;
+    }
     if (s_hints && r->song) {
         uint32_t idx[16];
         int n = view_after_notes(r, idx, 16);
@@ -804,10 +864,6 @@ static void frame(uint32_t now)
     // Keyboard taken away mid-song: pause (the "plug in" notice covers the screen). Only
     // the change counts: playing without a keyboard (web test keys) must still work.
     bool kbd_on = g_state.usb_state == USB_STATE_CONNECTED;
-    if (s_ask_shift) {
-        s_ask_shift = false;
-        pause_run(tr(S_KBD_SHIFTED));
-    }
     if (s_kbd_was_on && !kbd_on && !s_pause_panel && !s_ending && !practice_finished(r)) pause_run(tr(S_KBD_AWAY));
     s_kbd_was_on = kbd_on;
     if (s_pause_panel) {
@@ -933,6 +989,9 @@ static void leave(void)
     s_hint_toast = NULL;
     s_oct_toast = NULL;
     s_pause_panel = s_pause_why = s_hint_icon = NULL;
+    s_gate_chip = NULL;
+    s_gate = false;
+    if (!s_restart) g_state.key_offset = 0;     // elsewhere the keyboard is as it is
 }
 
 const gui_screen_t scr_play = {.create = create, .frame = frame, .midi = midi, .key = key, .leave = leave};

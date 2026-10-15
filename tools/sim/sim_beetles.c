@@ -34,7 +34,7 @@ static void catch_n(int n)
 
 static uint8_t wrong_of(uint8_t p) { return p == 64 ? 65 : 64; }
 
-static void round_at(int level) { start_round(level); }
+static void round_at(int level) { start_round(level, false); }
 
 void sim_beetles(const char *tag)
 {
@@ -119,11 +119,15 @@ void sim_beetles(const char *tag)
     SHOT("17_pause");
     key(LV_KEY_ESC);
 
-    round_at(2);
-    press(100);                                         // a key only a shifted keyboard sends
-    SHOT("17b_pause_shifted");
-    key(LV_KEY_ESC);
-    keystrip_keyboard_reset(&s_keys);
+    start_round(2, true);                               // from the levels: the leftmost key first
+    SHOT("17b_gate");
+    press(38);                                          // not that one
+    release(38);
+    SHOT("17c_gate_other");
+    press(24);                                          // the leftmost white key, shifted down
+    release(24);
+    SHOT("17d_gate_open");
+    g_state.key_offset = 0;
 
     round_at(3);
     catch_n(BT_ROUND);

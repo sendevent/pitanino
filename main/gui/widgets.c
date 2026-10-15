@@ -260,12 +260,6 @@ bool keystrip_saw_key(keystrip_t *ks, uint8_t pitch)
     return low != was;
 }
 
-void keystrip_keyboard_reset(keystrip_t *ks)
-{
-    s_keyboard_low = UU_KEYBOARD_LO;
-    if (ks->box && ks->low != UU_KEYBOARD_LO) keystrip_set_low(ks, UU_KEYBOARD_LO);
-}
-
 static void set_patch_color(lv_obj_t *k, lv_color_t c)
 {
     theme_set_color(k, c);

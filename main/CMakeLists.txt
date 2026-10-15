@@ -26,7 +26,7 @@ execute_process(COMMAND ${CMAKE_COMMAND} -E copy_if_different "${SONGS_C}.new" "
 endif()
 
 idf_component_register(
-    SRCS "main.c" "usb_midi_host.c" "synth.c" "audio_out.c" "lcd.c" "touch.c" "net_log.c" "bench.c"
+    SRCS "main.c" "usb_midi_host.c" "synth.c" "audio_out.c" "lcd.c" "touch.c" "net_log.c" "bench.c" "midi_log.c"
          "piano.c" "library.c" "web.c" "web_page.c" "${SONGS_C}"
          "gui/gui.c" "gui/theme.c" "gui/widgets.c" "gui/glyphs.c" "gui/staff.c" "gui/roll.c" "gui/game.c"
          "gui/scr_home.c" "gui/scr_songs.c" "gui/scr_play.c" "gui/scr_summary.c" "gui/scr_settings.c" "gui/scr_add_songs.c"

@@ -1,3 +1,4 @@
+#include <limits.h>
 // Screen helpers: names typed with the keys, stepper wrapping
 #include "unity.h"
 #include "uiutil.h"
@@ -92,6 +93,21 @@ static void test_keyboard_follow(void)
     TEST_ASSERT_EQUAL_INT(36, uu_keyboard_follow(40, -1));      // no key: the C below
 }
 
+// The leftmost white key tells the keyboard's shift; a later key beyond it, a change
+static void test_offsets(void)
+{
+    TEST_ASSERT_EQUAL_INT(0, uu_start_offset(36));      // unshifted
+    TEST_ASSERT_EQUAL_INT(12, uu_start_offset(24));     // shifted down one
+    TEST_ASSERT_EQUAL_INT(-36, uu_start_offset(72));
+    TEST_ASSERT_EQUAL_INT(36, uu_start_offset(0));
+    TEST_ASSERT_EQUAL_INT(INT_MIN, uu_start_offset(38));   // not a C
+    TEST_ASSERT_EQUAL_INT(INT_MIN, uu_start_offset(-1));
+    TEST_ASSERT_EQUAL_INT(12, uu_offset_follow(12, 60));    // on the keyboard: stays
+    TEST_ASSERT_EQUAL_INT(0, uu_offset_follow(12, 96));     // shifted up meanwhile
+    TEST_ASSERT_EQUAL_INT(24, uu_offset_follow(12, 30));    // ... or down
+    TEST_ASSERT_EQUAL_INT(5, uu_offset_follow(5, 200));
+}
+
 void run_uiutil_tests(void)
 {
     RUN_TEST(test_name_tidy);
@@ -100,4 +116,5 @@ void run_uiutil_tests(void)
     RUN_TEST(test_tick_pixels);
     RUN_TEST(test_first_note);
     RUN_TEST(test_keyboard_follow);
+    RUN_TEST(test_offsets);
 }

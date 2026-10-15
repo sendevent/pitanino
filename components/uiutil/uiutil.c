@@ -1,3 +1,4 @@
+#include <limits.h>
 // See uiutil.h.
 
 #include "uiutil.h"
@@ -82,4 +83,16 @@ int uu_keyboard_follow(int low, int pitch)
     if (low < 0) low = 0;
     if (low > 72) low = 72;                    // (C5: the top key is G9, MIDI's last)
     return low;
+}
+
+int uu_start_offset(int raw)
+{
+    if (raw < 0 || raw > 127 || raw % 12 != 0) return INT_MIN;
+    return UU_KEYBOARD_LO - raw;
+}
+
+int uu_offset_follow(int offset, int pitch)
+{
+    if (pitch < 0 || pitch > 127) return offset;
+    return offset + UU_KEYBOARD_LO - uu_keyboard_follow(UU_KEYBOARD_LO, pitch);
 }

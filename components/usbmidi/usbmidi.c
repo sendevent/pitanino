@@ -61,3 +61,15 @@ void um_product_name(const uint8_t *desc, size_t desc_size, char *out, size_t le
     }
     out[n] = '\0';
 }
+
+bool um_shift(um_msg_t *m, int offset, int8_t on_offset[128])
+{
+    uint8_t type = m->status & 0xF0;
+    if (m->cable != 0 || (type != 0x80 && type != 0x90 && type != 0xA0)) return true;
+    uint8_t key = m->d1 & 0x7F;
+    if (type == 0x90 && m->d2 > 0) on_offset[key] = (int8_t)offset;
+    int to = key + on_offset[key];
+    if (to < 0 || to > 127) return false;
+    m->d1 = (uint8_t)to;
+    return true;
+}
