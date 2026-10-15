@@ -1,0 +1,21 @@
+// Runs every test group. Each test_*.c file defines one run_*_tests() function.
+#include "unity.h"
+#include "tests.h"
+
+void setUp(void) {}
+void tearDown(void)
+{
+    practice_tests_cleanup();
+}
+
+int main(void)
+{
+    UNITY_BEGIN();
+    run_song_tests();
+    run_abc_tests();
+    run_midi_tests();
+    run_practice_tests();
+    run_notation_tests();
+    run_history_tests();
+    return UNITY_END();
+}

@@ -1,0 +1,10 @@
+// Test groups, one per test_*.c file
+#pragma once
+
+void run_song_tests(void);
+void run_abc_tests(void);
+void run_midi_tests(void);
+void run_practice_tests(void);
+void run_notation_tests(void);
+void run_history_tests(void);
+void practice_tests_cleanup(void);
