@@ -28,9 +28,10 @@ All four end with a summary and are kept in a history, so progress shows per son
 | **Beetles** | Note reading: a beetle sits on the staff where a note is (or only its name is shown) and the child presses its key. Thirteen levels, from C-G around middle C to both clefs with sharps and flats, then note lengths (hold the key for the note's value, with a metronome tick). Each opens the next at 90 % right first time and a median of 3 s a note; the first levels forgive the octave. Missed and slow notes come back more often. |
 
 Picking a song in the list asks how to play it (Follow, Train or Game). The key strip
-moves to keep the next notes on it; the right note in the wrong octave turns its key
-yellow and says where the note is (the OCTAVE buttons only come up when a key shows
-the keyboard itself is shifted). Song modes start with a count-in that shows the first note. The summary shows the
+is the whole keyboard (49 keys, C2..C6, the same four groups of black keys); when keys
+show the keyboard was shifted with its OCTAVE buttons, the strip moves with it. The
+right note in the wrong octave turns its key yellow and says where the note is ("hand
+to the right"); a note beyond the keyboard's keys asks for the OCTAVE buttons. Song modes start with a count-in that shows the first note. The summary shows the
 right-notes ring, the last runs, early / on time / late and short / ok / long counts,
 the tempo played and the best streak; songs earn up to three medals (60 / 80 / 95 %).
 With network time, Home shows the days practised this week.

@@ -59,8 +59,11 @@ typedef struct {
 
 void bottom_bar_create(bottom_bar_t *bb, lv_obj_t *parent);
 
-// ---- key strip (y 178..222): three octaves of keys, coloured by state
-#define KEYSTRIP_WHITES 21
+// ---- key strip (y 178..222): the whole keyboard (49 keys, four octaves and a C, as
+// on the Keystation), coloured by state; it follows the keyboard's OCTAVE shift as
+// the keys show it
+#define KEYSTRIP_WHITES 29
+#define KEYSTRIP_KEYS   49
 
 typedef enum {
     KEY_DEFAULT = 0,
@@ -82,15 +85,17 @@ typedef struct {
     uint8_t edge_shown[2];    // pitch + 1 shown there, 0 = hidden
     uint8_t edge_state[2];    // ... and its state
     int8_t key_fifths;        // the song's key, for spelling the edge chips' notes
-    uint8_t low;              // first white key: a C
+    uint8_t low;              // first key: a C (the keyboard's lowest)
     bool note_colors;         // next keys in note colours (game) instead of sky
     bool dim;                 // no keyboard
     uint8_t shown[128];       // last drawn state + 1 (0 = not drawn yet)
 } keystrip_t;
 
-void keystrip_create(keystrip_t *ks, lv_obj_t *parent, uint8_t low);
-// Lowest C of a three-octave window that shows the pitches lo..hi (centred if wider)
-uint8_t keystrip_fit(int lo, int hi);
+// Starts at the keyboard's lowest key as last seen (C2 at first)
+void keystrip_create(keystrip_t *ks, lv_obj_t *parent);
+// A key arrived: one outside the strip means the keyboard was shifted (its OCTAVE
+// buttons): the strip moves with it (and new strips start there)
+void keystrip_saw_key(keystrip_t *ks, uint8_t pitch);
 // Move the window (a C); repaints
 void keystrip_set_low(keystrip_t *ks, uint8_t low);
 // state[128] per MIDI note

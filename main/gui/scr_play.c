@@ -17,7 +17,6 @@
 #include "notation.h"
 #include "gui_internal.h"
 #include "theme.h"
-#include "uiutil.h"
 #include "views.h"
 #include "widgets.h"
 
@@ -302,11 +301,13 @@ static void toast(const char *text, lv_color_t bg)
     s_oct_toast_ms = gui_now_ms();
 }
 
-// The right note in the wrong octave. Mostly the hand is in the wrong place: say where
-// the note is (the key strip shows it too). A key no unshifted keyboard has means its
-// OCTAVE buttons moved every key (the keyboard doesn't report that): say which way to
-// shift back, once it happened twice in a row with the same offset (one stray key is
-// a slip). pitch was just pressed.
+// The right note in the wrong octave. The key strip is the keyboard: when the note is
+// on it, the hand is in the wrong place (say where the note is); when it is beyond the
+// keyboard's keys, the keyboard has to be shifted with its OCTAVE buttons (the keyboard
+// doesn't report its shift: the strip follows the keys that show it). The OCTAVE advice
+// once it happened twice in a row with the same offset: one stray key is a slip, and
+// shifting the keyboard then would make every following note wrong. pitch was just
+// pressed.
 #define OCTAVE_ADVICE_AFTER 2
 
 // The next note with the name of pitch in another octave: the offset in octaves
@@ -339,14 +340,15 @@ static void octave_advice(uint8_t pitch)
     s_oct_off = oct;
     char name[16], buf[128];
     long n = oct < 0 ? -oct : oct;
-    if (uu_keyboard_shifted(pitch)) {
+    int want = pitch - oct * 12;
+    if (want < s_keys.low || want >= s_keys.low + KEYSTRIP_KEYS) {
         if (s_oct_count < OCTAVE_ADVICE_AFTER) return;
         theme_note_name(pitch, r->song->key_fifths, true, false, name, sizeof(name));
         snprintf(buf, sizeof(buf), trn(oct > 0 ? S_OCTAVE_HIGH : S_OCTAVE_LOW, n), name, n);
         toast(buf, COL_CORAL);
         return;
     }
-    theme_note_name((uint8_t)(pitch - oct * 12), r->song->key_fifths, true, false, name, sizeof(name));
+    theme_note_name((uint8_t)want, r->song->key_fifths, true, false, name, sizeof(name));
     snprintf(buf, sizeof(buf), trn(oct > 0 ? S_OCT_LOWER : S_OCT_HIGHER, n), name, n);
     toast(buf, COL_SUN);
 }
@@ -369,6 +371,7 @@ static void midi(uint8_t status, uint8_t d1, uint8_t d2, uint32_t t)
         s_down[d1] = true;
         s_down_ms[d1] = t;
         uint32_t hits = run()->stats.hit;
+        keystrip_saw_key(&s_keys, d1);          // (a key beyond the strip: the keyboard was shifted)
         practice_note_on(run(), d1, d2, t);
         if (run()->cfg.mode != PRACTICE_FREE) octave_advice(d1);
         if (s_view && run()->cfg.mode == PRACTICE_GAME) {
@@ -383,11 +386,6 @@ static void midi(uint8_t status, uint8_t d1, uint8_t d2, uint32_t t)
             else s_n_last++;
             s_last[s_n_last - 1] = d1;
             s_last_dirty = true;
-            // Keep the played key on the strip: move the window by octaves
-            if (d1 < s_keys.low || d1 >= s_keys.low + 36) {
-                int low = d1 - d1 % 12 - 12;
-                keystrip_set_low(&s_keys, (uint8_t)(low < 0 ? 0 : low > 96 ? 96 : low));
-            }
         }
     } else if (type == 0x80 || type == 0x90) {
         s_down[d1] = false;
@@ -511,7 +509,7 @@ static void create_free(lv_obj_t *scr)
     s_n_last = 0;
     s_last_dirty = true;
 
-    keystrip_create(&s_keys, scr, 48);
+    keystrip_create(&s_keys, scr);
     bottom_bar_create(&s_bottom, scr);
     for (int i = 0; i < 3; i++) lv_obj_set_style_text_font(s_bottom.l[i], FONT_10, 0);
     for (int i = 0; i < 3; i++) lv_obj_set_style_text_color(s_bottom.l[i], COL_DIM, 0);
@@ -623,7 +621,7 @@ static void create(lv_obj_t *scr)
 
     int lo, hi;
     song_range(song, &lo, &hi);
-    keystrip_create(&s_keys, scr, keystrip_fit(lo, hi));
+    keystrip_create(&s_keys, scr);
     s_keys.key_fifths = song ? song->key_fifths : 0;
     // Hints off shows a crossed eye in the status bar (tap: on again)
     s_hint_icon = status_bar_add_icon(&s_bar, LV_SYMBOL_EYE_CLOSE, COL_SUN, hint_icon_clicked);
@@ -712,18 +710,6 @@ static void update_keys(const practice_t *r)
         if (!s_down[p]) continue;
         if (r->cfg.mode == PRACTICE_FREE || r->held_note[p]) st[p] = KEY_HELD;
         else st[p] = r->song && octave_off(r, (uint8_t)p) ? KEY_WARN : KEY_WRONG;   // right name: yellow
-    }
-    // The next notes stay on the strip: it moves by octaves when they leave it
-    if (r->cfg.mode != PRACTICE_FREE && r->song) {
-        uint32_t idx[16];
-        int n = view_next_notes(r, idx, 16), lo = 128, hi = -1;
-        for (int k = 0; k < n; k++) {
-            int p = r->song->notes[idx[k]].pitch;
-            if (p < lo) lo = p;
-            if (p > hi) hi = p;
-        }
-        int low = uu_strip_follow(s_keys.low, lo, hi);
-        if (low != s_keys.low) keystrip_set_low(&s_keys, (uint8_t)low);
     }
     keystrip_update(&s_keys, st);
 }

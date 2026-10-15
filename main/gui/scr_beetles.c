@@ -82,6 +82,51 @@ static bool caught_now(uint32_t now)
     return s_caught_ms && now - s_caught_ms < CAUGHT_MS;
 }
 
+// The wrong beetle's shake: its offset now (0 when still)
+static int shake_dx(uint32_t now)
+{
+    if (!s_wrong_ms || now - s_wrong_ms >= SHAKE_MS) return 0;
+    return (int)(4 * sinf((float)(now - s_wrong_ms) / 30.0f));
+}
+
+// What the staff view shows, in numbers: it is drawn again only when they change.
+// (Redrawing it every frame made the white paper flicker on the panel.)
+#define VIEW_SIG 10
+static uint32_t s_view_sig[VIEW_SIG];
+
+static void view_sig(uint32_t now, uint32_t sig[VIEW_SIG])
+{
+    bool caught = caught_now(now);
+    const bt_note_t *n = caught ? &s_caught : &s_round.cur;
+    uint32_t held = 0, want = 0;
+    bool holding = !caught && bt_hold(&s_round, now, &held, &want);
+    uint32_t hold_state = 0;
+    if (holding) {
+        // The beats fill as it is held (a few steps a beat), the chip by the time held
+        uint32_t tol = bt_len_tolerance(want);
+        hold_state = 1 + held / 50 + (held + tol < want ? 0 : held > want + tol ? 2 : 1) * 1000000u;
+    }
+    sig[0] = (uint32_t)s_round.n_log | (uint32_t)caught << 8 | (uint32_t)s_verdict << 9 | (uint32_t)s_state << 12;
+    sig[1] = (uint32_t)n->pitch | (uint32_t)(uint8_t)n->acc << 8 | (uint32_t)n->staff << 16 | (uint32_t)n->len << 24;
+    sig[2] = (uint32_t)s_round.cur_wrong | (uint32_t)s_round.holding << 1 | (uint32_t)(s_octave_dir + 1) << 2;
+    sig[3] = (uint32_t)(shake_dx(now) + 8);
+    sig[4] = hold_state;
+    sig[5] = caught ? s_held_ms : 0;
+    sig[6] = (uint32_t)s_level;
+    sig[7] = (uint32_t)s_round.asked;
+    sig[8] = s_wrong_ms && now - s_wrong_ms < SHAKE_MS;   // (the marks go with the shake)
+    sig[9] = 0;
+}
+
+static void view_refresh(uint32_t now)
+{
+    uint32_t sig[VIEW_SIG];
+    view_sig(now, sig);
+    if (memcmp(sig, s_view_sig, sizeof(sig)) == 0) return;
+    memcpy(s_view_sig, sig, sizeof(sig));
+    lv_obj_invalidate(s_view);
+}
+
 // --------------------------------------------------------------------------- drawing
 
 static void line(lv_layer_t *layer, int x1, int y1, int x2, int y2, lv_color_t c, int w)
@@ -289,7 +334,7 @@ static void draw_cb(lv_event_t *e)
     } else {
         // Wrong key: it shakes for a moment and stays coral until it is found
         int dx = 0;
-        if (s_wrong_ms && now - s_wrong_ms < SHAKE_MS) dx = (int)(4 * sinf((float)(now - s_wrong_ms) / 30.0f));
+        dx = shake_dx(now);
         bool wrong = s_round.cur_wrong;
         int cy = draw_note(layer, top, n, cx + dx, wrong ? COL_CORAL : COL_LILAC);
         if (dx) {
@@ -608,6 +653,7 @@ static void midi(uint8_t status, uint8_t d1, uint8_t d2, uint32_t t)
     }
     if (type != 0x90) return;
     s_down[d1] = true;
+    keystrip_saw_key(&s_keys, d1);                      // (the keyboard's OCTAVE shift shows)
     s_wrong_key[d1] = s_warn_key[d1] = false;
     if (s_state != ST_PLAY || s_caught_ms) return;      // the caught beetle's moment: wait
     uint32_t now = gui_now_ms();
@@ -654,8 +700,7 @@ static void build_play(void)
     s_kbd_was_on = g_state.usb_state == USB_STATE_CONNECTED;
     lv_obj_set_size(s_view, 320, VIEW_H);
     lv_obj_add_event_cb(s_view, draw_cb, LV_EVENT_DRAW_MAIN, NULL);
-    const bt_level_t *lv = bt_level(s_level);
-    keystrip_create(&s_keys, s_scr, keystrip_fit(lv->lo, lv->hi));
+    keystrip_create(&s_keys, s_scr);
     bottom_bar_create(&s_bottom, s_scr);
 }
 
@@ -893,8 +938,8 @@ static void frame(uint32_t now)
         if (s_kbd_was_on && !kbd_on) pause_round(true);
         s_kbd_was_on = kbd_on;
         update_bars(now);
-        // Moving parts: the caught beetle's moment, the shake, the hint's time
-        lv_obj_invalidate(s_view);
+        // Moving parts (the caught beetle's moment, the shake, the beats): only on a change
+        view_refresh(now);
     } else if (s_state == ST_PAUSE) {
         s_kbd_was_on = g_state.usb_state == USB_STATE_CONNECTED;
         if (s_pause_why && s_kbd_was_on) theme_set_text(s_pause_why, "");

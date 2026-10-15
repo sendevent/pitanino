@@ -78,26 +78,18 @@ static void test_first_note(void)
     song_free(&s);
 }
 
-// The key strip moves by octaves just enough to show the next notes
-static void test_strip_follow(void)
+// The keyboard's lowest key follows keys that show it was shifted, by whole octaves
+static void test_keyboard_follow(void)
 {
-    TEST_ASSERT_EQUAL_INT(48, uu_strip_follow(48, 60, 64));     // shown: stays
-    TEST_ASSERT_EQUAL_INT(60, uu_strip_follow(48, 87, 87));     // D#6 above C3..B5: up one
-    TEST_ASSERT_EQUAL_INT(72, uu_strip_follow(48, 100, 100));
-    TEST_ASSERT_EQUAL_INT(36, uu_strip_follow(48, 40, 40));     // down one
-    TEST_ASSERT_EQUAL_INT(36, uu_strip_follow(48, 40, 90));     // wider: the lowest shows
-    TEST_ASSERT_EQUAL_INT(48, uu_strip_follow(48, 1, 0));       // nothing to show
-    TEST_ASSERT_EQUAL_INT(0, uu_strip_follow(12, 2, 2));
-    TEST_ASSERT_EQUAL_INT(84, uu_strip_follow(48, 127, 127));
-}
-
-static void test_keyboard_shifted(void)
-{
-    TEST_ASSERT_FALSE(uu_keyboard_shifted(36));
-    TEST_ASSERT_FALSE(uu_keyboard_shifted(64));
-    TEST_ASSERT_FALSE(uu_keyboard_shifted(96));
-    TEST_ASSERT_TRUE(uu_keyboard_shifted(35));
-    TEST_ASSERT_TRUE(uu_keyboard_shifted(97));
+    TEST_ASSERT_EQUAL_INT(36, uu_keyboard_follow(36, 36));      // C2..C6: no shift
+    TEST_ASSERT_EQUAL_INT(36, uu_keyboard_follow(36, 84));
+    TEST_ASSERT_EQUAL_INT(48, uu_keyboard_follow(36, 85));      // OCTAVE +
+    TEST_ASSERT_EQUAL_INT(60, uu_keyboard_follow(36, 100));     // + twice
+    TEST_ASSERT_EQUAL_INT(24, uu_keyboard_follow(36, 35));      // OCTAVE -
+    TEST_ASSERT_EQUAL_INT(48, uu_keyboard_follow(48, 50));      // inside: stays
+    TEST_ASSERT_EQUAL_INT(0, uu_keyboard_follow(36, 2));
+    TEST_ASSERT_EQUAL_INT(72, uu_keyboard_follow(36, 127));
+    TEST_ASSERT_EQUAL_INT(36, uu_keyboard_follow(40, -1));      // no key: the C below
 }
 
 void run_uiutil_tests(void)
@@ -107,6 +99,5 @@ void run_uiutil_tests(void)
     RUN_TEST(test_step_wrap);
     RUN_TEST(test_tick_pixels);
     RUN_TEST(test_first_note);
-    RUN_TEST(test_strip_follow);
-    RUN_TEST(test_keyboard_shifted);
+    RUN_TEST(test_keyboard_follow);
 }

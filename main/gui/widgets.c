@@ -8,6 +8,7 @@
 #include "synth.h"
 #include "gui_internal.h"
 #include "theme.h"
+#include "uiutil.h"
 #include "widgets.h"
 
 // --------------------------------------------------------------------------- status bar
@@ -187,26 +188,15 @@ void bottom_bar_create(bottom_bar_t *bb, lv_obj_t *parent)
 
 // --------------------------------------------------------------------------- key strip
 
-#define KEY_PITCH   15
-#define WHITE_W     14
+#define KEY_PITCH   11
+#define KEY_X0      1
+#define WHITE_W     10
 #define WHITE_H     40
-#define BLACK_W     9
+#define BLACK_W     7
 #define BLACK_H     24
 
 static const uint8_t s_white_pc[7] = {0, 2, 4, 5, 7, 9, 11};
-
-uint8_t keystrip_fit(int lo, int hi)
-{
-    if (lo > hi) return 48;                         // C3..B5
-    // Centre the song's range, on a C
-    int low = ((lo + hi) / 2 - 18 + 6) / 12 * 12;
-    if (lo < low) low -= 12;
-    if (hi >= low + 36) low += 12;
-    if (lo < low || hi >= low + 36) low = ((lo + hi) / 2 - 18) / 12 * 12;   // wider than 3 octaves
-    if (low < 0) low = 0;
-    if (low > 84) low = 84;                         // the window ends at the top of MIDI
-    return (uint8_t)low;
-}
+static uint8_t s_keyboard_low = UU_KEYBOARD_LO;      // the keyboard's lowest key, as last seen
 
 static lv_color_t key_color(const keystrip_t *ks, int note, bool black, key_state_t st)
 {
@@ -223,12 +213,12 @@ static lv_color_t key_color(const keystrip_t *ks, int note, bool black, key_stat
     }
 }
 
-void keystrip_create(keystrip_t *ks, lv_obj_t *parent, uint8_t low)
+void keystrip_create(keystrip_t *ks, lv_obj_t *parent)
 {
     memset(ks, 0, sizeof(*ks));
     ks->box = theme_rect(parent, 0, STRIP_Y, 320, STRIP_H, COL_BAR, 0);
     for (int i = 0; i < KEYSTRIP_WHITES; i++) {
-        lv_obj_t *k = theme_rect(ks->box, 3 + i * KEY_PITCH, 2, WHITE_W, WHITE_H, COL_KEY_WHITE, 3);
+        lv_obj_t *k = theme_rect(ks->box, KEY_X0 + i * KEY_PITCH, 2, WHITE_W, WHITE_H, COL_KEY_WHITE, 2);
         // Only the bottom corners are round: a square patch covers the top ones
         theme_rect(k, 0, 0, WHITE_W, 4, COL_KEY_WHITE, 0);
         ks->white[i] = k;
@@ -236,7 +226,7 @@ void keystrip_create(keystrip_t *ks, lv_obj_t *parent, uint8_t low)
     for (int i = 0; i < KEYSTRIP_WHITES - 1; i++) {
         int pos = i % 7;
         if (pos == 2 || pos == 6) continue;          // no black key after E and B
-        ks->black[i] = theme_rect(ks->box, 3 + (i + 1) * KEY_PITCH - 5, 2, BLACK_W, BLACK_H, COL_KEY_BLACK, 2);
+        ks->black[i] = theme_rect(ks->box, KEY_X0 + (i + 1) * KEY_PITCH - 4, 2, BLACK_W, BLACK_H, COL_KEY_BLACK, 2);
     }
     // Key names on the strip, not in the keys: a solfège name ("Ми") is a bit wider
     // than a key and may reach over its neighbours instead of being cut off
@@ -244,13 +234,13 @@ void keystrip_create(keystrip_t *ks, lv_obj_t *parent, uint8_t low)
         lv_obj_t *l = theme_label(ks->box, FONT_10, COL_BG, "");
         lv_obj_set_width(l, KEY_PITCH + 8);
         lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
-        lv_obj_set_pos(l, 3 + i * KEY_PITCH + WHITE_W / 2 - (KEY_PITCH + 8) / 2, 2 + WHITE_H - 3 - FONT_10->line_height);
+        lv_obj_set_pos(l, KEY_X0 + i * KEY_PITCH + WHITE_W / 2 - (KEY_PITCH + 8) / 2, 2 + WHITE_H - 3 - FONT_10->line_height);
         ks->white_label[i] = l;
     }
     ks->mid_c = theme_rect(ks->box, 0, 2 + WHITE_H - 3 - 2 - 4, 4, 4, COL_MID_C, LV_RADIUS_CIRCLE);
     for (int i = 0; i < 2; i++) {
         // Over the white keys' lower half, below the black keys (their colours stay visible)
-        lv_obj_t *e = theme_rect(ks->box, i ? 320 - 3 - 46 : 3, 2 + BLACK_H + 1, 46, 15, COL_RED, 7);
+        lv_obj_t *e = theme_rect(ks->box, i ? 320 - 1 - 46 : 1, 2 + BLACK_H + 1, 46, 15, COL_RED, 7);
         lv_obj_set_style_border_color(e, COL_BAR, 0);
         lv_obj_set_style_border_width(e, 1, 0);
         ks->edge_label[i] = theme_label(e, FONT_10, COL_BG, "");
@@ -258,7 +248,14 @@ void keystrip_create(keystrip_t *ks, lv_obj_t *parent, uint8_t low)
         lv_obj_add_flag(e, LV_OBJ_FLAG_HIDDEN);
         ks->edge[i] = e;
     }
-    keystrip_set_low(ks, low);
+    keystrip_set_low(ks, s_keyboard_low);
+}
+
+void keystrip_saw_key(keystrip_t *ks, uint8_t pitch)
+{
+    int low = uu_keyboard_follow(ks->box ? ks->low : s_keyboard_low, pitch);
+    s_keyboard_low = (uint8_t)low;
+    if (ks->box && low != ks->low) keystrip_set_low(ks, (uint8_t)low);
 }
 
 static void set_patch_color(lv_obj_t *k, lv_color_t c)
@@ -301,7 +298,7 @@ void keystrip_update(keystrip_t *ks, const uint8_t state[128])
         key_state_t st = (key_state_t)state[note];
         if (note == 60) {
             mid_c_visible = st == KEY_DEFAULT;
-            if (mid_c_visible) lv_obj_set_x(ks->mid_c, 3 + i * KEY_PITCH + (WHITE_W - 4) / 2);
+            if (mid_c_visible) lv_obj_set_x(ks->mid_c, KEY_X0 + i * KEY_PITCH + (WHITE_W - 4) / 2);
         }
         if (ks->shown[note] != st + 1) {
             ks->shown[note] = (uint8_t)(st + 1);
@@ -324,7 +321,7 @@ void keystrip_update(keystrip_t *ks, const uint8_t state[128])
                                    [KEY_SOON] = 0};
     int best[2] = {-1, -1}, best_rank[2] = {0, 0};
     for (int p = 0; p < 128; p++) {
-        int side = p < ks->low ? 0 : p >= ks->low + 36 ? 1 : -1;
+        int side = p < ks->low ? 0 : p >= ks->low + KEYSTRIP_KEYS ? 1 : -1;
         if (side < 0 || state[p] >= sizeof(rank)) continue;
         int rk = rank[state[p]];
         // Nearest to the strip wins among equals
