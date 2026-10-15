@@ -113,7 +113,13 @@ pin, with the amps). The module (red "2.8" TFT 240xRGBx320 V1.1", ILI9341 +
 XPT2046) has its own 3.3 V regulator (U2) with **J1 open** (as delivered: J1 shorted
 would bypass it, never use 5 V then). Its **LED** pin stays on 3V3 (it only
 switches the backlight transistor Q1); the data and touch pins are 3.3 V logic as
-before. No more dimming. Wi-Fi on the main board: to be checked with this wiring.
+before. No more dimming.
+
+Wi-Fi still browns the main board out (2026-10-16, boot log of a diagnostic build):
+Wi-Fi start resets the ESP32 at once (reset reason 9, brownout) even on laptop power
+alone, with the display unused and the amps unpowered, at 10 dBm transmit power. So
+the weak part is the ESP32 board's own 3.3 V supply. The firmware then skips Wi-Fi
+for that boot (the Wi-Fi dialog says so and can try again).
 On laptop power only (flashing) the display stays dark: the 5V pin isn't fed from
 USB (see IN-OUT above); the board itself runs and flashes as before.
 

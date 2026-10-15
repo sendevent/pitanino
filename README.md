@@ -157,7 +157,7 @@ keyboard plugs into the board's native "USB" port, powered via the bridged
 - [x] Main board: new layout + Piano in 162 bank flashed (2026-10-15)
 - [ ] Main board: calibrate touch, play-test the louder piano
 - [x] Main board: display VCC on 5V (its own regulator): no more dimming on redraws (see docs/wiring.md)
-- [ ] Main board Wi-Fi: check it joins with the display on 5V (the Wi-Fi dialog says why not)
+- [ ] Main board Wi-Fi: its start still browns the ESP32 out (its own 3.3 V supply; see docs/wiring.md)
 - [ ] Phone app: photo of sheet music -> ABC -> upload
 
 ## Docs
