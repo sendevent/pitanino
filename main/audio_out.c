@@ -6,6 +6,7 @@
 #include "driver/i2s_std.h"
 #include <stdlib.h>
 #include "esp_adc/adc_oneshot.h"
+#include "diag.h"
 #include "esp_timer.h"
 #include "esp_log.h"
 #include "esp_check.h"
@@ -55,6 +56,14 @@ static esp_err_t i2s_setup(void)
 static void adc_setup(void)
 {
     adc_oneshot_unit_init_cfg_t unit_cfg = { .unit_id = ADC_UNIT_1 };
+#if DIAG_WIFI
+    s_adc = diag_adc1();                 // (the supply probe made the unit already)
+    if (s_adc) {
+        adc_oneshot_chan_cfg_t ch = { .atten = ADC_ATTEN_DB_12, .bitwidth = ADC_BITWIDTH_12 };
+        adc_oneshot_config_channel(s_adc, POT_ADC_CHANNEL, &ch);
+        return;
+    }
+#endif
     if (adc_oneshot_new_unit(&unit_cfg, &s_adc) != ESP_OK) {
         ESP_LOGE(TAG, "ADC init failed, volume fixed at 50%%");
         s_adc = NULL;

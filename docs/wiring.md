@@ -117,9 +117,13 @@ before. No more dimming.
 
 Wi-Fi still browns the main board out (2026-10-16, boot log of a diagnostic build):
 Wi-Fi start resets the ESP32 at once (reset reason 9, brownout) even on laptop power
-alone, with the display unused and the amps unpowered, at 10 dBm transmit power. So
-the weak part is the ESP32 board's own 3.3 V supply. The firmware then skips Wi-Fi
-for that boot (the Wi-Fi dialog says so and can try again).
+alone, with the display unused and the amps unpowered, at 10 dBm transmit power. A step-by-step log (DIAG_WIFI build) places it in
+`esp_wifi_start`, the radio's calibration, with nothing else running yet. The same
+build on the spare board (same ESP32-S3 rev 0.2, 8 MB PSRAM, laptop power) gets past
+it and joins the network in 1.8 s. So it is the main board's hardware: its 3.3 V
+regulator or the 3V3/GND wiring (a 3V3 -> GPIO 5 jumper lets the DIAG_WIFI build log
+the supply voltage at each step). The firmware skips Wi-Fi after such a reset (the
+Wi-Fi dialog says so and can try again).
 On laptop power only (flashing) the display stays dark: the 5V pin isn't fed from
 USB (see IN-OUT above); the board itself runs and flashes as before.
 

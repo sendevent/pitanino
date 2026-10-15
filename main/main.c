@@ -14,6 +14,7 @@
 #include "midi.h"
 #include "app_state.h"
 #include "midi_log.h"
+#include "diag.h"
 #include "esp_system.h"
 #include "audio_out.h"
 #include "usb_midi_host.h"
@@ -52,6 +53,9 @@ void app_main(void)
         snprintf(t, sizeof(t), "reset reason %d", (int)esp_reset_reason());
         midi_log_start(t);
     }
+#if DIAG_WIFI
+    diag_start();               // (the supply probe, before Wi-Fi starts)
+#endif
 #endif
     net_log_start();            // Wi-Fi log, web page and updates, if a network is configured
     ESP_LOGI(TAG, "Pytanyano starting");

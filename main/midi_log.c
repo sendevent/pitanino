@@ -9,6 +9,7 @@
 
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "freertos/semphr.h"
 #include "esp_log.h"
 #include "esp_timer.h"
 
@@ -64,6 +65,7 @@ uint32_t midi_log_count(void)
 
 static FILE *s_file;
 static long s_size;
+static SemaphoreHandle_t s_mx;           // the file between the writer and midi_log_sync
 
 static void writer(void *arg)
 {
@@ -72,6 +74,8 @@ static void writer(void *arg)
     uint32_t lost_seen = 0;
     for (;;) {
         vTaskDelay(pdMS_TO_TICKS(500));
+        xSemaphoreTake(s_mx, portMAX_DELAY);
+        size = s_size;
         bool wrote = false;
         while (s_tail != s_head && size < MAX_BYTES) {
             entry_t e = s_ring[s_tail % RING];
@@ -92,7 +96,20 @@ static void writer(void *arg)
             fflush(f);
             fsync(fileno(f));
         }
+        s_size = size;
+        xSemaphoreGive(s_mx);
     }
+}
+
+void midi_log_sync(const char *text)
+{
+    if (!s_file) return;
+    xSemaphoreTake(s_mx, portMAX_DELAY);
+    int n = fprintf(s_file, "%8lu  # %s\n", (unsigned long)(esp_timer_get_time() / 1000), text);
+    fflush(s_file);
+    fsync(fileno(s_file));                  // in flash now: a reset right after keeps it
+    if (n > 0) s_size += n;
+    xSemaphoreGive(s_mx);
 }
 
 void midi_log_start(const char *boot_note)
@@ -109,6 +126,7 @@ void midi_log_start(const char *boot_note)
     fprintf(f, "%8lu  # boot, %s\n", (unsigned long)(esp_timer_get_time() / 1000), boot_note ? boot_note : "");
     fflush(f);
     fsync(fileno(f));
+    s_mx = xSemaphoreCreateMutex();
     s_file = f;
     s_size = ftell(f);
     xTaskCreatePinnedToCore(writer, "midilog", 4096, NULL, 2, NULL, 0);
