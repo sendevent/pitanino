@@ -15,6 +15,7 @@
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "esp_system.h"
+#include "core/lv_obj_draw_private.h"   // lv_obj_get_ext_draw_size (screenshot of pop-ups)
 
 #include "config.h"
 #include "lcd.h"
@@ -186,12 +187,43 @@ uint16_t *gui_screenshot(uint32_t timeout_ms)
     return b;
 }
 
+// One top-layer object (pop-up, toast, notice) blended over the screen picture
+static void blend_top_child(uint16_t *out, lv_obj_t *child)
+{
+    lv_draw_buf_t *snap = lv_snapshot_take(child, LV_COLOR_FORMAT_ARGB8888);
+    if (!snap) return;
+    lv_area_t a;
+    lv_obj_get_coords(child, &a);
+    int32_t ext = lv_obj_get_ext_draw_size(child);   // the snapshot includes shadows/outlines
+    int x0 = a.x1 - ext, y0 = a.y1 - ext;
+    for (int y = 0; y < (int)snap->header.h; y++) {
+        int sy = y0 + y;
+        if (sy < 0 || sy >= LCD_H) continue;
+        const uint8_t *row = snap->data + y * snap->header.stride;
+        for (int x = 0; x < (int)snap->header.w; x++) {
+            int sx = x0 + x;
+            if (sx < 0 || sx >= LCD_W) continue;
+            const uint8_t *px = row + 4 * x;           // B G R A
+            uint32_t al = px[3];
+            if (al == 0) continue;
+            uint16_t c = out[sy * LCD_W + sx];
+            c = (uint16_t)((c >> 8) | (c << 8));        // back from big-endian
+            uint32_t r = ((c >> 11) & 0x1F) << 3, g = ((c >> 5) & 0x3F) << 2, bl = (c & 0x1F) << 3;
+            r = (px[2] * al + r * (255 - al)) / 255;
+            g = (px[1] * al + g * (255 - al)) / 255;
+            bl = (px[0] * al + bl * (255 - al)) / 255;
+            c = (uint16_t)(((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (bl >> 3));
+            out[sy * LCD_W + sx] = (uint16_t)((c >> 8) | (c << 8));
+        }
+    }
+    lv_draw_buf_destroy(snap);
+}
+
 static void take_screenshot(void)
 {
     s_shot_req = false;
     uint16_t *out = heap_caps_malloc(LCD_W * LCD_H * 2, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-    // The keyboard overlay covers the whole screen from the top layer
-    lv_draw_buf_t *snap = lv_snapshot_take(s_nokbd ? lv_layer_top() : lv_screen_active(), LV_COLOR_FORMAT_RGB565);
+    lv_draw_buf_t *snap = lv_snapshot_take(lv_screen_active(), LV_COLOR_FORMAT_RGB565);
     if (out && snap) {
         for (int y = 0; y < LCD_H && y < (int)snap->header.h; y++) {
             const uint16_t *row = (const uint16_t *)(snap->data + y * snap->header.stride);
@@ -199,6 +231,13 @@ static void take_screenshot(void)
                 uint16_t c = row[x];
                 out[y * LCD_W + x] = (uint16_t)((c >> 8) | (c << 8));   // big-endian like the panel
             }
+        }
+        // What the top layer shows over it (volume pop-up, messages, "plug in" notice):
+        // the picture is what the child sees
+        lv_obj_t *top = lv_layer_top();
+        for (uint32_t i = 0; i < lv_obj_get_child_count(top); i++) {
+            lv_obj_t *ch = lv_obj_get_child(top, (int32_t)i);
+            if (!lv_obj_has_flag(ch, LV_OBJ_FLAG_HIDDEN)) blend_top_child(out, ch);
         }
     } else {
         free(out);
@@ -677,6 +716,21 @@ void gui_open_wifi_settings(void)
 bool gui_song_in_use(const char *name)
 {
     return (s_cur == SCR_PLAY || s_cur == SCR_NAME) && g_gui.song_loaded && strcmp(g_gui.song_name, name) == 0;
+}
+
+bool gui_playing(void)
+{
+    return s_cur == SCR_PLAY;
+}
+
+void gui_progress_reset(void)
+{
+    g_gui.prev_best = -1;
+    g_gui.prev_record = 0;
+    g_gui.prev_holder[0] = '\0';
+    g_gui.new_record = false;
+    if (s_cur == SCR_SUMMARY) gui_show(SCR_SUMMARY);
+    else gui_library_changed();
 }
 
 scr_id_t gui_current(void)

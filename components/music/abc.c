@@ -74,6 +74,9 @@ typedef struct {
     uint32_t l_num, l_den;             // unit note length
     uint32_t m_num, m_den;             // current meter (multi-measure rests, tuplets)
     int key_fifths;                    // key for voices created from now on
+    bool key_exp;                      // ... "exp": only the listed accidentals
+    int8_t key_mods[7];                // ... explicit accidentals per letter (ACC_UNSET: none)
+    bool field_inline;                 // the field being read is inline ([K:...])
     bool default_bass;                 // K: clef=bass before any voice exists
     uint32_t total_notes, total_marks;
     voice_t v[MAX_VOICES];
@@ -139,6 +142,22 @@ static size_t find(const char *s, size_t i, size_t e, char c)
 {
     while (i < e && s[i] != c) i++;
     return i;
+}
+
+// Where a comment starts: a '%' that is not written as "\%" and not inside "quotes"
+// (chord symbols and annotations, e.g. "50%")
+static size_t comment_start(const char *s, size_t i, size_t e)
+{
+    bool quoted = false;
+    for (; i < e; i++) {
+        if (s[i] == '\\' && i + 1 < e && s[i + 1] == '%') {
+            i++;
+            continue;
+        }
+        if (s[i] == '"') quoted = !quoted;
+        else if (s[i] == '%' && !quoted) return i;
+    }
+    return e;
 }
 
 static size_t skip_space(const char *s, size_t i, size_t e)
@@ -254,7 +273,42 @@ typedef struct {
     int fifths;
     bool minor;
     int clef;
+    bool exp;                          // "exp": the key has only the listed accidentals
+    int8_t mods[7];                    // "^f _b =c": per letter C..B, ACC_UNSET when not listed
 } key_info_t;
+
+// A key's accidentals per letter: from the fifths (none with "exp"), then the listed ones
+static void key_set(int fifths, bool exp, const int8_t mods[7], int8_t acc[7])
+{
+    key_accidentals(exp ? 0 : fifths, acc);
+    for (int l = 0; l < 7; l++) {
+        if (mods[l] != ACC_UNSET) acc[l] = mods[l];
+    }
+}
+
+// Key modifiers after the key and mode: "exp", "^f", "__b", "=c" (each a word)
+static void key_mods(const char *s, size_t i, size_t e, key_info_t *k)
+{
+    size_t ta, tb;
+    while (next_token(s, &i, e, &ta, &tb)) {
+        if (tb - ta == 3 && prefix_ci(s, ta, tb, "exp")) {
+            k->exp = true;
+            continue;
+        }
+        size_t j = ta;
+        int acc = 0;
+        if (s[j] == '=') {
+            j++;
+        } else {
+            while (j < tb && (s[j] == '^' || s[j] == '_') && j - ta < 2) acc += s[j++] == '^' ? 1 : -1;
+            if (acc == 0) continue;
+        }
+        if (j + 1 != tb) continue;                     // exactly one letter after the signs
+        char c = (char)(s[j] & ~0x20);
+        if (c < 'A' || c > 'G') continue;
+        k->mods[letter_index(c)] = (int8_t)acc;
+    }
+}
 
 // "clef=bass", "middle=d": a word followed by '=' is a setting, not a key
 static bool is_setting(const char *s, size_t i, size_t e)
@@ -267,6 +321,7 @@ static key_info_t parse_key(const char *s, size_t i, size_t e)
 {
     static const int8_t letter_fifths[7] = {0, 2, 4, -1, 1, 3, 5};    // C D E F G A B
     key_info_t k = {.clef = CLEF_NONE};
+    memset(k.mods, ACC_UNSET, sizeof(k.mods));
     i = skip_space(s, i, e);
     if (i >= e || prefix_ci(s, i, e, "none")) {
         k.tonic = true;                // "K:" and "K:none" mean C
@@ -296,6 +351,7 @@ static key_info_t parse_key(const char *s, size_t i, size_t e)
         else mode = false;
         if (mode) i = we;              // otherwise the word is scanned for a clef below
         k.fifths = clampi(f + shift, -7, 7);
+        key_mods(s, i, e, &k);
     }
     k.clef = scan_clef(s, i, e);
     return k;
@@ -405,8 +461,13 @@ static void set_title(abc_t *p, size_t a, size_t b)
         // Don't cut a UTF-8 sequence in half
         while (n > 0 && ((unsigned char)s[a + n] & 0xC0) == 0x80) n--;
     }
-    memcpy(p->song->title, s + a, n);
-    p->song->title[n] = '\0';
+    // "\%" is a written percent sign (a bare % starts a comment)
+    size_t o = 0;
+    for (size_t k = 0; k < n; k++) {
+        if (s[a + k] == '\\' && k + 1 < n && s[a + k + 1] == '%') continue;
+        p->song->title[o++] = s[a + k];
+    }
+    p->song->title[o] = '\0';
     p->have_title = true;
 }
 
@@ -415,7 +476,7 @@ static void set_title(abc_t *p, size_t a, size_t b)
 static void voice_init(abc_t *p, voice_t *v)
 {
     memset(v, 0, sizeof(*v));
-    key_accidentals(p->key_fifths, v->key_acc);
+    key_set(p->key_fifths, p->key_exp, p->key_mods, v->key_acc);
     memset(v->bar_acc, ACC_UNSET, sizeof(v->bar_acc));
     v->brk_num = v->brk_den = 1;
 }
@@ -474,19 +535,26 @@ static void apply_key(abc_t *p, size_t a, size_t b)
         p->song->key_fifths = (int8_t)(k.tonic ? k.fifths : 0);
         p->song->key_minor = k.tonic && k.minor;
     }
-    if (k.tonic) p->key_fifths = k.fifths;
-    if (!p->in_body) {
-        // Header K: sets the key of every voice declared so far
+    if (k.tonic) {
+        p->key_fifths = k.fifths;
+        p->key_exp = k.exp;
+        memcpy(p->key_mods, k.mods, sizeof(p->key_mods));
+    }
+    // A header K:, or a K: line in the body before any voice is chosen, is the key of
+    // every voice; after a V: (or inline [K:...]) it is that voice's own key
+    if (!p->in_body || (!p->field_inline && p->cur < 0 && k.tonic)) {
         for (int i = 0; i < p->nv; i++) {
-            if (k.tonic) key_accidentals(k.fifths, p->v[i].key_acc);
+            if (k.tonic) key_set(k.fifths, k.exp, k.mods, p->v[i].key_acc);
         }
+    }
+    if (!p->in_body) {
         if (k.clef != CLEF_NONE) {
             if (p->nv > 0) p->v[p->nv - 1].staff = k.clef == CLEF_BASS ? STAFF_BASS : STAFF_TREBLE;
             else p->default_bass = k.clef == CLEF_BASS;
         }
     } else if (p->cur >= 0) {
         voice_t *v = &p->v[p->cur];
-        if (k.tonic) key_accidentals(k.fifths, v->key_acc);
+        if (k.tonic) key_set(k.fifths, k.exp, k.mods, v->key_acc);
         if (k.clef != CLEF_NONE) v->staff = k.clef == CLEF_BASS ? STAFF_BASS : STAFF_TREBLE;
     } else if (k.clef != CLEF_NONE) {
         p->default_bass = k.clef == CLEF_BASS;
@@ -630,6 +698,14 @@ static uint32_t group_add(abc_t *p, voice_t *v, const note_tok_t *t, uint32_t ti
     int slot = clampi(t->base, 0, 127);
     int8_t written = t->acc != SONG_ACC_NONE ? t->acc
                    : v->bar_acc[slot] != ACC_UNSET ? (int8_t)v->bar_acc[slot] : SONG_ACC_NONE;
+    // The staff spells unmarked notes from the song's key signature. Where this voice's
+    // key says otherwise (key modifiers like "K:Dm ^c", "exp", a later key change), the
+    // note carries that accidental, so C# in D minor reads C#, not Db
+    if (written == SONG_ACC_NONE) {
+        int8_t sig[7];
+        key_accidentals(p->song->key_fifths, sig);
+        if (v->key_acc[t->letter] != sig[t->letter]) written = v->key_acc[t->letter];
+    }
     uint8_t pitch = resolve_pitch(v, t);
     uint32_t idx = UINT32_MAX;
     for (uint32_t k = 0; k < v->n_cand; k++) {
@@ -963,7 +1039,9 @@ static void music(abc_t *p, size_t i, size_t e)
                 i = bar(p, i, e);
             } else if (i + 2 < e && is_alpha(s[i + 1]) && s[i + 2] == ':') {
                 j = find(s, i + 3, e, ']');
+                p->field_inline = true;
                 field(p, s[i + 1], i + 3, j);
+                p->field_inline = false;
                 i = j < e ? j + 1 : e;
             } else {
                 i = chord(p, i + 1, e);
@@ -1015,7 +1093,7 @@ static bool is_field_line(const abc_t *p, size_t a, size_t e)
 
 static void line(abc_t *p, size_t a, size_t e)
 {
-    e = find(p->s, a, e, '%');         // comments and %% directives
+    e = comment_start(p->s, a, e);     // comments and %% directives
     if (is_field_line(p, a, e)) {
         char f = p->s[a];
         if (f == 'X') {                // only the first tune is read
@@ -1211,6 +1289,7 @@ song_err_t song_parse_abc(const char *text, size_t len, song_t *out, song_status
     p->len = text ? len : 0;
     p->song = out;
     p->cur = -1;
+    memset(p->key_mods, ACC_UNSET, sizeof(p->key_mods));   // no explicit key accidentals yet
     p->l_num = 1;
     p->l_den = 8;
     p->m_num = 4;

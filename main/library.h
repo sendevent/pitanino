@@ -69,6 +69,9 @@ esp_err_t library_history_add(history_rec_t *rec);   // fills rec->seq
 // Last `max` runs of a song (NULL = any) in a mode (-1 = any), oldest first
 int library_history_recent(const char *song, int mode, history_rec_t *out, int max);
 
+// Forget all practice results: history, bests and records (a parent's "start over")
+esp_err_t library_reset_progress(void);
+
 // Days of the current week (bit 0 = Monday) with at least one run, by local time.
 // -1 when the clock is not set (no network yet), so it is unknown which day it is.
 int library_week_mask(void);

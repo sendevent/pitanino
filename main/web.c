@@ -265,6 +265,91 @@ static esp_err_t songs_delete(httpd_req_t *req)
     return res;
 }
 
+// --------------------------------------------------------------------------- progress
+
+#define HISTORY_SHOWN 40
+
+static void history_job(void *arg)
+{
+    json_job_t *j = arg;
+    // Reading the whole history file would stall the screen mid-song: later
+    if (gui_playing()) {
+        snprintf(j->buf, j->cap, "{\"playing\":true}");
+        return;
+    }
+    history_rec_t *runs = malloc(sizeof(history_rec_t) * HISTORY_SHOWN);
+    int n = runs ? library_history_recent(NULL, -1, runs, HISTORY_SHOWN) : 0;
+    const app_settings_t *set = library_settings();
+    size_t o = (size_t)snprintf(j->buf, j->cap,
+                                "{\"settings\":{\"tempo\":%d,\"hands\":%d,\"wait\":%s,\"count_in\":%s,"
+                                "\"other_hand\":%s,\"hints\":%d,\"game\":%d,\"lang\":%d,\"notes\":%d},\"runs\":[",
+                                set->tempo_pct, set->hands, set->wait_for_notes ? "true" : "false",
+                                set->count_in ? "true" : "false", set->autoplay_other_hand ? "true" : "false",
+                                library_hint_modes(), library_game(), library_lang(), library_note_names());
+    // Newest first
+    for (int i = n - 1; i >= 0 && o + 300 < j->cap; i--) {
+        const history_rec_t *r = &runs[i];
+        int idx = library_find(r->song);
+        char title[2 * SONG_TITLE_LEN], player[2 * HISTORY_NAME_LEN];
+        json_str(title, sizeof(title), idx >= 0 ? library_get(idx)->title : r->song);
+        json_str(player, sizeof(player), r->player);
+        o += (size_t)snprintf(j->buf + o, j->cap - o,
+                              "%s{\"time\":%lu,\"mode\":%u,\"song\":\"%s\",\"acc\":%d,\"score\":%lu,\"level\":%d,"
+                              "\"player\":\"%s\",\"secs\":%lu}",
+                              i == n - 1 ? "" : ",", (unsigned long)r->time, (unsigned)r->mode, title, r->accuracy,
+                              (unsigned long)r->score, r->level, player, (unsigned long)r->elapsed_s);
+    }
+    snprintf(j->buf + o, j->cap - o, "]}");
+    free(runs);
+}
+
+static esp_err_t history_get(httpd_req_t *req)
+{
+    if (!host_ok(req)) return ESP_FAIL;
+    json_job_t *j = calloc(1, sizeof(*j));
+    if (!j) return send_error(req, "500 Internal Server Error", "out of memory");
+    j->cap = 16 * 1024;
+    j->buf = heap_caps_malloc(j->cap, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (!j->buf) {
+        free(j);
+        return send_error(req, "500 Internal Server Error", "out of memory");
+    }
+    j->buf[0] = '\0';
+    gui_run_t r = gui_run(history_job, j, CALL_TIMEOUT);
+    if (r != GUI_RUN_DONE) {
+        if (r == GUI_RUN_NOT_QUEUED) {
+            free(j->buf);
+            free(j);
+        }
+        return send_error(req, "503 Service Unavailable", "busy, try again");
+    }
+    esp_err_t res = send_json(req, j->buf);
+    free(j->buf);
+    free(j);
+    return res;
+}
+
+static void reset_job(void *arg)
+{
+    *(esp_err_t *)arg = library_reset_progress();
+    gui_progress_reset();              // lists, Home and an open summary show no bests now
+}
+
+static esp_err_t reset_post(httpd_req_t *req)
+{
+    if (!from_our_page(req)) return ESP_FAIL;
+    esp_err_t *res = calloc(1, sizeof(*res));
+    if (!res) return send_error(req, "500 Internal Server Error", "out of memory");
+    gui_run_t r = gui_run(reset_job, res, CALL_TIMEOUT);
+    if (r != GUI_RUN_DONE) {
+        if (r == GUI_RUN_NOT_QUEUED) free(res);
+        return send_error(req, "503 Service Unavailable", "busy, try again");
+    }
+    esp_err_t e = *res;
+    free(res);
+    return e == ESP_OK ? send_json(req, "{\"ok\":true}") : send_error(req, "500 Internal Server Error", "could not delete");
+}
+
 // --------------------------------------------------------------------------- state, keys, notes
 
 static void name_get_job(void *arg)
@@ -502,7 +587,7 @@ void web_start(void)
     httpd_config_t cfg = HTTPD_DEFAULT_CONFIG();
     cfg.server_port = 80;
     cfg.ctrl_port = 32770;
-    cfg.max_uri_handlers = 12;
+    cfg.max_uri_handlers = 16;
     cfg.stack_size = 6144;
     cfg.core_id = 0;
     cfg.uri_match_fn = httpd_uri_match_wildcard;
@@ -524,6 +609,8 @@ void web_start(void)
         {.uri = "/api/wifi", .method = HTTP_POST, .handler = wifi_post},
         {.uri = "/api/name", .method = HTTP_POST, .handler = name_post},
         {.uri = "/api/restart", .method = HTTP_POST, .handler = restart_post},
+        {.uri = "/api/history", .method = HTTP_GET, .handler = history_get},
+        {.uri = "/api/progress/reset", .method = HTTP_POST, .handler = reset_post},
         {.uri = "/screenshot.bmp", .method = HTTP_GET, .handler = screenshot_get},
     };
     for (size_t i = 0; i < sizeof(uris) / sizeof(uris[0]); i++) httpd_register_uri_handler(server, &uris[i]);

@@ -995,6 +995,69 @@ static void test_hostile_numbers(void)
     }
 }
 
+// Key modifiers: "exp" (only the listed ones) and explicit accidentals
+static void test_key_modifiers(void)
+{
+    song_t s;
+    parse_ok("X:1\nK:D exp _b\nF C B c\n", &s);       // only Bb: F and C natural
+    static const uint8_t a[] = {65, 60, 70, 72};
+    expect_pitches(&s, a, sizeof(a));
+    song_free(&s);
+    parse_ok("X:1\nK:Am ^g\nG A g\n", &s);            // harmonic minor: G#
+    static const uint8_t b[] = {68, 69, 80};
+    expect_pitches(&s, b, sizeof(b));
+    song_free(&s);
+    parse_ok("X:1\nK:G =f clef=bass\nF,\n", &s);       // natural F, and the clef still read
+    TEST_ASSERT_EQUAL_UINT8(53, s.notes[0].pitch);
+    TEST_ASSERT_EQUAL_UINT8(STAFF_BASS, s.notes[0].staff);
+    song_free(&s);
+    // Spelled as the key says: C# in D minor (not Db), Bb with "exp _b" (not A#)
+    parse_ok("X:1\nK:Dm ^c\nc\n", &s);
+    TEST_ASSERT_EQUAL_UINT8(73, s.notes[0].pitch);
+    TEST_ASSERT_EQUAL_INT8(1, s.notes[0].accidental);
+    notation_pos_t c = notation_place(s.notes[0].pitch, STAFF_TREBLE, s.key_fifths, s.notes[0].accidental);
+    notation_pos_t c_nat = notation_place(72, STAFF_TREBLE, 0, SONG_ACC_NONE);
+    TEST_ASSERT_EQUAL_INT(c_nat.step, c.step);
+    song_free(&s);
+    parse_ok("X:1\nK:D exp _b\nB\n", &s);
+    TEST_ASSERT_EQUAL_INT8(-1, s.notes[0].accidental);
+    song_free(&s);
+}
+
+// A K: line in the body before any voice is chosen is every voice's key; after a V:
+// it belongs to that voice only (like abcm2ps); an inline [K:] too
+static void test_body_key_change(void)
+{
+    song_t s;
+    parse_ok("X:1\nT:t\nK:C\nK:G\nV:1\nF|\nV:2\nF,|\n", &s);
+    int sharp = 0;
+    for (uint32_t i = 0; i < s.n_notes; i++) sharp += s.notes[i].pitch % 12 == 6;
+    TEST_ASSERT_EQUAL_INT(2, sharp);
+    song_free(&s);
+    // Voice 2's own K:C must not undo voice 1's Bb
+    parse_ok("X:1\nK:C\nV:1\nK:Bb\nB|\nV:2\nK:C\nC,|\nV:1\nB|\n", &s);
+    int flats = 0;
+    for (uint32_t i = 0; i < s.n_notes; i++) flats += s.notes[i].pitch == 70;
+    TEST_ASSERT_EQUAL_INT(2, flats);
+    song_free(&s);
+    parse_ok("X:1\nK:C\nV:1\nF|\nV:2\nF,|\n[V:1][K:G]F|\n[V:2]F,|\n", &s);
+    sharp = 0;
+    for (uint32_t i = 0; i < s.n_notes; i++) sharp += s.notes[i].pitch % 12 == 6;
+    TEST_ASSERT_EQUAL_INT(1, sharp);
+    song_free(&s);
+}
+
+// '%' starts a comment, but not as "\%" and not inside quotes
+static void test_percent(void)
+{
+    song_t s;
+    parse_ok("X:1\nT:100\\% fun\nK:C\n\"50%\" C D % a comment\nE\n", &s);
+    TEST_ASSERT_EQUAL_STRING("100% fun", s.title);
+    static const uint8_t p[] = {60, 62, 64};
+    expect_pitches(&s, p, sizeof(p));
+    song_free(&s);
+}
+
 void run_abc_tests(void)
 {
     RUN_TEST(test_header_defaults);
@@ -1009,6 +1072,9 @@ void run_abc_tests(void)
     RUN_TEST(test_carried_accidental_spelling);
     RUN_TEST(test_pickup_bar_offset);
     RUN_TEST(test_key_forms);
+    RUN_TEST(test_key_modifiers);
+    RUN_TEST(test_body_key_change);
+    RUN_TEST(test_percent);
     RUN_TEST(test_lengths);
     RUN_TEST(test_rests);
     RUN_TEST(test_chords);

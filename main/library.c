@@ -680,6 +680,24 @@ static void trim_history(void)
     free(buf);
 }
 
+esp_err_t library_reset_progress(void)
+{
+    for (int i = 0; i < s_count; i++) {
+        library_song_t *e = &s_songs[i];
+        for (int m = 0; m < 4; m++) e->best[m] = -1;
+        for (int l = 0; l < 3; l++) {
+            e->game_best[l] = -1;
+            e->game_record[l] = 0;
+            e->game_holder[l][0] = '\0';
+        }
+    }
+    s_recent_n = 0;
+    if (!s_fs_ok) return ESP_OK;
+    bool ok = (remove(HISTORY_FILE) == 0 || errno == ENOENT);
+    ok = (remove(RECORDS_FILE) == 0 || errno == ENOENT) && ok;
+    return ok ? ESP_OK : ESP_FAIL;
+}
+
 esp_err_t library_history_add(history_rec_t *rec)
 {
     rec->seq = ++s_hist_seq;
