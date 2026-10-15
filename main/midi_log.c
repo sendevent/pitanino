@@ -62,21 +62,13 @@ uint32_t midi_log_count(void)
     return s_head;
 }
 
+static FILE *s_file;
+static long s_size;
+
 static void writer(void *arg)
 {
-    FILE *f = fopen(LOG_FILE, "a");
-    if (!f) {
-        ESP_LOGE("MIDILOG", "can't create " LOG_FILE);
-        vTaskDelete(NULL);
-        return;
-    }
-    fseek(f, 0, SEEK_END);
-    long size = ftell(f);
-    if (size == 0) fprintf(f, "# ms  cable/CIN  status d1 d2   (raw USB-MIDI packets)\n");
-    fprintf(f, "# boot\n");
-    fflush(f);
-    fsync(fileno(f));
-    size = ftell(f);
+    FILE *f = s_file;
+    long size = s_size;
     uint32_t lost_seen = 0;
     for (;;) {
         vTaskDelay(pdMS_TO_TICKS(500));
@@ -103,8 +95,22 @@ static void writer(void *arg)
     }
 }
 
-void midi_log_start(void)
+void midi_log_start(const char *boot_note)
 {
+    // Opened to add (never cleared); this boot's line is in flash before anything that
+    // could reset the board (Wi-Fi's start) runs
+    FILE *f = fopen(LOG_FILE, "a");
+    if (!f) {
+        ESP_LOGE("MIDILOG", "can't open " LOG_FILE);
+        return;
+    }
+    fseek(f, 0, SEEK_END);
+    if (ftell(f) == 0) fprintf(f, "# ms  cable/CIN  status d1 d2   (raw USB-MIDI packets)\n");
+    fprintf(f, "%8lu  # boot, %s\n", (unsigned long)(esp_timer_get_time() / 1000), boot_note ? boot_note : "");
+    fflush(f);
+    fsync(fileno(f));
+    s_file = f;
+    s_size = ftell(f);
     xTaskCreatePinnedToCore(writer, "midilog", 4096, NULL, 2, NULL, 0);
 }
 

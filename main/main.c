@@ -14,6 +14,7 @@
 #include "midi.h"
 #include "app_state.h"
 #include "midi_log.h"
+#include "esp_system.h"
 #include "audio_out.h"
 #include "usb_midi_host.h"
 #include "library.h"
@@ -45,7 +46,12 @@ void app_main(void)
     g_midi_queue = xQueueCreate(256, sizeof(midi_msg_t));
     library_init();             // settings (NVS), songs, history; first: Wi-Fi reads its settings
 #if MIDI_LOG
-    midi_log_start();           // (a diagnostic build: the keyboard's packets into a file)
+    {
+        // (a diagnostic build: the keyboard's packets and Wi-Fi's story into a file)
+        char t[40];
+        snprintf(t, sizeof(t), "reset reason %d", (int)esp_reset_reason());
+        midi_log_start(t);
+    }
 #endif
     net_log_start();            // Wi-Fi log, web page and updates, if a network is configured
     ESP_LOGI(TAG, "Pytanyano starting");

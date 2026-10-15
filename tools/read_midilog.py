@@ -4,7 +4,7 @@ from a board in download mode (adapter off, laptop in the native "USB" port, BOO
 
     pip install littlefs-python
     . ~/esp/esp-idf/export.sh
-    python3 tools/read_midilog.py [/dev/ttyACM0] > midilog.txt
+    python3 tools/read_midilog.py [/dev/ttyACM0] > midilog.txt   (also: each boot's reset reason, Wi-Fi events)
 
 The storage partition (partitions.csv: 0xE20000, 0x1E0000) is read with esptool and
 mounted with the firmware's LittleFS settings."""

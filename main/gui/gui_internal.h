@@ -11,6 +11,10 @@
 
 // Diagnostics on screen (frame times, unknown keyboard buttons, voices/CPU in Free
 // play): 0 for the child, 1 while tuning (e.g. idf.py -DGUI_PERF=1 ... or here)
+// A diagnostic: 1 = the firmware leaves the display unused (to test without its load)
+#ifndef GUI_NO_DISPLAY
+#define GUI_NO_DISPLAY 0
+#endif
 #ifndef GUI_PERF
 #define GUI_PERF 0
 #endif

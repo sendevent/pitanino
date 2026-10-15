@@ -28,6 +28,7 @@
 
 #include "net_log.h"
 #include "app_state.h"
+#include "midi_log.h"
 #include "library.h"
 #include "web.h"
 #include "netutil.h"
@@ -249,6 +250,11 @@ static void on_wifi_event(void *arg, esp_event_base_t base, int32_t id, void *da
         g_state.wifi_ip[0] = '\0';                   // no longer reachable there
         const wifi_event_sta_disconnected_t *d = data;
         if (d) g_state.wifi_reason = d->reason;     // (the Wi-Fi dialog says why)
+#if MIDI_LOG
+        char t[40];
+        snprintf(t, sizeof(t), "wifi failed, reason %d", d ? d->reason : -1);
+        midi_log_note(t);
+#endif
         g_state.wifi_attempts++;
         uint32_t ms = nu_backoff_ms(s_failures++);
         if (s_retry && esp_timer_start_once(s_retry, (uint64_t)ms * 1000) == ESP_OK) return;
@@ -257,6 +263,13 @@ static void on_wifi_event(void *arg, esp_event_base_t base, int32_t id, void *da
         const ip_event_got_ip_t *ev = data;
         snprintf(g_state.wifi_ip, sizeof(g_state.wifi_ip), IPSTR, IP2STR(&ev->ip_info.ip));
         g_state.wifi_state = WIFI_STATE_UP;
+#if MIDI_LOG
+        {
+            char t[40];
+            snprintf(t, sizeof(t), "wifi up " IPSTR, IP2STR(&ev->ip_info.ip));
+            midi_log_note(t);
+        }
+#endif
         g_state.wifi_reason = 0;
         g_state.wifi_attempts = 0;
         s_failures = 0;
@@ -285,6 +298,9 @@ void net_log_start(void)
     // 3.3 V supply. If that is why we just reset, stay off so the instrument still works
     // (the Wi-Fi dialog can try again: net_log_start_now)
     if (esp_reset_reason() == ESP_RST_BROWNOUT) {
+#if MIDI_LOG
+        midi_log_note("wifi skipped (brownout)");
+#endif
         g_state.wifi_state = WIFI_STATE_SKIPPED;
         ESP_LOGW(TAG, "last reset was a brownout, leaving Wi-Fi off");
         return;

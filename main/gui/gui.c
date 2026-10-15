@@ -853,6 +853,13 @@ static void start_fallback(void)
 
 esp_err_t gui_start(void)
 {
+#if GUI_NO_DISPLAY
+    // A diagnostic build: the display stays unused (powered, never set up: white), as
+    // if it had failed; the instrument plays on
+    ESP_LOGW(TAG, "GUI_NO_DISPLAY: no display this build");
+    start_fallback();
+    return ESP_ERR_NOT_SUPPORTED;
+#endif
     esp_err_t err = lcd_init();
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "display init failed: %s (instrument still plays)", esp_err_to_name(err));
