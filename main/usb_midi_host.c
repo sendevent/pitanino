@@ -1,0 +1,373 @@
+// USB host for class-compliant USB-MIDI devices.
+//
+// ESP-IDF has no MIDI host class driver, so this talks to usb_host directly:
+// find the Audio/MIDIStreaming interface, claim it, keep one bulk IN transfer
+// in flight and unpack the 4-byte USB-MIDI event packets.
+//
+// Uses the patched copy of the IDF usb component in components/usb: the stock
+// enumeration asks for the config descriptor with wLength = 8, which the
+// Keystation 49 MK3 answers with 8 bytes but then NAKs the status stage forever.
+//
+// All client-side work (event callback + transfer callback) runs in the
+// client task, so the device state below needs no locking.
+
+#include <string.h>
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "esp_log.h"
+#include "esp_intr_alloc.h"
+#include "usb/usb_host.h"
+
+#include "usb_midi_host.h"
+#include "midi.h"
+#include "app_state.h"
+#include "synth.h"
+
+static const char *TAG = "USB_MIDI";
+
+#define USB_CLASS_AUDIO          0x01
+#define USB_SUBCLASS_MIDISTREAM  0x03
+#define USB_CLASS_HUB            0x09
+#define MAX_XFER_ERRORS          5       // consecutive failed IN transfers before re-enumerating
+#define RETRY_EMPTY_MS           4000    // nothing enumerated
+#define RETRY_STUCK_MS           8000    // something enumerated, but no MIDI device
+
+static usb_host_client_handle_t s_client;
+
+static struct {
+    usb_device_handle_t dev;
+    usb_transfer_t *xfer;
+    uint8_t intf_num;
+    uint8_t ep_in;
+    bool open;          // interface claimed, streaming
+    bool closing;       // device gone, waiting for the in-flight transfer to drain
+    bool inflight;
+    int errors;         // consecutive failed IN transfers
+} s_midi;
+
+// A device that is not a keyboard is kept open (unused) so that its DEV_GONE arrives
+// and the "not a MIDI device" message can be cleared when it is unplugged
+static usb_device_handle_t s_other_dev;
+static bool s_recover;          // IN streaming broke: re-enumerate via the task loop
+
+static bool s_close_pending;    // teardown requested from a callback, done in the task loop
+
+// ---------------------------------------------------------------------------
+
+static void all_notes_off(void)
+{
+    for (int ch = 0; ch < 16; ch++) {
+        midi_post(0xB0 | ch, 64, 0);    // sustain off
+        midi_post(0xB0 | ch, 123, 0);   // all notes off
+    }
+}
+
+static void handle_packet(const uint8_t *p)
+{
+    uint8_t cable = p[0] >> 4;
+    uint8_t cin = p[0] & 0x0F;
+    // Channel voice messages only (CIN 0x8..0xE); sysex/realtime are ignored for now
+    if (cin < 0x8 || cin > 0xE) return;
+    // Cable 0 carries the keys, wheels, slider and pedal. The Keystation sends its
+    // transport and arrow buttons on cable 1 ("Virtual Port 2", MIDI/Mackie/HUI);
+    // in Mackie mode those are note-ons, so they must not reach the synth.
+    if (cable != 0) {
+        ESP_LOGD(TAG, "cable %d: %02x %02x %02x", cable, p[1], p[2], p[3]);
+        return;
+    }
+    g_state.midi_count++;
+    midi_post(p[1], p[2], p[3]);
+}
+
+static void submit_in(void)
+{
+    s_midi.xfer->num_bytes = s_midi.xfer->data_buffer_size;
+    esp_err_t err = usb_host_transfer_submit(s_midi.xfer);
+    if (err == ESP_OK) {
+        s_midi.inflight = true;
+    } else {
+        // e.g. the pipe is halted after a STALL: start over with a fresh enumeration
+        ESP_LOGE(TAG, "transfer submit failed: %s", esp_err_to_name(err));
+        s_recover = true;
+    }
+}
+
+static void close_midi_device(void)
+{
+    if (s_midi.dev == NULL) return;
+    if (s_midi.open) {
+        usb_host_interface_release(s_client, s_midi.dev, s_midi.intf_num);
+    }
+    if (s_midi.xfer) {
+        usb_host_transfer_free(s_midi.xfer);
+    }
+    usb_host_device_close(s_client, s_midi.dev);
+    memset(&s_midi, 0, sizeof(s_midi));
+    g_state.usb_state = USB_STATE_WAITING;
+    ESP_LOGI(TAG, "MIDI device closed");
+}
+
+static void in_xfer_cb(usb_transfer_t *xfer)
+{
+    s_midi.inflight = false;
+
+    bool ok = xfer->status == USB_TRANSFER_STATUS_COMPLETED || xfer->status == USB_TRANSFER_STATUS_TIMED_OUT;
+    bool gone = xfer->status == USB_TRANSFER_STATUS_CANCELED || xfer->status == USB_TRANSFER_STATUS_NO_DEVICE;
+
+    if (xfer->status == USB_TRANSFER_STATUS_COMPLETED) {
+        for (int i = 0; i + 3 < xfer->actual_num_bytes; i += 4) {
+            handle_packet(&xfer->data_buffer[i]);
+        }
+    } else if (!gone) {
+        ESP_LOGW(TAG, "IN transfer status %d", xfer->status);
+    }
+
+    if (s_midi.closing) {
+        s_close_pending = true;   // don't free the transfer from inside its own callback
+    } else if (ok) {
+        s_midi.errors = 0;
+        submit_in();
+    } else if (!gone) {
+        // A bus error (long cable, a tug on it) must not leave the keyboard mute:
+        // retry a few times, then re-enumerate
+        if (++s_midi.errors < MAX_XFER_ERRORS) submit_in();
+        else s_recover = true;
+    }
+}
+
+static void copy_product_name(usb_device_handle_t dev)
+{
+    usb_device_info_t info;
+    strcpy(g_state.device_name, "USB MIDI");
+    if (usb_host_device_info(dev, &info) != ESP_OK || info.str_desc_product == NULL) return;
+
+    const usb_str_desc_t *s = info.str_desc_product;
+    int n = (s->bLength - 2) / 2;
+    if (n > (int)sizeof(g_state.device_name) - 1) n = sizeof(g_state.device_name) - 1;
+    for (int i = 0; i < n; i++) {
+        uint16_t c = s->wData[i];
+        g_state.device_name[i] = (c >= 0x20 && c < 0x7F) ? (char)c : '?';
+    }
+    g_state.device_name[n] = '\0';
+}
+
+// Walk the configuration descriptor looking for a MIDIStreaming interface with a bulk IN endpoint.
+static bool find_midi_interface(const usb_config_desc_t *cfg, uint8_t *intf_num, uint8_t *alt,
+                                uint8_t *ep_addr, uint16_t *ep_mps)
+{
+    const uint8_t *p = (const uint8_t *)cfg;
+    const uint8_t *end = p + cfg->wTotalLength;
+    bool in_midi_intf = false;
+
+    while (p + 2 <= end && p[0] >= 2) {
+        uint8_t len = p[0], type = p[1];
+        if (type == USB_B_DESCRIPTOR_TYPE_INTERFACE) {
+            const usb_intf_desc_t *intf = (const usb_intf_desc_t *)p;
+            in_midi_intf = intf->bInterfaceClass == USB_CLASS_AUDIO &&
+                           intf->bInterfaceSubClass == USB_SUBCLASS_MIDISTREAM;
+            if (in_midi_intf) {
+                *intf_num = intf->bInterfaceNumber;
+                *alt = intf->bAlternateSetting;
+            }
+        } else if (type == USB_B_DESCRIPTOR_TYPE_ENDPOINT && in_midi_intf && len >= 7) {
+            const usb_ep_desc_t *ep = (const usb_ep_desc_t *)p;
+            bool is_in = ep->bEndpointAddress & 0x80;
+            bool is_bulk = (ep->bmAttributes & 0x03) == USB_BM_ATTRIBUTES_XFER_BULK;
+            if (is_in && is_bulk) {
+                *ep_addr = ep->bEndpointAddress;
+                *ep_mps = ep->wMaxPacketSize & 0x7FF;
+                return true;
+            }
+        }
+        p += len;
+    }
+    return false;
+}
+
+static void open_new_device(uint8_t addr)
+{
+    usb_device_handle_t dev;
+    if (usb_host_device_open(s_client, addr, &dev) != ESP_OK) {
+        ESP_LOGE(TAG, "failed to open device at address %d", addr);
+        return;
+    }
+
+    const usb_device_desc_t *dd;
+    usb_host_get_device_descriptor(dev, &dd);
+    ESP_LOGI(TAG, "device %04x:%04x at address %d", dd->idVendor, dd->idProduct, addr);
+
+    // Hubs are handled by the host library; a keyboard behind one arrives separately
+    if (dd->bDeviceClass == USB_CLASS_HUB) {
+        usb_host_device_close(s_client, dev);
+        return;
+    }
+
+    if (s_midi.dev != NULL) {
+        ESP_LOGW(TAG, "already have a MIDI device, ignoring the new one");
+        usb_host_device_close(s_client, dev);
+        return;
+    }
+
+    const usb_config_desc_t *cfg;
+    uint8_t intf_num = 0, alt = 0, ep_addr = 0;
+    uint16_t mps = 0;
+    if (usb_host_get_active_config_descriptor(dev, &cfg) != ESP_OK ||
+        !find_midi_interface(cfg, &intf_num, &alt, &ep_addr, &mps)) {
+        ESP_LOGW(TAG, "no USB-MIDI interface on this device");
+        if (s_other_dev == NULL) {
+            s_other_dev = dev;   // keep it open to learn when it is unplugged
+        } else {
+            usb_host_device_close(s_client, dev);
+        }
+        g_state.usb_state = USB_STATE_NOT_MIDI;
+        return;
+    }
+
+    esp_err_t err = usb_host_interface_claim(s_client, dev, intf_num, alt);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "interface claim failed: %s", esp_err_to_name(err));
+        usb_host_device_close(s_client, dev);
+        g_state.usb_state = USB_STATE_ERROR;
+        return;
+    }
+
+    s_midi.dev = dev;
+    s_midi.intf_num = intf_num;
+    s_midi.ep_in = ep_addr;
+    s_midi.open = true;
+
+    if (usb_host_transfer_alloc(mps, 0, &s_midi.xfer) != ESP_OK) {
+        ESP_LOGE(TAG, "transfer alloc failed");
+        close_midi_device();
+        g_state.usb_state = USB_STATE_ERROR;
+        return;
+    }
+    s_midi.xfer->device_handle = dev;
+    s_midi.xfer->bEndpointAddress = ep_addr;
+    s_midi.xfer->callback = in_xfer_cb;
+    s_midi.xfer->context = NULL;
+
+    copy_product_name(dev);
+    ESP_LOGI(TAG, "MIDI interface %d alt %d, IN ep 0x%02x mps %d: \"%s\"",
+             intf_num, alt, ep_addr, mps, g_state.device_name);
+    synth_reset_slider();
+    g_state.usb_state = USB_STATE_CONNECTED;
+    submit_in();
+}
+
+static void client_event_cb(const usb_host_client_event_msg_t *msg, void *arg)
+{
+    switch (msg->event) {
+    case USB_HOST_CLIENT_EVENT_NEW_DEV:
+        open_new_device(msg->new_dev.address);
+        break;
+
+    case USB_HOST_CLIENT_EVENT_DEV_GONE:
+        if (s_other_dev != NULL && msg->dev_gone.dev_hdl == s_other_dev) {
+            usb_host_device_close(s_client, s_other_dev);
+            s_other_dev = NULL;
+            if (s_midi.dev == NULL) g_state.usb_state = USB_STATE_WAITING;
+            break;
+        }
+        if (msg->dev_gone.dev_hdl != s_midi.dev) break;
+        ESP_LOGI(TAG, "MIDI device disconnected");
+        all_notes_off();
+        if (s_midi.inflight) {
+            // Cancel the pending IN transfer; its callback finishes the teardown
+            s_midi.closing = true;
+            usb_host_endpoint_halt(s_midi.dev, s_midi.ep_in);
+            usb_host_endpoint_flush(s_midi.dev, s_midi.ep_in);
+        } else {
+            close_midi_device();
+        }
+        break;
+
+    default:
+        break;
+    }
+}
+
+// ---------------------------------------------------------------------------
+
+static void host_lib_task(void *arg)
+{
+    while (1) {
+        uint32_t flags;
+        usb_host_lib_handle_events(portMAX_DELAY, &flags);
+        if (flags & USB_HOST_LIB_EVENT_FLAGS_NO_CLIENTS) {
+            usb_host_device_free_all();
+        }
+    }
+}
+
+static void client_task(void *arg)
+{
+    usb_host_client_config_t cfg = {
+        .is_synchronous = false,
+        .max_num_event_msg = 5,
+        .async = {
+            .client_event_callback = client_event_cb,
+            .callback_arg = NULL,
+        },
+    };
+    ESP_ERROR_CHECK(usb_host_client_register(&cfg, &s_client));
+
+    TickType_t last_retry = xTaskGetTickCount();
+    while (1) {
+        usb_host_client_handle_events(s_client, pdMS_TO_TICKS(500));
+        if (s_close_pending) {
+            s_close_pending = false;
+            close_midi_device();
+        }
+        if (s_recover) {
+            // Power-cycling the root port makes the keyboard go away (DEV_GONE tears it
+            // down) and come back through a fresh enumeration
+            s_recover = false;
+            ESP_LOGW(TAG, "MIDI input stalled, re-enumerating");
+            if (usb_host_lib_set_root_port_power(false) == ESP_OK) {
+                vTaskDelay(pdMS_TO_TICKS(100));
+                usb_host_lib_set_root_port_power(true);
+            }
+            last_retry = xTaskGetTickCount();
+        }
+
+        // If enumeration fails (e.g. a bus error while reading descriptors), the port stays
+        // stuck and ignores later plug events. While no keyboard is open, re-arm the root
+        // port so a connected keyboard gets another attempt: every few seconds when nothing
+        // enumerated, or less often when something did (a hub that may be slow to report
+        // its ports, or a keyboard behind a hub whose enumeration failed).
+        usb_host_lib_info_t info;
+        TickType_t since = xTaskGetTickCount() - last_retry;
+        if (s_midi.dev == NULL && s_other_dev == NULL &&
+            usb_host_lib_info(&info) == ESP_OK &&
+            since > pdMS_TO_TICKS(info.num_devices == 0 ? RETRY_EMPTY_MS : RETRY_STUCK_MS)) {
+            last_retry = xTaskGetTickCount();
+            ESP_LOGD(TAG, "no MIDI device (%d USB device(s) present), re-arming the USB port",
+                     info.num_devices);
+            if (usb_host_lib_set_root_port_power(false) == ESP_OK) {
+                vTaskDelay(pdMS_TO_TICKS(100));
+                usb_host_lib_set_root_port_power(true);
+            }
+        }
+    }
+}
+
+esp_err_t usb_midi_host_start(void)
+{
+    usb_host_config_t host_cfg = {
+        .skip_phy_setup = false,
+        .intr_flags = ESP_INTR_FLAG_LEVEL1,
+    };
+    esp_err_t err = usb_host_install(&host_cfg);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "usb_host_install failed: %s", esp_err_to_name(err));
+        g_state.usb_state = USB_STATE_ERROR;
+        return err;
+    }
+
+    // Core 0: keep core 1 for audio rendering
+    xTaskCreatePinnedToCore(host_lib_task, "usb_host", 4096, NULL, 10, NULL, 0);
+    xTaskCreatePinnedToCore(client_task, "usb_midi", 4096, NULL, 9, NULL, 0);
+    ESP_LOGI(TAG, "USB host started, waiting for a MIDI keyboard");
+    return ESP_OK;
+}

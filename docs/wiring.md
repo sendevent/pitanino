@@ -1,0 +1,101 @@
+# Wiring (v1: wall power → ESP32 → Keystation 49 MK3 → speakers)
+
+One 5 V wall adapter powers everything. The keyboard plugs straight into the
+board's native "USB" USB-C port with an ordinary cable; the board passes the
+adapter's 5 V through to it. No spliced cables, no hub, no second supply.
+
+```
+ Alien CS-0520 5V/2A ──[switch]──── board "5V" pin ──▶|── board 5V rail ──[USB-OTG bridged]── "USB" port VBUS ── keyboard
+                                          │       (IN-OUT diode,                               (USB-B ↔ USB-C cable,
+                                          │        jumper open)                                 or USB-A cable + USB-C OTG adapter)
+                                          ├── MAX98357 L VIN   (wired at the 5V pin)
+                                          └── MAX98357 R VIN
+
+ GND: adapter, ESP32, both amps: one common ground
+```
+
+## Board jumpers (clone ESP32-S3 DevKitC, Sixspan S3-N16R8 / YD-ESP32-S3 style)
+
+- `IN-OUT`: leave **open**. The diode it bypasses lets the adapter feed the
+  board through the 5V pin but nothing flows back out. Measured: with USB power
+  only, the 5V pin sits at 0.3 V, so the amps are dead without the adapter.
+  The diode also drops the keyboard's supply by ~0.3 V (5.36 → ~5.0 V).
+- `USB-OTG`: **bridge** (solder). Connects the board's 5V rail straight to the
+  "USB" port's VBUS so the keyboard is powered. Before soldering, with the
+  adapter on, the pad pair should read ~5.0 V on one side and ~0 V on the other.
+
+The `USB-OTG` pads are on the underside and unreachable once the board is
+soldered down, but they only short a diode that sits on the top side. The three
+SMD diodes next to the "USB" port (stacked above the `IN-OUT` label), as mapped by
+continuity on a spare board:
+
+| Diode | Left end | Right end | Role |
+|---|---|---|---|
+| top | rail | "COM" port VBUS | keeps the adapter out of the laptop: never short |
+| middle | rail | "USB" port VBUS | = `USB-OTG`: **short this one** |
+| bottom | rail | 5V pin | = `IN-OUT`: keep open |
+
+All three left ends are the common 5V rail. Done on the installed board
+(2026-10-15): middle diode shorted, "USB" port VBUS measures 4.93 V.
+
+After bridging `USB-OTG`, the "USB" port is host-only: **never plug a computer
+into it.** Flash and debug through the "COM"/UART port only.
+
+## Signal pins
+
+| Function | GPIO |
+|---|---|
+| TFT MOSI / MISO / SCLK | 11 / 13 / 12 |
+| TFT CS / DC / RST | 10 / 9 / 14 |
+| Touch CS (unused, held high) | 8 |
+| Volume pot wiper | 4 |
+| I2S BCLK / LRCLK / DIN (both amps) | 16 / 17 / 18 |
+| Keyboard USB D- / D+ | 19 / 20 (native "USB" port, on-board) |
+
+MAX98357A header, left to right: LRC, BCLK, DIN, GAIN, SD, GND, VIN.
+GAIN and SD unconnected: 9 dB, L+R mix on both amps.
+
+## Power measurements (2026-10-15)
+
+Adapter 5.6 V unloaded, 5.36 V at the 5V pin with the ESP32 and amps running.
+With the 5V pin powered by the adapter, the old test firmware beeps on both speakers.
+
+## First power-up checklist
+
+1. Adapter on, keyboard unplugged: startup chime, "Plug in keyboard" on screen.
+2. Keyboard plugged into the "USB" port, keyboard's POWER switch on: the screen
+   shows its name; pressing keys plays sound.
+
+If the ESP32 resets at high volume (brownout in the log), add a 470–1000 µF
+capacitor across 5V/GND near the amps (stripe = negative to GND) or lower
+`MAX_MASTER_GAIN` in `main/audio_out.c`.
+
+## Flashing
+
+With `USB-OTG` bridged, the laptop no longer sees the board on "COM" (no 5 V
+arrives from a USB-C laptop port; observed on both boards, cause unknown).
+Flash through the "USB" port instead, **with the adapter OFF and the keyboard
+unplugged** (that port is hard-wired to the adapter's 5 V):
+
+1. Laptop into "USB", hold BOOT, tap RST, release BOOT (download mode).
+2. `cd build && python -m esptool --chip esp32s3 -p /dev/ttyACM0 -b 460800 --before no_reset --after no_reset write_flash "@flash_args"`
+3. Unplug the laptop *before* switching the adapter on.
+
+A dumb USB-A charger on "COM" still powers the board (no USB-C negotiation).
+
+## Main board 3.3 V supply is weak
+
+Wi-Fi start-up browns out the main board even on laptop power, and with a
+1000 uF capacitor on 3V3 (measured dips to 3.03 V on the meter). The spare
+board, with nothing attached, runs Wi-Fi fine. Keep Wi-Fi off on the main board
+(`CONFIG_PYT_WIFI_SSID=""`). Suspects: the clone's AMS1117 or the display and
+touch load on 3V3.
+
+## Debugging over Wi-Fi (spare board)
+
+Put `CONFIG_PYT_WIFI_SSID` / `CONFIG_PYT_WIFI_PASSWORD` in `sdkconfig.secrets` (git-ignored; 2.4 GHz
+network, same network as the laptop). Then:
+- log: `python3 tools/netlog.py <board-ip>`
+- install a new build: `curl --data-binary @build/pytanyano.bin http://<board-ip>:8080/ota`
+
+The old spliced USB cable / socket on the adapter wiring is not used.

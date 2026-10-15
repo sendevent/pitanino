@@ -1,0 +1,28 @@
+menu "Pytanyano"
+
+    config PYT_WIFI_SSID
+        string "Debug Wi-Fi SSID (empty = Wi-Fi off)"
+        default ""
+        help
+            When set, the board joins this network and serves its log over TCP
+            on PYT_LOG_TCP_PORT, so it can be read without a serial cable.
+
+    config PYT_WIFI_PASSWORD
+        string "Debug Wi-Fi password"
+        default ""
+
+    config PYT_OTA_TOKEN
+        string "Token required for firmware upload over Wi-Fi (empty = none)"
+        default ""
+        help
+            Sent by build.sh in an X-Pyt-Token header. Keep it in sdkconfig.secrets.
+
+    config PYT_LOG_TCP_PORT
+        int "TCP port for the log server"
+        default 3333
+
+    config PYT_SAMPLE_BENCH
+        bool "Run the sample-playback benchmark at boot (test bench only)"
+        default n
+
+endmenu

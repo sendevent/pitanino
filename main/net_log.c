@@ -1,0 +1,250 @@
+// Debug log over Wi-Fi: the board joins the configured network and serves its log
+// on a TCP port, so it can be read with the keyboard plugged in and no serial cable
+// attached. On the laptop:  python3 tools/netlog.py <board-ip>
+//
+// It also accepts new firmware over HTTP, so debug builds can be installed without
+// touching the board:  curl --data-binary @build/pytanyano.bin http://<board-ip>:8080/ota
+//
+// A ring buffer keeps the most recent lines, so a client that connects late still
+// sees the boot log. Lines are also printed on the UART console as before.
+
+#include <stdio.h>
+#include <string.h>
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "freertos/semphr.h"
+#include "esp_log.h"
+#include "esp_wifi.h"
+#include "esp_event.h"
+#include "esp_netif.h"
+#include "nvs_flash.h"
+#include "lwip/sockets.h"
+#include <fcntl.h>
+#include "esp_http_server.h"
+#include "esp_ota_ops.h"
+#include "esp_system.h"
+#include "sdkconfig.h"
+
+#include "net_log.h"
+#include "app_state.h"
+
+static const char *TAG = "NETLOG";
+
+#define RING_SIZE 16384
+
+static char s_ring[RING_SIZE];
+static size_t s_head;               // total bytes ever written; s_head % RING_SIZE is the write position
+static SemaphoreHandle_t s_lock;
+static vprintf_like_t s_uart_vprintf;
+
+static int ring_vprintf(const char *fmt, va_list args)
+{
+    // Formatting buffer is static and used under the lock: logging happens from tasks
+    // with small stacks (system event task, IPC), which must not lose 256 bytes here
+    static char buf[256];
+    va_list copy;
+    va_copy(copy, args);
+    int n = s_uart_vprintf(fmt, args);
+    if (xSemaphoreTake(s_lock, 0) == pdTRUE) {
+        int len = vsnprintf(buf, sizeof(buf), fmt, copy);
+        if (len >= (int)sizeof(buf)) len = sizeof(buf) - 1;
+        for (int i = 0; i < len; i++) {
+            s_ring[(s_head + i) % RING_SIZE] = buf[i];
+        }
+        if (len > 0) s_head += len;
+        xSemaphoreGive(s_lock);
+    }
+    va_end(copy);
+    return n;
+}
+
+// Copy ring bytes [from, s_head) into out; returns count and advances *from
+static size_t ring_read(size_t *from, char *out, size_t max)
+{
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    if (s_head - *from > RING_SIZE) *from = s_head - RING_SIZE;   // client fell behind
+    size_t n = s_head - *from;
+    if (n > max) n = max;
+    for (size_t i = 0; i < n; i++) {
+        out[i] = s_ring[(*from + i) % RING_SIZE];
+    }
+    *from += n;
+    xSemaphoreGive(s_lock);
+    return n;
+}
+
+static int open_listener(void)
+{
+    int fd = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    if (fd < 0) return -1;
+    int yes = 1;
+    setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof(yes));
+    struct sockaddr_in addr = {
+        .sin_family = AF_INET,
+        .sin_port = htons(CONFIG_PYT_LOG_TCP_PORT),
+        .sin_addr.s_addr = htonl(INADDR_ANY),
+    };
+    if (bind(fd, (struct sockaddr *)&addr, sizeof(addr)) != 0 || listen(fd, 1) != 0) {
+        close(fd);
+        return -1;
+    }
+    // Non-blocking, so a waiting new client can be noticed while streaming to an old one
+    fcntl(fd, F_SETFL, fcntl(fd, F_GETFL, 0) | O_NONBLOCK);
+    return fd;
+}
+
+static void server_task(void *arg)
+{
+    int listener;
+    while ((listener = open_listener()) < 0) {
+        ESP_LOGE(TAG, "log server: cannot listen on port %d, retrying", CONFIG_PYT_LOG_TCP_PORT);
+        vTaskDelay(pdMS_TO_TICKS(5000));
+    }
+
+    static char chunk[1024];
+    int client = -1;
+    size_t pos = 0;
+    while (1) {
+        // A new connection replaces the current one: after a board reset or Wi-Fi drop
+        // the old client's socket is often dead without either side knowing
+        int fresh = accept(listener, NULL, NULL);
+        if (fresh >= 0) {
+            if (client >= 0) close(client);
+            client = fresh;
+            pos = 0;   // start from the oldest buffered line
+        }
+        if (client < 0) {
+            vTaskDelay(pdMS_TO_TICKS(200));
+            continue;
+        }
+        size_t n = ring_read(&pos, chunk, sizeof(chunk));
+        if (n == 0) {
+            vTaskDelay(pdMS_TO_TICKS(50));
+            continue;
+        }
+        if (send(client, chunk, n, 0) < 0) {
+            close(client);
+            client = -1;
+        }
+    }
+}
+
+// POST /ota: stream the request body into the other app slot, then reboot into it
+#define OTA_MAX_TIMEOUTS 10     // consecutive receive timeouts before giving up
+
+// Uploads need the token from sdkconfig.secrets (CONFIG_PYT_OTA_TOKEN) in an
+// X-Pyt-Token header, so not everyone on the LAN can replace the firmware
+static bool ota_authorized(httpd_req_t *req)
+{
+    if (strlen(CONFIG_PYT_OTA_TOKEN) == 0) return true;
+    char got[64];
+    if (httpd_req_get_hdr_value_str(req, "X-Pyt-Token", got, sizeof(got)) != ESP_OK) return false;
+    return strcmp(got, CONFIG_PYT_OTA_TOKEN) == 0;
+}
+
+static esp_err_t ota_post(httpd_req_t *req)
+{
+    if (!ota_authorized(req)) {
+        httpd_resp_send_err(req, HTTPD_403_FORBIDDEN, "bad or missing X-Pyt-Token");
+        return ESP_FAIL;
+    }
+    const esp_partition_t *slot = esp_ota_get_next_update_partition(NULL);
+    esp_ota_handle_t ota;
+    if (slot == NULL || esp_ota_begin(slot, OTA_SIZE_UNKNOWN, &ota) != ESP_OK) {
+        httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "no OTA slot");
+        return ESP_FAIL;
+    }
+    ESP_LOGI(TAG, "OTA: receiving %d bytes into %s", req->content_len, slot->label);
+
+    static char buf[4096];
+    int left = req->content_len;
+    int timeouts = 0;
+    while (left > 0) {
+        int n = httpd_req_recv(req, buf, left < (int)sizeof(buf) ? left : (int)sizeof(buf));
+        if (n == HTTPD_SOCK_ERR_TIMEOUT && ++timeouts < OTA_MAX_TIMEOUTS) continue;   // sender vanished?
+        timeouts = 0;
+        if (n <= 0 || esp_ota_write(ota, buf, n) != ESP_OK) {
+            esp_ota_abort(ota);
+            httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "write failed");
+            return ESP_FAIL;
+        }
+        left -= n;
+    }
+    if (esp_ota_end(ota) != ESP_OK || esp_ota_set_boot_partition(slot) != ESP_OK) {
+        httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "image rejected");
+        return ESP_FAIL;
+    }
+    httpd_resp_sendstr(req, "OK, rebooting\n");
+    ESP_LOGI(TAG, "OTA: done, rebooting");
+    vTaskDelay(pdMS_TO_TICKS(500));
+    esp_restart();
+    return ESP_OK;
+}
+
+static void start_ota_server(void)
+{
+    httpd_config_t cfg = HTTPD_DEFAULT_CONFIG();
+    cfg.server_port = 8080;
+    cfg.ctrl_port = 32769;
+    cfg.core_id = 0;
+    httpd_handle_t server;
+    if (httpd_start(&server, &cfg) != ESP_OK) return;
+    static const httpd_uri_t ota = {.uri = "/ota", .method = HTTP_POST, .handler = ota_post};
+    httpd_register_uri_handler(server, &ota);
+}
+
+static void on_wifi_event(void *arg, esp_event_base_t base, int32_t id, void *data)
+{
+    if (base == WIFI_EVENT && (id == WIFI_EVENT_STA_START || id == WIFI_EVENT_STA_DISCONNECTED)) {
+        g_state.wifi_state = WIFI_STATE_CONNECTING;
+        esp_wifi_connect();
+    } else if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP) {
+        const ip_event_got_ip_t *ev = data;
+        snprintf(g_state.wifi_ip, sizeof(g_state.wifi_ip), IPSTR, IP2STR(&ev->ip_info.ip));
+        g_state.wifi_state = WIFI_STATE_UP;
+        ESP_LOGI(TAG, "Wi-Fi up, log at " IPSTR ":%d (TCP)", IP2STR(&ev->ip_info.ip),
+                 CONFIG_PYT_LOG_TCP_PORT);
+    }
+}
+
+void net_log_start(void)
+{
+    if (strlen(CONFIG_PYT_WIFI_SSID) == 0) return;
+
+    // Starting the radio draws current peaks that can brown out a board with a weak
+    // 3.3 V supply. If that is why we just reset, stay off so the instrument still works.
+    if (esp_reset_reason() == ESP_RST_BROWNOUT) {
+        g_state.wifi_state = WIFI_STATE_SKIPPED;
+        ESP_LOGW(TAG, "last reset was a brownout, leaving Wi-Fi off");
+        return;
+    }
+    g_state.wifi_state = WIFI_STATE_CONNECTING;
+
+    s_lock = xSemaphoreCreateMutex();
+    s_uart_vprintf = esp_log_set_vprintf(ring_vprintf);
+
+    esp_err_t err = nvs_flash_init();
+    if (err == ESP_ERR_NVS_NO_FREE_PAGES || err == ESP_ERR_NVS_NEW_VERSION_FOUND) {
+        nvs_flash_erase();
+        nvs_flash_init();
+    }
+    ESP_ERROR_CHECK(esp_netif_init());
+    ESP_ERROR_CHECK(esp_event_loop_create_default());
+    esp_netif_create_default_wifi_sta();
+
+    wifi_init_config_t init = WIFI_INIT_CONFIG_DEFAULT();
+    ESP_ERROR_CHECK(esp_wifi_init(&init));
+    esp_event_handler_register(WIFI_EVENT, ESP_EVENT_ANY_ID, on_wifi_event, NULL);
+    esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, on_wifi_event, NULL);
+
+    wifi_config_t cfg = {0};
+    strlcpy((char *)cfg.sta.ssid, CONFIG_PYT_WIFI_SSID, sizeof(cfg.sta.ssid));
+    strlcpy((char *)cfg.sta.password, CONFIG_PYT_WIFI_PASSWORD, sizeof(cfg.sta.password));
+    ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
+    ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_STA, &cfg));
+    ESP_ERROR_CHECK(esp_wifi_start());
+
+    xTaskCreatePinnedToCore(server_task, "netlog", 4096, NULL, 2, NULL, 0);
+    start_ota_server();
+    ESP_LOGI(TAG, "joining Wi-Fi \"%s\"", CONFIG_PYT_WIFI_SSID);
+}

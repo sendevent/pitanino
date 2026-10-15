@@ -1,0 +1,36 @@
+ESP32 Display Test Firmware
+============================
+
+Purpose: Verify ILI9341 TFT display wiring and functionality
+
+Display Layout:
+- Top 2/3: STATIC text showing pin configuration and status
+- Bottom 1/3: CYCLING background colors (RED→GREEN→BLUE→YELLOW)
+- Color changes every 1 second
+- Text information NEVER gets overwritten
+
+What Gets Tested:
+✓ All 6 display pins (MOSI, MISO, SCLK, CS, DC, RST)
+✓ SPI communication at 40MHz
+✓ ILI9341 initialization sequence
+✓ Text rendering (multiple sizes)
+✓ Rectangle drawing and fills
+✓ RGB565 color output
+✓ FreeRTOS timing (1 second delays)
+
+Expected Behavior:
+1. Display shows title "PYTANYANO DISPLAY TEST"
+2. Pin configuration displays in white/cyan/yellow text
+3. Green "DISPLAY OK" status box
+4. Bottom section cycles colors every second
+5. Color name appears in large text on colored background
+6. Serial monitor shows color change messages
+
+Build & Flash:
+  ./build.sh all
+
+Success Criteria:
+- Clear, readable text
+- Smooth color transitions
+- No flickering or tearing
+- Correct color reproduction

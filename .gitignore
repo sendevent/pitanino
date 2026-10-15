@@ -1,0 +1,42 @@
+# ESP-IDF build artifacts
+build/
+sdkconfig
+sdkconfig.old
+*.o
+*.a
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Python
+__pycache__/
+*.pyc
+
+# ESP-IDF Component Manager
+managed_components/
+
+dependencies.lock
+*.lock
+
+
+
+legacy/managed_components/
+
+# Second build (spare board / test bench) and generated configs
+build-*/
+sdkconfig.spare
+sdkconfig.*.old
+
+# Local secrets (Wi-Fi credentials etc.), merged into the config at build time
+sdkconfig.secrets
+
+# Piano sample sources and generated banks/previews (rebuild with tools/piano/convert.py)
+assets/src/
+assets/out/
+
+# Stray local files
+pasted file.txt
