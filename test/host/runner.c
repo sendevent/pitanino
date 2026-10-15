@@ -17,5 +17,6 @@ int main(void)
     run_practice_tests();
     run_notation_tests();
     run_history_tests();
+    run_touch_cal_tests();
     return UNITY_END();
 }

@@ -41,6 +41,9 @@ static library_song_t s_songs[LIBRARY_MAX_SONGS];
 static int s_count;
 static bool s_fs_ok;
 static app_settings_t s_settings;
+static uint8_t s_hint_modes = LIBRARY_HINTS_DEFAULT;
+static touch_cal_t s_touch_cal;
+static bool s_touch_cal_ok;
 static uint32_t s_hist_seq;
 static uint32_t s_recent_times[RECENT_TIMES];   // ring of the newest runs' end times
 static int s_recent_n;
@@ -227,6 +230,10 @@ static void load_settings(void)
     if (nvs_get_str(h, "wifi_pass", s_settings.wifi_pass, &n) != ESP_OK) s_settings.wifi_pass[0] = '\0';
     n = sizeof(s_settings.name);
     if (nvs_get_str(h, "name", s_settings.name, &n) != ESP_OK) s_settings.name[0] = '\0';
+    if (nvs_get_u8(h, "hints", &s_hint_modes) != ESP_OK) s_hint_modes = LIBRARY_HINTS_DEFAULT;
+    len = sizeof(s_touch_cal);
+    s_touch_cal_ok = nvs_get_blob(h, "touch_cal", &s_touch_cal, &len) == ESP_OK && len == sizeof(s_touch_cal) &&
+                     s_touch_cal.x_max > s_touch_cal.x_min && s_touch_cal.y_max > s_touch_cal.y_min;
     nvs_close(h);
 }
 
@@ -246,6 +253,42 @@ esp_err_t library_settings_save(const app_settings_t *s)
     if (err == ESP_OK) err = nvs_set_str(h, "wifi_ssid", s->wifi_ssid);
     if (err == ESP_OK) err = nvs_set_str(h, "wifi_pass", s->wifi_pass);
     if (err == ESP_OK) err = nvs_set_str(h, "name", s->name);
+    if (err == ESP_OK) err = nvs_commit(h);
+    nvs_close(h);
+    return err;
+}
+
+uint8_t library_hint_modes(void)
+{
+    return s_hint_modes;
+}
+
+esp_err_t library_set_hint_modes(uint8_t mask)
+{
+    s_hint_modes = mask;
+    nvs_handle_t h;
+    esp_err_t err = nvs_open(NVS_NS, NVS_READWRITE, &h);
+    if (err != ESP_OK) return err;
+    err = nvs_set_u8(h, "hints", mask);
+    if (err == ESP_OK) err = nvs_commit(h);
+    nvs_close(h);
+    return err;
+}
+
+bool library_touch_cal(touch_cal_t *out)
+{
+    if (s_touch_cal_ok) *out = s_touch_cal;
+    return s_touch_cal_ok;
+}
+
+esp_err_t library_touch_cal_save(const touch_cal_t *cal)
+{
+    s_touch_cal = *cal;
+    s_touch_cal_ok = true;
+    nvs_handle_t h;
+    esp_err_t err = nvs_open(NVS_NS, NVS_READWRITE, &h);
+    if (err != ESP_OK) return err;
+    err = nvs_set_blob(h, "touch_cal", cal, sizeof(*cal));
     if (err == ESP_OK) err = nvs_commit(h);
     nvs_close(h);
     return err;

@@ -13,6 +13,7 @@ typedef struct {
     const song_t *song;
     const practice_t *run;
     const char *legend;          // e.g. "left hand: auto" (static string), NULL none
+    bool no_hints;               // key hints off: the next notes are not singled out
 } view_common_t;
 
 lv_obj_t *staff_view_create(lv_obj_t *parent, int x, int y, int w, int h, const song_t *song, const practice_t *run);
@@ -22,6 +23,7 @@ lv_obj_t *game_view_create(lv_obj_t *parent, int x, int y, int w, int h, const s
 // view may be NULL (out of memory): then nothing is drawn
 void view_update(lv_obj_t *view);
 void view_set_legend(lv_obj_t *view, const char *legend);
+void view_set_hints(lv_obj_t *view, bool on);
 
 // Game feedback: called by the play screen when a key matched (pitch = the note
 // caught) or a note was missed (pitch -1)
@@ -29,6 +31,8 @@ void game_view_feedback(lv_obj_t *view, bool hit, int timing_ms, int pitch);
 
 // Indices of the notes the player should press next (for hints); returns count
 int view_next_notes(const practice_t *run, uint32_t *idx, int max);
+// The notes after those (the next start after theirs), for a "then" preview
+int view_after_notes(const practice_t *run, uint32_t *idx, int max);
 // "play E" / "play C E G" for the next notes; "" when none
 void view_next_names(const practice_t *run, char *out, size_t len);
 

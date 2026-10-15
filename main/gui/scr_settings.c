@@ -2,6 +2,9 @@
 //
 // Switch rows toggle on select. Stepper and segmented rows enter an edit mode on
 // select: next/prev (arrows, BOOT short) change the value, select or back leave it.
+// The key hint chips (one per mode) work the same, except that next/prev move a
+// cursor over the chips, select toggles the one under it, and moving past either
+// end (or back) leaves.
 // Touch works directly on the -/+ buttons and segments. Wi-Fi opens an editor with
 // an on-screen keyboard (touch only; the web page can set it too).
 
@@ -16,8 +19,11 @@
 #include "theme.h"
 #include "widgets.h"
 
-typedef enum { ROW_TEMPO, ROW_HANDS, ROW_WAIT, ROW_VIEW, ROW_COUNTIN, ROW_AUTOPLAY, ROW_INSTRUMENT, ROW_WIFI, ROW_COUNT } row_t;
-typedef enum { KIND_STEPPER, KIND_SEGMENTS, KIND_SWITCH, KIND_LINK } kind_t;
+typedef enum {
+    ROW_TEMPO, ROW_HANDS, ROW_WAIT, ROW_VIEW, ROW_COUNTIN, ROW_AUTOPLAY, ROW_HINTS, ROW_INSTRUMENT, ROW_WIFI, ROW_TOUCH,
+    ROW_COUNT
+} row_t;
+typedef enum { KIND_STEPPER, KIND_SEGMENTS, KIND_SWITCH, KIND_CHIPS, KIND_LINK } kind_t;
 
 static const struct {
     const char *label;
@@ -29,13 +35,16 @@ static const struct {
     [ROW_VIEW] = {"Notes as", KIND_SEGMENTS},
     [ROW_COUNTIN] = {"Count-in", KIND_SWITCH},
     [ROW_AUTOPLAY] = {"Other hand plays along", KIND_SWITCH},
+    [ROW_HINTS] = {"Key hints", KIND_CHIPS},
     [ROW_INSTRUMENT] = {"Sound", KIND_STEPPER},
     [ROW_WIFI] = {"Wi-Fi", KIND_LINK},
+    [ROW_TOUCH] = {"Touch screen", KIND_LINK},
 };
 
 static lv_obj_t *s_row[ROW_COUNT];
 static lv_obj_t *s_right[ROW_COUNT];      // value area of each row, rebuilt by refresh()
 static int s_editing = -1;
+static int s_cursor;                      // chip under the cursor while editing the hints
 static lv_obj_t *s_scr;                   // this screen (not yet active while create() runs)
 static lv_obj_t *s_wifi_panel, *s_ssid_ta, *s_pass_ta, *s_kb;
 
@@ -127,6 +136,40 @@ static void toggle(lv_obj_t *box, bool on)
     theme_rect(t, on ? 16 : 2, 2, 14, 14, on ? COL_TEXT : COL_DIM, LV_RADIUS_CIRCLE);
 }
 
+static const practice_mode_t s_hint_mode[3] = {PRACTICE_FOLLOW, PRACTICE_TRAIN, PRACTICE_GAME};
+
+static void toggle_hint(int i)
+{
+    library_set_hint_modes(library_hint_modes() ^ (uint8_t)(1 << s_hint_mode[i]));
+}
+
+static void chip_clicked(lv_event_t *e)
+{
+    toggle_hint((int)(intptr_t)lv_event_get_user_data(e));
+    refresh_later();
+}
+
+static void hint_chips(lv_obj_t *box, bool editing)
+{
+    static const char *const names[3] = {"Follow", "Train", "Game"};
+    uint8_t mask = library_hint_modes();
+    for (int i = 0; i < 3; i++) {
+        bool on = mask & (1 << s_hint_mode[i]);
+        lv_color_t c = theme_mode_color(s_hint_mode[i]);
+        lv_obj_t *o = theme_rect(box, 0, 0, LV_SIZE_CONTENT, 20, on ? c : COL_BAR, 10);
+        lv_obj_set_style_pad_hor(o, 7, 0);
+        lv_obj_set_style_border_color(o, c, 0);
+        lv_obj_set_style_border_width(o, on ? 0 : 1, 0);
+        lv_obj_set_style_outline_color(o, COL_SUN, 0);
+        lv_obj_set_style_outline_width(o, editing && i == s_cursor ? 2 : 0, 0);
+        lv_obj_set_style_outline_pad(o, 1, 0);
+        lv_obj_add_flag(o, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_set_ext_click_area(o, 3);
+        lv_obj_center(theme_label(o, FONT_12, on ? COL_BG : COL_DIM, names[i]));
+        lv_obj_add_event_cb(o, chip_clicked, LV_EVENT_CLICKED, (void *)(intptr_t)i);
+    }
+}
+
 static void refresh(void)
 {
     const app_settings_t *s = library_settings();
@@ -154,6 +197,7 @@ static void refresh(void)
         }
         case ROW_COUNTIN: toggle(box, s->count_in); break;
         case ROW_AUTOPLAY: toggle(box, s->autoplay_other_hand); break;
+        case ROW_HINTS: hint_chips(box, s_editing == ROW_HINTS); break;
         case ROW_INSTRUMENT: stepper(box, ROW_INSTRUMENT, synth_patch_name(g_state.instrument), 96); break;
         case ROW_WIFI: {
             switch (g_state.wifi_state) {
@@ -163,6 +207,12 @@ static void refresh(void)
             default: snprintf(buf, sizeof(buf), "%s", s->wifi_ssid[0] ? "set, not running" : "not set"); break;
             }
             theme_label(box, FONT_14, g_state.wifi_state == WIFI_STATE_UP ? COL_TEAL : COL_DIM, buf);
+            theme_label(box, FONT_14, COL_DIM, LV_SYMBOL_RIGHT);
+            break;
+        }
+        case ROW_TOUCH: {
+            touch_cal_t cal;
+            theme_label(box, FONT_14, COL_DIM, library_touch_cal(&cal) ? "calibrate" : "not calibrated");
             theme_label(box, FONT_14, COL_DIM, LV_SYMBOL_RIGHT);
             break;
         }
@@ -288,6 +338,8 @@ static void row_clicked(lv_event_t *e)
 {
     row_t row = (row_t)(intptr_t)lv_event_get_user_data(e);
     app_settings_t s = *library_settings();
+    // A tap on another row ends the edit mode of the one being edited
+    if (s_editing >= 0 && s_editing != (int)row) s_editing = -1;
     switch (s_rows[row].kind) {
     case KIND_SWITCH:
         if (row == ROW_WAIT) s.wait_for_notes = !s.wait_for_notes;
@@ -297,7 +349,13 @@ static void row_clicked(lv_event_t *e)
         refresh();
         break;
     case KIND_LINK:
-        open_wifi();
+        if (row == ROW_TOUCH) gui_show(SCR_TOUCH_CAL);
+        else open_wifi();
+        break;
+    case KIND_CHIPS:
+        s_editing = s_editing == (int)row ? -1 : (int)row;
+        s_cursor = 0;
+        refresh();
         break;
     default:
         // Steppers and segments: select enters / leaves the edit mode
@@ -383,6 +441,15 @@ static bool key(uint32_t k)
         return false;
     }
     if (s_editing < 0) return false;
+    if (s_rows[s_editing].kind == KIND_CHIPS) {
+        int dir = k == LV_KEY_NEXT || k == LV_KEY_RIGHT || k == LV_KEY_DOWN ? 1
+                : k == LV_KEY_PREV || k == LV_KEY_LEFT || k == LV_KEY_UP ? -1 : 0;
+        if (k == LV_KEY_ENTER) toggle_hint(s_cursor);
+        s_cursor += dir;
+        if (k == LV_KEY_ESC || s_cursor < 0 || s_cursor > 2) s_editing = -1;
+        refresh();
+        return true;
+    }
     switch (k) {
     case LV_KEY_NEXT:
     case LV_KEY_RIGHT:

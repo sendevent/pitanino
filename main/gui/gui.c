@@ -82,6 +82,7 @@ static const gui_screen_t *const s_screens[SCR_COUNT] = {
     [SCR_SUMMARY] = &scr_summary,
     [SCR_SETTINGS] = &scr_settings,
     [SCR_ADD_SONGS] = &scr_add_songs,
+    [SCR_TOUCH_CAL] = &scr_touch_cal,
 };
 
 // "Plug in the keyboard": over every screen (top layer) while no keyboard is there,
@@ -320,12 +321,70 @@ static void nokbd_frame(uint32_t now)
         nokbd_hide();
         return;
     }
-    if (!s_nokbd && !s_nokbd_dismissed && now - s_kbd_lost_ms > NO_KBD_MS) nokbd_show();
+    // Not over the touch calibration: it needs the screen, not the keyboard
+    if (!s_nokbd && !s_nokbd_dismissed && s_cur != SCR_TOUCH_CAL && now - s_kbd_lost_ms > NO_KBD_MS) nokbd_show();
     if (s_nokbd) {
         status_bar_update(&s_nokbd_bar);
         // "Looking" blinks gently
         lv_obj_set_style_text_opa(s_nokbd_spin, (now / 600) % 2 ? LV_OPA_COVER : LV_OPA_40, 0);
     }
+}
+
+// --------------------------------------------------------------------------- volume pop-up
+
+// Two controls set the loudness: the knob on the box and the keyboard's slider
+// (CC7); they multiply. When either moves, a pop-up shows both for a moment.
+#define VOL_POPUP_MS     1500
+#define VOL_SETTLE_MS    2500       // the knob's first readings after boot are not a change
+
+static lv_obj_t *s_vol, *s_vol_bar[2], *s_vol_val[2];
+static uint32_t s_vol_ms;
+static int s_vol_knob = -1, s_vol_slider = -2;
+
+static void vol_row(lv_obj_t *p, int i, int y, const char *name, lv_color_t c)
+{
+    lv_obj_set_pos(theme_label(p, FONT_12, COL_DIM, name), 10, y);
+    lv_obj_t *track = theme_rect(p, 76, y + 4, 100, 8, COL_LINE, 4);
+    s_vol_bar[i] = theme_rect(track, 0, 0, 8, 8, c, 4);
+    s_vol_val[i] = theme_label(p, FONT_12, COL_TEXT, "");
+    lv_obj_set_pos(s_vol_val[i], 184, y);
+}
+
+static void vol_set(int i, int pct, const char *text)
+{
+    lv_obj_set_width(s_vol_bar[i], pct < 8 ? 8 : pct);
+    lv_obj_set_style_bg_opa(s_vol_bar[i], pct == 0 ? LV_OPA_TRANSP : LV_OPA_COVER, 0);
+    theme_set_text(s_vol_val[i], text);
+}
+
+static void vol_frame(uint32_t now)
+{
+    // An unmoved slider (-1, also after re-plugging the keyboard) counts as full
+    int knob = g_state.volume_pct, slider = g_state.slider_pct < 0 ? 100 : g_state.slider_pct;
+    if (knob == s_vol_knob && slider == s_vol_slider) {
+        if (s_vol && now - s_vol_ms > VOL_POPUP_MS) {
+            lv_obj_delete(s_vol);
+            s_vol = NULL;
+        }
+        return;
+    }
+    bool first = s_vol_knob < 0;
+    s_vol_knob = knob;
+    s_vol_slider = slider;
+    if (first || now < VOL_SETTLE_MS) return;
+    s_vol_ms = now;
+    if (!s_vol) {
+        s_vol = theme_rect(lv_layer_top(), 50, 26, 220, 62, COL_SURFACE2, 10);
+        lv_obj_set_style_border_color(s_vol, COL_LINE, 0);
+        lv_obj_set_style_border_width(s_vol, 1, 0);
+        vol_row(s_vol, 0, 10, LV_SYMBOL_VOLUME_MAX " knob", COL_SKY);
+        vol_row(s_vol, 1, 34, LV_SYMBOL_KEYBOARD " slider", COL_LILAC);
+    }
+    char buf[16];
+    snprintf(buf, sizeof(buf), "%d%%", knob);
+    vol_set(0, knob, buf);
+    snprintf(buf, sizeof(buf), "%d%%", slider);
+    vol_set(1, slider, buf);
 }
 
 // A navigation key: the screen gets the first chance, then LVGL's focus handling
@@ -494,6 +553,7 @@ static void gui_task(void *arg)
         if (now - last_frame >= FRAME_MS) {
             last_frame = now;
             nokbd_frame(now);
+            vol_frame(now);
             if (s_cur < SCR_COUNT && s_screens[s_cur]->frame) s_screens[s_cur]->frame(now);
         }
         lv_timer_handler();
@@ -531,6 +591,8 @@ esp_err_t gui_start(void)
         return err;
     }
     if (touch_init() != ESP_OK) ESP_LOGW(TAG, "no touch controller");
+    touch_cal_t cal;
+    if (library_touch_cal(&cal)) touch_set_calibration(&cal);
 
     lv_init();
     lv_tick_set_cb(tick_cb);

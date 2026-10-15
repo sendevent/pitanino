@@ -32,7 +32,9 @@ the tempo played and the best streak; songs earn up to three medals (60 / 80 / 9
 With network time, Home shows the days practised this week.
 
 Settings: tempo (40-150 %), which hand to practise (the other hand can play along),
-wait for notes, notes as score or roll, count-in, sound, Wi-Fi. The player's name
+wait for notes, notes as score or roll, count-in, key hints per mode (the keys to
+press next, and faintly the ones after; holding the key strip toggles them while
+playing), sound, Wi-Fi, touch calibration (tap four crosses). The player's name
 for the greetings is set on the web page.
 
 The UI follows the Claude Design redesign: [docs/UI_SPEC.md](docs/UI_SPEC.md).
@@ -59,14 +61,14 @@ Arduino test firmware is kept in `legacy/`.
 
 ## Controls
 
-- **Touch** the screen (when the touch wiring works), or:
+- **Touch** the screen (calibrate it once: Settings > Touch screen), or:
 - **BOOT button**: short press = next item, long press = select. While playing:
   short = next instrument, long = finish (to the summary).
 - **Keystation buttons** (DAW mode "Mackie", the default): arrows = move,
   Play/Record = select, Stop = back / finish. Other button messages are logged.
 - **Web page** (`http://<ip>/` when Wi-Fi is up): remote buttons, test keys, live screen.
 - **Volume pot**: master volume. The keyboard's **volume slider** (CC7) also scales it;
-  both are shown. Sustain pedal, pitch wheel, mod wheel (vibrato) and Program Change work;
+  a pop-up shows both whenever one moves. Sustain pedal, pitch wheel, mod wheel (vibrato) and Program Change work;
   any MIDI channel is accepted.
 - Keyboard settings scrambled? Power it off, hold octave **+** and **−**, power on, release.
 
@@ -125,11 +127,11 @@ keyboard plugs into the board's native "USB" port, powered via the bridged
 ## Status
 
 - [x] USB-MIDI host (Keystation 49 MK3 fix), synth, sampled grand piano, I2S, volume
-- [x] Practice engine, ABC/MIDI songs, history, beaming: 106 host unit tests
+- [x] Practice engine, ABC/MIDI songs, history, beaming, touch calibration: 112 host unit tests
 - [x] LVGL UI (Claude Design redesign) with all four modes and summaries, checked on the spare board (screenshots over Wi-Fi)
 - [x] Web page: songs upload/delete, Wi-Fi, remote screen and keys
-- [ ] Main board: flash new layout + piano bank, play-test with the keyboard
-- [ ] Touch: T_DO wiring fix (driver is ready)
+- [x] Main board: new layout + Piano in 162 bank flashed (2026-10-15)
+- [ ] Main board: calibrate touch, play-test the louder piano
 - [ ] Main board Wi-Fi: display VCC to 5V (see docs/wiring.md)
 - [ ] Phone app: photo of sheet music -> ABC -> upload
 

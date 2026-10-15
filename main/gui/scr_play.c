@@ -34,6 +34,9 @@ static uint8_t *s_auto;              // accompaniment: 0 not started, 1 sounding
 static uint32_t s_seen_missed;
 static bool s_ending;
 static bool s_down[128];             // the player's keys (not the accompaniment)
+static bool s_hints;                 // mark the keys to press next on the strip (per mode)
+static lv_obj_t *s_hint_toast;       // "key hints on/off" after a tap on the strip
+static uint32_t s_hint_toast_ms;
 
 // Free play
 static lv_obj_t *s_instr_name, *s_instr_count, *s_time, *s_notes, *s_rate, *s_vel_lo, *s_vel_hi, *s_vel_bar;
@@ -188,6 +191,21 @@ static bool key(uint32_t k)
 
 // --------------------------------------------------------------------------- layout
 
+// Holding the key strip turns the hints for this mode on or off; kept for the mode
+// when the run ends (no flash write while playing: it would stall the audio)
+static void strip_long_pressed(lv_event_t *e)
+{
+    s_hints = !s_hints;
+    view_set_hints(s_view, s_hints);
+    if (s_hint_toast) {
+        theme_set_text(lv_obj_get_child(s_hint_toast, 0), s_hints ? LV_SYMBOL_EYE_OPEN "  key hints on"
+                                                                  : LV_SYMBOL_EYE_CLOSE "  key hints off");
+        lv_obj_remove_flag(s_hint_toast, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_move_foreground(s_hint_toast);
+        s_hint_toast_ms = gui_now_ms();
+    }
+}
+
 static void song_range(const song_t *s, int *lo, int *hi)
 {
     *lo = 127;
@@ -333,6 +351,8 @@ static void create(lv_obj_t *scr)
     s_auto = NULL;
     s_countin = NULL;
     s_instr_name = NULL;
+    s_hint_toast = NULL;
+    s_hints = false;
     memset(s_down, 0, sizeof(s_down));
 
     char mode_name[16];
@@ -366,6 +386,13 @@ static void create(lv_obj_t *scr)
     int lo, hi;
     song_range(song, &lo, &hi);
     keystrip_create(&s_keys, scr, keystrip_fit(lo, hi));
+    s_hints = library_hint_modes() & (1 << mode);
+    view_set_hints(s_view, s_hints);
+    lv_obj_add_flag(s_keys.box, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(s_keys.box, strip_long_pressed, LV_EVENT_LONG_PRESSED, NULL);
+    s_hint_toast = theme_rect(scr, 100, STRIP_Y - 26, 120, 22, COL_SURFACE2, 11);
+    lv_obj_center(theme_label(s_hint_toast, FONT_12, COL_TEXT, ""));
+    lv_obj_add_flag(s_hint_toast, LV_OBJ_FLAG_HIDDEN);
     if (song && song->n_notes) {
         s_auto = lv_malloc(song->n_notes);
         if (s_auto) memset(s_auto, 0, song->n_notes);
@@ -406,12 +433,17 @@ static void accompaniment(void)
 static void update_keys(const practice_t *r)
 {
     uint8_t st[128] = {0};
+    if (s_hints && r->song) {
+        uint32_t idx[16];
+        int n = view_after_notes(r, idx, 16);
+        for (int k = 0; k < n; k++) st[r->song->notes[idx[k]].pitch] = KEY_SOON;
+    }
     if (s_auto && r->song) {
         for (uint32_t i = 0; i < r->song->n_notes; i++) {
             if (s_auto[i] == 1) st[r->song->notes[i].pitch] = KEY_OTHER;
         }
     }
-    if (r->song) {
+    if (s_hints && r->song) {
         uint32_t idx[16];
         int n = view_next_notes(r, idx, 16);
         for (int k = 0; k < n; k++) st[r->song->notes[idx[k]].pitch] = KEY_NEXT;
@@ -509,6 +541,9 @@ static void frame(uint32_t now)
         return;
     }
     status_bar_update(&s_bar);
+    if (s_hint_toast && !lv_obj_has_flag(s_hint_toast, LV_OBJ_FLAG_HIDDEN) && now - s_hint_toast_ms > 1200) {
+        lv_obj_add_flag(s_hint_toast, LV_OBJ_FLAG_HIDDEN);
+    }
     accompaniment();
     update_keys(r);
     if (r->cfg.mode == PRACTICE_FREE) {
@@ -578,10 +613,15 @@ static void frame(uint32_t now)
 static void leave(void)
 {
     stop_accompaniment();
+    practice_mode_t mode = run()->cfg.mode;
+    if (s_hint_toast && mode != PRACTICE_FREE && s_hints != !!(library_hint_modes() & (1 << mode))) {
+        library_set_hint_modes((uint8_t)(library_hint_modes() ^ (1 << mode)));
+    }
     lv_free(s_auto);
     s_auto = NULL;
     s_view = NULL;
     s_countin = NULL;
+    s_hint_toast = NULL;
 }
 
 const gui_screen_t scr_play = {.create = create, .frame = frame, .midi = midi, .key = key, .leave = leave};

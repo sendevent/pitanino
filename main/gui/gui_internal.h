@@ -16,6 +16,7 @@ typedef enum {
     SCR_SUMMARY,
     SCR_SETTINGS,
     SCR_ADD_SONGS,
+    SCR_TOUCH_CAL,
     SCR_COUNT,
 } scr_id_t;
 
@@ -43,7 +44,8 @@ typedef struct {
 
 extern gui_ctx_t g_gui;
 
-extern const gui_screen_t scr_home, scr_songs, scr_play, scr_summary, scr_settings, scr_add_songs;
+extern const gui_screen_t scr_home, scr_songs, scr_play, scr_summary, scr_settings, scr_add_songs,
+    scr_touch_cal;
 
 void gui_show(scr_id_t id);
 uint32_t gui_now_ms(void);

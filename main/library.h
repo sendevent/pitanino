@@ -15,6 +15,8 @@
 
 #include "song.h"
 #include "history.h"
+#include "practice.h"
+#include "touch_cal.h"
 
 #define LIBRARY_MAX_SONGS 64
 #define LIBRARY_NAME_LEN  40
@@ -72,3 +74,13 @@ bool library_storage_info(size_t *total, size_t *used);
 // Settings
 const app_settings_t *library_settings(void);
 esp_err_t library_settings_save(const app_settings_t *s);
+
+// Key hints on the key strip, per practice mode (bit 1 << mode). Kept apart from
+// app_settings_t (own NVS key) so adding them did not reset the other settings.
+#define LIBRARY_HINTS_DEFAULT ((1 << PRACTICE_FOLLOW) | (1 << PRACTICE_TRAIN) | (1 << PRACTICE_GAME))
+uint8_t library_hint_modes(void);
+esp_err_t library_set_hint_modes(uint8_t mask);
+
+// Touch calibration (own NVS key); false when the panel was never calibrated
+bool library_touch_cal(touch_cal_t *out);
+esp_err_t library_touch_cal_save(const touch_cal_t *cal);

@@ -55,6 +55,24 @@ into it.** Flash and debug through the "COM"/UART port only.
 MAX98357A header, left to right: LRC, BCLK, DIN, GAIN, SD, GND, VIN.
 GAIN and SD unconnected: 9 dB, L+R mix on both amps.
 
+### Amps: what the open pins mean, and options
+
+- **SD open:** the breakout's pull-up (1 MΩ to VIN) against the chip's internal
+  100 kΩ pull-down sits at ~0.45 V, which selects "(L+R)/2": both speakers play
+  the same mono mix. Nothing to fix for a mono box. For true stereo, tie one amp's
+  SD straight to VIN (left) and give the other ~0.8-1.4 V (right; e.g. 330 kΩ
+  from SD to GND) - not worth it here, the synth pans only slightly.
+- **GAIN open:** 9 dB. Options: GAIN to GND = 12 dB (+3 dB), GAIN through 100 kΩ
+  to GND = 15 dB (+6 dB, the maximum); GAIN to VIN = 6 dB. More gain makes loud
+  chords run into the 5 V supply (clipping), so try the firmware level first.
+- **Loudness was mostly firmware (2026-10-15):** a single piano note at full
+  volume peaked at only -12..-18 dBFS (the bank is normalised to its loudest
+  sample). `SAMPLE_GAIN` in `main/synth.c` now brings it to about -3 dBFS, like
+  the FM sounds; the limiter keeps chords from distorting.
+- **Speakers:** at 5 V a MAX98357A gives ~3 W into 4 Ω but ~1.8 W into 8 Ω.
+- **Supply:** a 470-1000 µF capacitor across VIN/GND at the amps helps on bass
+  notes and loud chords (see below).
+
 ## Power measurements (2026-10-15)
 
 Adapter 5.6 V unloaded, 5.36 V at the 5V pin with the ESP32 and amps running.

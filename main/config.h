@@ -18,7 +18,7 @@
 // Volume potentiometer wiper (ADC1_CH3)
 #define PIN_VOLUME_POT    4
 
-// I2S to the two MAX98357A amps (one strapped left, one strapped right)
+// I2S to the two MAX98357A amps (SD and GAIN unconnected: both play (L+R)/2 at 9 dB)
 #define PIN_I2S_BCLK      16
 #define PIN_I2S_LRCLK     17
 #define PIN_I2S_DOUT      18

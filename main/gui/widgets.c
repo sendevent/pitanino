@@ -178,6 +178,7 @@ static lv_color_t key_color(const keystrip_t *ks, int note, bool black, key_stat
     case KEY_HELD: return COL_TEAL;
     case KEY_NEXT: return ks->note_colors && !black ? theme_note_color(note) : COL_SKY;
     case KEY_OTHER: return COL_LILAC;
+    case KEY_SOON: return black ? lv_color_mix(COL_SKY, COL_KEY_BLACK, 120) : lv_color_mix(COL_SKY, COL_KEY_WHITE, 80);
     default:
         if (black) return ks->dim ? COL_KEY_BLACK_OFF : COL_KEY_BLACK;
         return ks->dim ? COL_KEY_WHITE_OFF : COL_KEY_WHITE;
@@ -250,7 +251,7 @@ void keystrip_update(keystrip_t *ks, const uint8_t state[128])
         if (ks->shown[note] != st + 1) {
             ks->shown[note] = (uint8_t)(st + 1);
             set_patch_color(ks->white[i], key_color(ks, note, false, st));
-            theme_set_text(ks->white_label[i], st == KEY_DEFAULT ? "" : theme_note_letter(note));
+            theme_set_text(ks->white_label[i], st == KEY_DEFAULT || st == KEY_SOON ? "" : theme_note_letter(note));
         }
         if (ks->black[i] && note + 1 < 128) {
             key_state_t sb = (key_state_t)state[note + 1];

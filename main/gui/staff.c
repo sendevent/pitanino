@@ -45,6 +45,13 @@ void view_set_legend(lv_obj_t *view, const char *legend)
     if (c) c->legend = legend;
 }
 
+void view_set_hints(lv_obj_t *view, bool on)
+{
+    view_common_t *c = view ? lv_obj_get_user_data(view) : NULL;
+    if (c) c->no_hints = !on;
+    view_update(view);
+}
+
 int view_next_notes(const practice_t *run, uint32_t *idx, int max)
 {
     const song_t *s = run->song;
@@ -52,6 +59,25 @@ int view_next_notes(const practice_t *run, uint32_t *idx, int max)
     // The earliest start among notes still to play, and every note there
     uint32_t i = run->first_pending;
     while (i < s->n_notes && run->notes[i].state != NOTE_PENDING) i++;
+    if (i >= s->n_notes) return 0;
+    uint32_t start = s->notes[i].start;
+    int n = 0;
+    for (; i < s->n_notes && s->notes[i].start == start && n < max; i++) {
+        if (run->notes[i].state == NOTE_PENDING) idx[n++] = i;
+    }
+    return n;
+}
+
+int view_after_notes(const practice_t *run, uint32_t *idx, int max)
+{
+    const song_t *s = run->song;
+    if (!s) return 0;
+    // The pending notes at the first start after the next notes' start
+    uint32_t i = run->first_pending;
+    while (i < s->n_notes && run->notes[i].state != NOTE_PENDING) i++;
+    if (i >= s->n_notes) return 0;
+    uint32_t next = s->notes[i].start;
+    while (i < s->n_notes && (s->notes[i].start == next || run->notes[i].state != NOTE_PENDING)) i++;
     if (i >= s->n_notes) return 0;
     uint32_t start = s->notes[i].start;
     int n = 0;
@@ -304,7 +330,7 @@ static void draw_cb(lv_event_t *e)
     // Notes in view (sorted by start: stop at the first one beyond the right edge).
     // A beam reaches to the next note, so a note just left of the clef area still draws.
     uint32_t next[16];
-    int n_next = view_next_notes(run, next, 16);
+    int n_next = c->common.no_hints ? 0 : view_next_notes(run, next, 16);
     for (uint32_t i = 0; i < s->n_notes; i++) {
         int x = note_x(pos, s->notes[i].start);
         if (x > w + 4) break;
@@ -353,7 +379,8 @@ static void draw_cb(lv_event_t *e)
     // Play line, the next notes' names above it, the other hand's legend
     line(layer, ox + PLAYHEAD_X + 4, oy + PROGRESS_H, ox + PLAYHEAD_X + 4, oy + h - 1, COL_SKY, 2);
     char names[40];
-    view_next_names(run, names, sizeof(names));
+    names[0] = '\0';
+    if (!c->common.no_hints) view_next_names(run, names, sizeof(names));
     if (names[0] && pos >= 0) view_chip(layer, names, ox + PLAYHEAD_X + 4, oy + 6, CHIP_H, FONT_12, COL_SKY, COL_TEXT);
     if (c->common.legend) view_legend(layer, c->common.legend, ox + w - 8, oy + h - 18, COL_INK);
 }

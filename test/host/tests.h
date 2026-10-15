@@ -7,4 +7,5 @@ void run_midi_tests(void);
 void run_practice_tests(void);
 void run_notation_tests(void);
 void run_history_tests(void);
+void run_touch_cal_tests(void);
 void practice_tests_cleanup(void);

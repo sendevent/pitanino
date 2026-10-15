@@ -30,9 +30,10 @@ idf_component_register(
          "piano.c" "library.c" "web.c" "web_page.c" "${SONGS_C}"
          "gui/gui.c" "gui/theme.c" "gui/widgets.c" "gui/glyphs.c" "gui/staff.c" "gui/roll.c" "gui/game.c"
          "gui/scr_home.c" "gui/scr_songs.c" "gui/scr_play.c" "gui/scr_summary.c" "gui/scr_settings.c" "gui/scr_add_songs.c"
+         "gui/scr_touch_cal.c"
     INCLUDE_DIRS "." "gui"
     PRIV_REQUIRES usb esp_driver_i2s esp_driver_spi esp_driver_gpio esp_adc
                  esp_wifi esp_netif esp_event nvs_flash lwip esp_http_server app_update esp_timer esp_partition esp_psram
-                 music
+                 music touch_cal
     REQUIRES lvgl__lvgl joltwallet__littlefs
 )

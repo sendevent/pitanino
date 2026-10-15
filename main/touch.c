@@ -24,7 +24,8 @@ static const char *TAG = "TOUCH";
 #define RAW_MAX        4000
 #define Z_MIN          80        // minimum pressure
 
-// Raw corners for landscape (rotation matching lcd.c); adjustable per panel
+// Raw corners for landscape (rotation matching lcd.c): a guess until the panel is
+// calibrated (Settings > Touch), then the stored calibration replaces it
 static touch_cal_t s_cal = {.x_min = 300, .x_max = 3800, .y_min = 300, .y_max = 3800, .swap_xy = true,
                             .invert_x = false, .invert_y = true};
 
@@ -63,6 +64,11 @@ void touch_set_calibration(const touch_cal_t *cal)
     s_cal = *cal;
 }
 
+const touch_cal_t *touch_calibration(void)
+{
+    return &s_cal;
+}
+
 static int cmp_u16(const void *a, const void *b)
 {
     return (int)*(const uint16_t *)a - (int)*(const uint16_t *)b;
@@ -88,22 +94,10 @@ bool touch_read_raw(uint16_t *x, uint16_t *y)
     return sample(CMD_X, x) && sample(CMD_Y, y);
 }
 
-static int scale(int v, int lo, int hi, int size, bool invert)
-{
-    if (hi <= lo) return 0;
-    int p = (v - lo) * (size - 1) / (hi - lo);
-    if (p < 0) p = 0;
-    if (p > size - 1) p = size - 1;
-    return invert ? size - 1 - p : p;
-}
-
 bool touch_read(int *x, int *y)
 {
     uint16_t rx, ry;
     if (!touch_read_raw(&rx, &ry)) return false;
-    uint16_t a = s_cal.swap_xy ? ry : rx;
-    uint16_t b = s_cal.swap_xy ? rx : ry;
-    *x = scale(a, s_cal.x_min, s_cal.x_max, TOUCH_W, s_cal.invert_x);
-    *y = scale(b, s_cal.y_min, s_cal.y_max, TOUCH_H, s_cal.invert_y);
+    touch_cal_map(&s_cal, rx, ry, TOUCH_W, TOUCH_H, x, y);
     return true;
 }

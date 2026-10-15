@@ -20,9 +20,12 @@
 #define ENV_FLOOR     0.0001f
 #define VOICE_GAIN    0.22f             // headroom for several voices before the limiter
 #define LIMIT_LEVEL   0.85f             // limiter keeps the mix peak below this
-#define OUTPUT_DRIVE  3.5f              // makeup gain at full volume; the limiter catches chords
+#define OUTPUT_DRIVE  5.25f             // makeup gain at full volume; the limiter catches chords
+                                        // (was 3.5 with a clipper that also gave 1.5x)
 #define LIMIT_RELEASE 0.25f             // s
-#define SAMPLE_GAIN   0.55f             // sampled piano level relative to the synth patches
+#define SAMPLE_GAIN   2.2f              // sampled piano level relative to the synth patches: a single
+                                        // note at full volume peaks near the FM patches (~-3 dBFS)
+#define CLIP_KNEE     0.6f              // the output stays linear up to here
 #define DAMPER_TAU    0.12f             // s, piano key release with dampers
 #define NO_DAMPER_NOTE 89               // F6 and up: real pianos have no dampers there
 #define NO_DAMPER_TAU 1.2f
@@ -460,11 +463,18 @@ static void render_voice(voice_t *v, int n, float pitch_mult, float vib_semis)
     }
 }
 
+// Linear up to the knee, then bends smoothly towards full scale (same slope at the
+// knee, so no kink); only peaks the limiter let through are shaped
 static inline float soft_clip(float x)
 {
-    if (x > 1.0f) return 1.0f;
-    if (x < -1.0f) return -1.0f;
-    return 1.5f * x - 0.5f * x * x * x;
+    float a = fabsf(x);
+    if (a <= CLIP_KNEE) return x;
+    // tanh(t) by a cheap rational approximation (exact enough below t = 3, then 1)
+    float t = (a - CLIP_KNEE) / (1.0f - CLIP_KNEE);
+    float th = t >= 3.0f ? 1.0f : t * (27.0f + t * t) / (27.0f + 9.0f * t * t);
+    if (th > 1.0f) th = 1.0f;                      // the approximation overshoots a hair near 3
+    float y = CLIP_KNEE + (1.0f - CLIP_KNEE) * th;
+    return x < 0 ? -y : y;
 }
 
 void synth_render(int16_t *out, int n, float gain)
@@ -501,14 +511,17 @@ void synth_render(int16_t *out, int n, float gain)
             if (a > peak) peak = a;
             if (b > peak) peak = b;
         }
-        peak *= target;
+        // The volume ramps from the last block's value: limit for the larger of the two
+        peak *= target > s_gain_smoothed ? target : s_gain_smoothed;
         float lim_target = peak > LIMIT_LEVEL ? LIMIT_LEVEL / peak : 1.0f;
-        float lim_new = lim_target < s_limit_gain
-                      ? lim_target : s_limit_gain + (lim_target - s_limit_gain) * limit_rel;
+        bool attack = lim_target < s_limit_gain;
+        float lim_new = attack ? lim_target : s_limit_gain + (lim_target - s_limit_gain) * limit_rel;
 
-        // Ramp both gains across the block to avoid zipper noise
+        // Ramp the volume across the block to avoid zipper noise. The limiter ramps
+        // only on release: on attack (a chord starting at the top of the block) its
+        // gain applies from the first sample, so the peak never reaches the clipper.
         float g = s_gain_smoothed, g_step = (target - g) / chunk;
-        float lg = s_limit_gain, lg_step = (lim_new - lg) / chunk;
+        float lg = attack ? lim_new : s_limit_gain, lg_step = attack ? 0.0f : (lim_new - lg) / chunk;
         for (int i = 0; i < chunk; i++) {
             g += g_step;
             lg += lg_step;

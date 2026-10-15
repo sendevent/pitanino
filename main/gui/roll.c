@@ -57,7 +57,7 @@ static void draw_cb(lv_event_t *e)
 
     // The lane of the next note is highlighted
     uint32_t next[16];
-    int n_next = view_next_notes(run, next, 16);
+    int n_next = c->common.no_hints ? 0 : view_next_notes(run, next, 16);
     bool cur_lane[MAX_LANES] = {false};
     for (int k = 0; k < n_next; k++) {
         int l = c->lane_of[s->notes[next[k]].pitch];

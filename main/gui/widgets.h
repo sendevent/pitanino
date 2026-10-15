@@ -58,6 +58,7 @@ typedef enum {
     KEY_NEXT,                 // to play
     KEY_HELD,                 // down and right (or any key in free play)
     KEY_WRONG,                // down and not expected
+    KEY_SOON,                 // after the next ones (a faint preview)
 } key_state_t;
 
 typedef struct {
