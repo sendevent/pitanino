@@ -246,6 +246,17 @@ X(S_SET_NOT_RUNNING, "set, not running", "задан, не работает", "p
 X(S_NOT_SET, "not set", "не задан", "nije podešen")
 X(S_CALIBRATE, "calibrate", "калибровка", "kalibracija")
 X(S_NOT_CALIBRATED, "not calibrated", "не настроен", "nije podešen")
+X(S_WIFI_NETWORK, "Network: %s", "Сеть: %s", "Mreža: %s")
+X(S_WIFI_CONNECTED, "Connected, %s", "Подключено, %s", "Povezano, %s")
+X(S_WIFI_SIGNAL, "Signal: weak|Signal: fair|Signal: strong", "Сигнал: слабый|Сигнал: средний|Сигнал: сильный",
+  "Signal: slab|Signal: srednji|Signal: jak")
+X(S_WIFI_TRYING, "Connecting, attempt %d", "Подключение, попытка %d", "Povezivanje, pokušaj %d")
+X(S_WIFI_NOT_FOUND, "Network not found (2.4 GHz only)", "Сеть не найдена (только 2,4 ГГц)",
+  "Mreža nije nađena (samo 2,4 GHz)")
+X(S_WIFI_BAD_PASS, "Wrong password?", "Неверный пароль?", "Pogrešna lozinka?")
+X(S_WIFI_FAIL_CODE, "Can't connect (code %d)", "Не подключается (код %d)", "Ne povezuje se (kod %d)")
+X(S_WIFI_SETTINGS, "Wi-Fi settings", "Настройки Wi-Fi", "Podešavanja Wi-Fi")
+X(S_CLOSE, "Close", "Закрыть", "Zatvori")
 X(S_WIFI_NAME, "Wi-Fi name (2.4 GHz)", "Имя Wi-Fi (2,4 ГГц)", "Ime Wi-Fi mreže (2,4 GHz)")
 X(S_PASSWORD, "password", "пароль", "lozinka")
 X(S_SAVE_RESTART, "Save + restart", "Сохр. + рестарт", "Sačuvaj + restart")

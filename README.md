@@ -24,7 +24,7 @@ All four end with a summary and are kept in a history, so progress shows per son
 | **Free play** | Just play (paper score on the stand). Counts notes, pace, loudness range. |
 | **Follow** | The score scrolls on screen (one or two staves). By default it waits at each note until it is played; the next keys are hinted on the key strip. |
 | **Train** | Notes as bars as long as they should be held; a held key fills its bar and a chip says "keep holding" / "let go!"; played bars turn teal (right), yellow (too short) or coral (too long). |
-| **Game** | Note pills fly towards Pyta the mascot; catch them in time for points and combos. Levels Easy / Normal / Hard (60 / 80 / 100 % of the chosen tempo, timing window 300 / 200 / 120 ms, 7 / 5 / 3 hearts), catch and miss sounds, optional speed-up (+5 % per 10 hits in a row, up to +30 %), a finish line at the end. |
+| **Game** | Note pills fly towards Pyta the mascot; catch them in time for points and combos. Levels Easy / Normal / Hard (60 / 80 / 100 % of the chosen tempo; one key a beat (the top note of a chord) / an eighth apart / every note to catch, the rest playing by themselves; timing window 300 / 200 / 120 ms; 7 / 5 / 3 hearts, Easy has no game over), catch and miss sounds, optional speed-up (+5 % per 10 hits in a row, up to +30 %), a finish line at the end. |
 | **Beetles** | Note reading: a beetle sits on the staff where a note is (or only its name is shown) and the child presses its key. Thirteen levels, from C-G around middle C to both clefs with sharps and flats, then note lengths (hold the key for the note's value, with a metronome tick). Each opens the next at 90 % right first time and a median of 3 s a note; the first levels forgive the octave. Missed and slow notes come back more often. |
 
 Picking a song in the list asks how to play it (Follow, Train or Game). The key strip
@@ -45,7 +45,7 @@ Settings: tempo (40-150 %), which hand to practise (the other hand can play alon
 wait for notes, notes as score or roll, count-in, key hints per mode (the keys to
 press next, and faintly the ones after; holding the key strip toggles them while
 playing), sound, language (English, Russian, Montenegrin), note names (C D E or
-Do Re Mi / До Ре Ми), Wi-Fi, touch calibration (tap four crosses). The player's name
+Do Re Mi / До Ре Ми), Wi-Fi (arrows between the fields and buttons; Enter types into a field with the on-screen keyboard, its ✓ goes on, Stop back), touch calibration (tap four crosses). The player's name
 for the greetings is set on the web page or typed with the piano (Settings >
 Player name: the white keys are A..Z). A new Game record (records are per level)
 asks who played the same way.
@@ -78,6 +78,10 @@ Arduino test firmware is kept in `legacy/`.
 
 ## Controls
 
+- **Status bar** (Home): the instrument (a list to pick from), settings and Wi-Fi (its
+  network, connected or why not (not found: only 2.4 GHz; wrong password), signal, a
+  way to its settings) are buttons; up from the top tiles reaches them. The Wi-Fi
+  icon opens the same on every screen.
 - **Touch** the screen (calibrate it once: Settings > Touch screen), or:
 - **BOOT / RST**: only for the board (flashing, reset); the firmware doesn't use them.
 - **Keystation buttons** (DAW mode "Mackie", the default): arrows = move, the
@@ -152,7 +156,8 @@ keyboard plugs into the board's native "USB" port, powered via the bridged
 - [x] Web page: songs upload/delete, Wi-Fi, remote screen and keys
 - [x] Main board: new layout + Piano in 162 bank flashed (2026-10-15)
 - [ ] Main board: calibrate touch, play-test the louder piano
-- [ ] Main board Wi-Fi: display VCC to 5V (see docs/wiring.md)
+- [x] Main board: display VCC on 5V (its own regulator): no more dimming on redraws (see docs/wiring.md)
+- [ ] Main board Wi-Fi: check it joins with the display on 5V (the Wi-Fi dialog says why not)
 - [ ] Phone app: photo of sheet music -> ABC -> upload
 
 ## Docs

@@ -25,7 +25,7 @@ lv_color_t wifi_color(void)
 
 static void wifi_clicked(lv_event_t *e)
 {
-    gui_open_wifi_settings();
+    dialog_wifi();                        // how it is, and the way to its settings
 }
 
 void status_bar_create(status_bar_t *sb, lv_obj_t *parent, const char *left, lv_color_t left_color, const char *title)
@@ -73,6 +73,30 @@ void status_bar_create(status_bar_t *sb, lv_obj_t *parent, const char *left, lv_
     lv_obj_set_width(sb->vol, size.x + 2);
     lv_obj_set_style_text_align(sb->vol, LV_TEXT_ALIGN_RIGHT, 0);
     status_bar_update(sb);
+}
+
+static void instrument_clicked(lv_event_t *e)
+{
+    dialog_instrument();
+}
+
+void status_bar_focusable(lv_obj_t *item)
+{
+    lv_obj_add_flag(item, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_ext_click_area(item, 8);
+    lv_obj_set_style_outline_color(item, COL_SUN, LV_STATE_FOCUSED);
+    lv_obj_set_style_outline_width(item, 2, LV_STATE_FOCUSED);
+    lv_obj_set_style_outline_pad(item, 2, LV_STATE_FOCUSED);
+    lv_obj_set_style_radius(item, 4, 0);
+    lv_group_t *g = lv_group_get_default();
+    if (g) lv_group_add_obj(g, item);
+}
+
+void status_bar_make_buttons(status_bar_t *sb)
+{
+    status_bar_focusable(sb->kbd);
+    lv_obj_add_event_cb(sb->kbd, instrument_clicked, LV_EVENT_CLICKED, NULL);
+    status_bar_focusable(sb->wifi);
 }
 
 lv_obj_t *status_bar_add_icon(status_bar_t *sb, const char *symbol, lv_color_t color, lv_event_cb_t cb)

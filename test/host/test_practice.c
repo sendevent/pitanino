@@ -358,6 +358,73 @@ static void test_game_levels(void)
     practice_cfg_t out = practice_default_cfg(PRACTICE_GAME);
     practice_game_level(&out, 7);                     // clamped: Hard
     TEST_ASSERT_EQUAL_UINT16(c[2].window_ms, out.window_ms);
+    // Easy: one key a beat, no game over; Hard: every note
+    TEST_ASSERT_EQUAL_UINT16(Q, c[0].gap_ticks);
+    TEST_ASSERT_TRUE(c[0].single && c[0].endless);
+    TEST_ASSERT_EQUAL_UINT16(0, c[2].gap_ticks);
+    TEST_ASSERT_FALSE(c[2].single || c[2].endless);
+}
+
+// Easy: of sixteenths only one a beat stays to catch, of a chord the highest; the
+// others are skipped (they play by themselves)
+static void test_game_thin_out(void)
+{
+    song_init(&s_song);
+    for (int i = 0; i < 8; i++) {                     // sixteenths: 4 a beat
+        song_note_t n = {.start = (uint32_t)i * Q / 4, .dur = Q / 4, .pitch = (uint8_t)(60 + i), .vel = 80,
+                         .staff = STAFF_TREBLE, .accidental = SONG_ACC_NONE};
+        TEST_ASSERT_TRUE(song_add_note(&s_song, &n));
+    }
+    const uint8_t chord[3] = {48, 64, 55};            // a chord on beat 3 (bass and treble)
+    for (int i = 0; i < 3; i++) {
+        song_note_t n = {.start = 2 * Q, .dur = Q, .pitch = chord[i], .vel = 80,
+                         .staff = chord[i] < 60 ? STAFF_BASS : STAFF_TREBLE, .accidental = SONG_ACC_NONE};
+        TEST_ASSERT_TRUE(song_add_note(&s_song, &n));
+    }
+    song_finish(&s_song);
+    practice_t p;
+    practice_cfg_t c = cfg(PRACTICE_GAME, false);
+    practice_game_level(&c, 0);
+    practice_start(&p, &s_song, &c, 0);
+    TEST_ASSERT_EQUAL_UINT32(3, p.stats.expected);    // beat 1, beat 2, the chord's top
+    int kept = 0;
+    for (uint32_t i = 0; i < s_song.n_notes; i++) {
+        if (p.notes[i].state == NOTE_SKIPPED) continue;
+        kept++;
+        uint32_t st = s_song.notes[i].start;
+        TEST_ASSERT_EQUAL_UINT32(0, st % Q);
+        if (st == 2 * Q) TEST_ASSERT_EQUAL_UINT8(64, s_song.notes[i].pitch);
+    }
+    TEST_ASSERT_EQUAL_INT(3, kept);
+    practice_free(&p);
+    // Normal: an eighth apart
+    c = cfg(PRACTICE_GAME, false);
+    practice_game_level(&c, 1);
+    practice_start(&p, &s_song, &c, 0);
+    TEST_ASSERT_EQUAL_UINT32(4 + 3, p.stats.expected);
+    practice_free(&p);
+    song_free(&s_song);
+}
+
+// Easy has no game over: the hearts run out, the song goes on
+static void test_game_endless(void)
+{
+    const uint8_t pitches[] = {60, 62, 64, 65};
+    make_song(pitches, NULL, 4, Q);
+    practice_t p;
+    practice_cfg_t c = cfg(PRACTICE_GAME, false);
+    c.lives = 1;
+    c.endless = true;
+    practice_start(&p, &s_song, &c, 0);
+    practice_tick(&p, 1000 + 300);                    // 60 missed: no hearts left
+    TEST_ASSERT_EQUAL_UINT8(0, p.stats.lives);
+    TEST_ASSERT_FALSE(practice_finished(&p));
+    practice_tick(&p, 1500 + 300);                    // 62 missed too: still playing
+    TEST_ASSERT_FALSE(practice_finished(&p));
+    play(&p, 64, 2000, 400);
+    TEST_ASSERT_EQUAL_UINT32(1, p.stats.hit);
+    practice_free(&p);
+    song_free(&s_song);
 }
 
 // Game speed-up: a step every 10 hits in a row, up to 30 % faster
@@ -649,6 +716,8 @@ void run_practice_tests(void)
     RUN_TEST(test_set_tempo_keeps_position);
     RUN_TEST(test_game_speed_up);
     RUN_TEST(test_game_levels);
+    RUN_TEST(test_game_thin_out);
+    RUN_TEST(test_game_endless);
     RUN_TEST(test_pause_resume);
     RUN_TEST(test_free_mode_stats);
     RUN_TEST(test_repeated_key_and_clock);

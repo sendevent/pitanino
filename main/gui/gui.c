@@ -581,7 +581,15 @@ static void nav_key(uint32_t key)
         nokbd_dismiss();
         return;
     }
-    if (s_cur < SCR_COUNT && s_screens[s_cur]->key && s_screens[s_cur]->key(key)) return;
+    if (dialog_open()) {
+        // A dialog takes the keys: Stop closes it, the rest moves and picks in it
+        if (key == LV_KEY_ESC) {
+            dialog_close();
+            return;
+        }
+    } else if (s_cur < SCR_COUNT && s_screens[s_cur]->key && s_screens[s_cur]->key(key)) {
+        return;
+    }
     if (key == LV_KEY_ESC) {
         if (s_cur != SCR_HOME) gui_show(SCR_HOME);
         return;
@@ -663,6 +671,7 @@ void gui_show(scr_id_t id)
 {
     if (id >= SCR_COUNT) return;
     library_settings_flush();          // what was kept in RAM while playing
+    dialog_close();
     // Kept for the next start (only a loaded song: a failed load keeps the old choice)
     if (g_gui.song_loaded) library_set_last_choice(g_gui.song_name, (uint8_t)g_gui.mode);
     gui_modal_end();
@@ -805,6 +814,7 @@ static void gui_task(void *arg)
             nokbd_frame(now);
             vol_frame(now);
             toast_frame(now);
+            dialog_frame(now);
 #if GUI_PERF
             unknown_button_frame(now);
 #endif

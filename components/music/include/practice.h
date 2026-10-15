@@ -47,6 +47,11 @@ typedef struct {
     uint16_t lead_in_ms;               // countdown before the first beat
     uint8_t lives;                     // GAME only
     bool speed_up;                     // GAME: every PRACTICE_SPEEDUP_EVERY hits in a row, a bit faster
+    // GAME levels: fewer notes to catch (the rest are skipped: they play by themselves
+    // when the other hand is played along)
+    uint16_t gap_ticks;                // a note starting closer than this after the last one to catch
+    bool single;                       // one key at a time: the highest note of a chord
+    bool endless;                      // no game over when the hearts are gone
 } practice_cfg_t;
 
 #define PRACTICE_SPEEDUP_EVERY  10     // GAME speed-up: hits in a row per step
@@ -131,8 +136,9 @@ typedef struct {
 } practice_t;
 
 practice_cfg_t practice_default_cfg(practice_mode_t mode);
-// GAME levels 0..2 (Easy, Normal, Hard): the timing window, the lives and the speed
-// (Easy and Normal slow the chosen tempo down: a beginner needs time to find the key)
+// GAME levels 0..2 (Easy, Normal, Hard): the timing window, the lives, the speed (Easy
+// and Normal slow the chosen tempo down: a beginner needs time to find the key) and
+// how many notes there are to catch (Easy: one key a beat, and no game over)
 #define PRACTICE_GAME_LEVELS 3
 void practice_game_level(practice_cfg_t *c, int level);
 

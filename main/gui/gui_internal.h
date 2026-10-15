@@ -78,5 +78,12 @@ void gui_toast(const char *text);
 // default group) are the only ones focus moves through, until end (or a screen change)
 void gui_modal_begin(void);
 void gui_modal_end(void);
+// Dialogs from the status bar (dialogs.c): the instrument, Wi-Fi. One at a time, over
+// any screen; Stop or a tap beside it closes it
+void dialog_instrument(void);
+void dialog_wifi(void);
+bool dialog_open(void);
+void dialog_close(void);
+void dialog_frame(uint32_t now);
 // The keyboard's Play button, given to the screen's key() as is (play: pause / go on)
 #define GUI_KEY_PLAY 0x1000

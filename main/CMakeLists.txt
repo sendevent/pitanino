@@ -30,7 +30,7 @@ idf_component_register(
          "piano.c" "library.c" "web.c" "web_page.c" "${SONGS_C}"
          "gui/gui.c" "gui/theme.c" "gui/widgets.c" "gui/glyphs.c" "gui/staff.c" "gui/roll.c" "gui/game.c"
          "gui/scr_home.c" "gui/scr_songs.c" "gui/scr_play.c" "gui/scr_summary.c" "gui/scr_settings.c" "gui/scr_add_songs.c"
-         "gui/scr_touch_cal.c" "gui/scr_name.c" "gui/scr_beetles.c"
+         "gui/scr_touch_cal.c" "gui/scr_name.c" "gui/scr_beetles.c" "gui/dialogs.c"
          "gui/fonts/pyt_montserrat_10.c" "gui/fonts/pyt_montserrat_12.c" "gui/fonts/pyt_montserrat_14.c"
          "gui/fonts/pyt_montserrat_16.c" "gui/fonts/pyt_montserrat_20.c"
     INCLUDE_DIRS "." "gui"

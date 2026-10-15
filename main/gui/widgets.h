@@ -45,6 +45,11 @@ void status_bar_set_lives(status_bar_t *sb, int lives, int max);
 void status_bar_blink_last(status_bar_t *sb, bool on);
 // Refresh the live parts (volume, Wi-Fi, keyboard). Cheap; call every frame.
 void status_bar_update(status_bar_t *sb);
+// The bar's instrument and Wi-Fi as buttons in the focus group (Home): the instrument
+// opens its dialog (Wi-Fi opens its own anyway)
+void status_bar_make_buttons(status_bar_t *sb);
+// A focus ring for a small item of the bar (a label used as a button)
+void status_bar_focusable(lv_obj_t *item);
 
 // ---- header for list screens (y 0..28): back button, title, right side free
 // Returns the header; *back gets the back button (focusable)

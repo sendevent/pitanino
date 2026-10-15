@@ -101,13 +101,19 @@ unplugged** (that port is hard-wired to the adapter's 5 V):
 
 A dumb USB-A charger on "COM" still powers the board (no USB-C negotiation).
 
-## Main board 3.3 V supply is weak
+## Main board 3.3 V supply is weak: the display runs from 5 V
 
-Wi-Fi start-up browns out the main board even on laptop power, and with a
-1000 uF capacitor on 3V3 (measured dips to 3.03 V on the meter). The spare
-board, with nothing attached, runs Wi-Fi fine. Keep Wi-Fi off on the main board
-(`CONFIG_PYT_WIFI_SSID=""`). Suspects: the clone's AMS1117 or the display and
-touch load on 3V3.
+Wi-Fi start-up browned out the main board even on laptop power, and with a
+1000 uF capacitor on 3V3 (measured dips to 3.03 V on the meter). The display on
+3V3 also dimmed for a moment whenever the screen was redrawn (a key in Follow, the
+volume pop-up): the clone's 3.3 V regulator ran at its limit.
+
+Fix (2026-10-16): the display module's **VCC** is wired to the 5 V rail (the 5V
+pin, with the amps). The module (red "2.8" TFT 240xRGBx320 V1.1", ILI9341 +
+XPT2046) has its own 3.3 V regulator (U2) with **J1 open** (as delivered: J1 shorted
+would bypass it, never use 5 V then). Its **LED** pin stays on 3V3 (it only
+switches the backlight transistor Q1); the data and touch pins are 3.3 V logic as
+before. No more dimming. Wi-Fi on the main board: to be checked with this wiring.
 
 ## Debugging over Wi-Fi (spare board)
 

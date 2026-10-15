@@ -125,6 +125,20 @@ static void test_held_notes(void)
     TEST_ASSERT_EQUAL_INT(1, nu_held_expired(&h, 5000, 4000, out));
 }
 
+// Why Wi-Fi failed and how strong it is, in words
+static void test_wifi_words(void)
+{
+    TEST_ASSERT_EQUAL_INT(NU_WIFI_NOT_FOUND, nu_wifi_why(201));
+    TEST_ASSERT_EQUAL_INT(NU_WIFI_NOT_FOUND, nu_wifi_why(210));
+    TEST_ASSERT_EQUAL_INT(NU_WIFI_BAD_PASSWORD, nu_wifi_why(15));
+    TEST_ASSERT_EQUAL_INT(NU_WIFI_BAD_PASSWORD, nu_wifi_why(202));
+    TEST_ASSERT_EQUAL_INT(NU_WIFI_OTHER, nu_wifi_why(8));
+    TEST_ASSERT_EQUAL_INT(NU_WIFI_OTHER, nu_wifi_why(0));
+    TEST_ASSERT_EQUAL_INT(2, nu_wifi_signal(-50));
+    TEST_ASSERT_EQUAL_INT(1, nu_wifi_signal(-65));
+    TEST_ASSERT_EQUAL_INT(0, nu_wifi_signal(-80));
+}
+
 void run_netutil_tests(void)
 {
     RUN_TEST(test_song_names);
@@ -135,4 +149,5 @@ void run_netutil_tests(void)
     RUN_TEST(test_name);
     RUN_TEST(test_backoff);
     RUN_TEST(test_held_notes);
+    RUN_TEST(test_wifi_words);
 }

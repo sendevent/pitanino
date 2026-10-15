@@ -133,3 +133,26 @@ int nu_held_expired(nu_held_t *h, uint32_t now_ms, uint32_t max_ms, uint8_t *out
     }
     return n;
 }
+
+nu_wifi_why_t nu_wifi_why(int reason)
+{
+    switch (reason) {
+    case 201:                          // NO_AP_FOUND
+    case 210:                          // ... with compatible security
+    case 211:                          // ... in the auth mode threshold
+    case 212:                          // ... in the RSSI threshold
+        return NU_WIFI_NOT_FOUND;
+    case 2:                            // AUTH_EXPIRE
+    case 15:                           // 4WAY_HANDSHAKE_TIMEOUT
+    case 202:                          // AUTH_FAIL
+    case 204:                          // HANDSHAKE_TIMEOUT
+        return NU_WIFI_BAD_PASSWORD;
+    default:
+        return NU_WIFI_OTHER;
+    }
+}
+
+int nu_wifi_signal(int rssi)
+{
+    return rssi >= -60 ? 2 : rssi >= -72 ? 1 : 0;
+}

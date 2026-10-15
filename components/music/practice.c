@@ -1,5 +1,6 @@
 // Practice engine (see practice.h).
 
+#include <limits.h>
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -41,9 +42,13 @@ void practice_game_level(practice_cfg_t *c, int level)
     static const float speed[PRACTICE_GAME_LEVELS] = {0.6f, 0.8f, 1.0f};
     if (level < 0) level = 0;
     if (level >= PRACTICE_GAME_LEVELS) level = PRACTICE_GAME_LEVELS - 1;
+    static const uint16_t gap[PRACTICE_GAME_LEVELS] = {SONG_PPQ, SONG_PPQ / 2, 0};
     c->window_ms = window[level];
     c->lives = lives[level];
     c->tempo_scale *= speed[level];
+    c->gap_ticks = gap[level];
+    c->single = level == 0;
+    c->endless = level == 0;
 }
 
 static bool is_timed(const practice_t *p)
@@ -84,6 +89,40 @@ static uint32_t written_ms(const practice_t *p, uint32_t i)
     return ms < 1.0 ? 1 : (uint32_t)(ms + 0.5);
 }
 
+// GAME levels: only notes at least gap_ticks after the last one to catch stay (and,
+// single, only the highest of a chord); the others are skipped
+static void thin_out(practice_t *p)
+{
+    if (!p->cfg.gap_ticks && !p->cfg.single) return;
+    const song_t *s = p->song;
+    int64_t last = INT64_MIN / 2;
+    int32_t kept = -1;                 // the note kept at `last` (single: one per moment)
+    for (uint32_t i = 0; i < s->n_notes; i++) {
+        if (p->notes[i].state == NOTE_SKIPPED) continue;
+        int64_t start = s->notes[i].start;
+        bool skip;
+        if (start == last) {
+            skip = p->cfg.single;
+            if (skip && kept >= 0 && s->notes[i].pitch > s->notes[kept].pitch) {
+                p->notes[kept].state = NOTE_SKIPPED;    // a higher one of the same chord
+                kept = (int32_t)i;
+                skip = false;
+                p->stats.expected--;
+            }
+        } else {
+            skip = start - last < p->cfg.gap_ticks;
+            if (!skip) {
+                last = start;
+                kept = (int32_t)i;
+            }
+        }
+        if (skip) {
+            p->notes[i].state = NOTE_SKIPPED;
+            p->stats.expected--;
+        }
+    }
+}
+
 bool practice_start(practice_t *p, const song_t *song, const practice_cfg_t *cfg, uint32_t now_ms)
 {
     memset(p, 0, sizeof(*p));
@@ -114,6 +153,7 @@ bool practice_start(practice_t *p, const song_t *song, const practice_cfg_t *cfg
                 p->notes[i].state = NOTE_SKIPPED;
             }
         }
+        if (p->cfg.mode == PRACTICE_GAME) thin_out(p);
     }
     return true;
 }
@@ -232,7 +272,7 @@ void practice_tick(practice_t *p, uint32_t now_raw)
             if (p->miss_tick_valid && p->miss_tick == s->notes[i].start) continue;
             p->miss_tick_valid = true;
             p->miss_tick = s->notes[i].start;
-            if (p->stats.lives > 0 && --p->stats.lives == 0) {
+            if (p->stats.lives > 0 && --p->stats.lives == 0 && !p->cfg.endless) {
                 finish(p);
                 return;
             }

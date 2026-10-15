@@ -39,6 +39,8 @@ typedef struct {
     volatile wifi_state_t wifi_state;
     char wifi_ip[16];                 // written before wifi_state flips to UP
     char wifi_ssid[33];               // network being joined, written before Wi-Fi starts
+    volatile uint16_t wifi_reason;    // why the last attempt failed (esp_wifi reason, 0 none yet)
+    volatile uint16_t wifi_attempts;  // failed attempts since the last connection
     char device_name[40];             // USB product string, written before usb_state flips to CONNECTED
 #if MIDI_MONITOR
     volatile uint32_t mon[4];         // the last USB-MIDI packets that aren't keys (raw, a diagnostic)

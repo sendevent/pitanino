@@ -247,6 +247,9 @@ static void on_wifi_event(void *arg, esp_event_base_t base, int32_t id, void *da
     } else if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
         g_state.wifi_state = WIFI_STATE_CONNECTING;
         g_state.wifi_ip[0] = '\0';                   // no longer reachable there
+        const wifi_event_sta_disconnected_t *d = data;
+        if (d) g_state.wifi_reason = d->reason;     // (the Wi-Fi dialog says why)
+        g_state.wifi_attempts++;
         uint32_t ms = nu_backoff_ms(s_failures++);
         if (s_retry && esp_timer_start_once(s_retry, (uint64_t)ms * 1000) == ESP_OK) return;
         esp_wifi_connect();
@@ -254,6 +257,8 @@ static void on_wifi_event(void *arg, esp_event_base_t base, int32_t id, void *da
         const ip_event_got_ip_t *ev = data;
         snprintf(g_state.wifi_ip, sizeof(g_state.wifi_ip), IPSTR, IP2STR(&ev->ip_info.ip));
         g_state.wifi_state = WIFI_STATE_UP;
+        g_state.wifi_reason = 0;
+        g_state.wifi_attempts = 0;
         s_failures = 0;
         s_got_ip = true;
         mark_valid_if_ready();
@@ -320,4 +325,11 @@ void net_log_start(void)
     start_ota_server();
     web_start();
     ESP_LOGI(TAG, "joining Wi-Fi \"%s\"", ssid);
+}
+
+int net_log_rssi(void)
+{
+    wifi_ap_record_t ap;
+    if (g_state.wifi_state != WIFI_STATE_UP || esp_wifi_sta_get_ap_info(&ap) != ESP_OK) return 0;
+    return ap.rssi;
 }

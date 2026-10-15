@@ -10,14 +10,14 @@ GUI     := $(ROOT)/main/gui
 
 CC      ?= gcc
 INC     := -Istub -Iout -I$(LVGL) -I$(LVGL)/src -I$(ROOT)/main -I$(GUI) \
-           $(foreach c,music i18n uiutil beetles touch_cal,-I$(COMP)/$(c)/include)
+           $(foreach c,music i18n uiutil beetles touch_cal netutil,-I$(COMP)/$(c)/include)
 DEFS    := -DLV_CONF_KCONFIG_EXTERNAL_INCLUDE='"sim_kconfig.h"'
 CFLAGS  := -std=gnu17 -O1 -g $(DEFS) $(INC) -w
 
 LV_SRC  := $(shell find $(LVGL)/src -name '*.c')
 LV_OBJ  := $(patsubst $(LVGL)/%.c,out/lvgl/%.o,$(LV_SRC))
 APP_SRC := $(GUI)/theme.c $(GUI)/widgets.c $(GUI)/staff.c $(GUI)/glyphs.c $(wildcard $(GUI)/fonts/*.c) \
-           $(foreach c,music i18n uiutil beetles,$(wildcard $(COMP)/$(c)/*.c)) stub/stubs.c sim_main.c sim_beetles.c sim_home.c sim_songs.c
+           $(GUI)/dialogs.c $(foreach c,music i18n uiutil beetles netutil,$(wildcard $(COMP)/$(c)/*.c)) stub/stubs.c sim_main.c sim_beetles.c sim_home.c sim_songs.c
 APP_OBJ := $(patsubst %.c,out/app/%.o,$(notdir $(APP_SRC)))
 
 .PHONY: all clean

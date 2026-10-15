@@ -128,25 +128,39 @@ static void create(lv_obj_t *scr)
     status_bar_create(&s_bar, scr, "PYTANYANO", COL_SUN, "");
     status_bar_show_keyboard(&s_bar, true);
 
-    // Greeting
-    mascot_create(scr, 10, 25, 30);
+    // The bar's instrument, settings and Wi-Fi are buttons here (arrows: up from the tiles)
+    status_bar_make_buttons(&s_bar);
+    s_gear = status_bar_add_icon(&s_bar, LV_SYMBOL_SETTINGS, COL_DIM, settings_clicked);
+    status_bar_focusable(s_gear);
+    // The bar's focus order as it looks: instrument, settings, Wi-Fi
+    lv_group_t *g = lv_group_get_default();
+    if (g) {
+        lv_group_remove_obj(s_bar.wifi);
+        lv_group_add_obj(g, s_bar.wifi);
+    }
+
+    // Pyta says hello: a speech bubble (an outline, not a button)
+    mascot_create(scr, 10, 27, 30);
+    lv_obj_t *bubble = theme_rect(scr, 50, 24, 154, 38, COL_BG, 12);
+    lv_obj_set_style_bg_opa(bubble, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_color(bubble, COL_LINE, 0);
+    lv_obj_set_style_border_width(bubble, 1, 0);
+    for (int i = 0; i < 2; i++) {                      // the bubble's dots towards Pyta
+        lv_obj_t *d = theme_rect(scr, 42 + i * 4, 46 - i * 4, 4 + i * 2, 4 + i * 2, COL_LINE, LV_RADIUS_CIRCLE);
+        (void)d;
+    }
     const char *name = library_settings()->name;
-    char hi[48];
+    char hi[96];
     if (name[0]) snprintf(hi, sizeof(hi), tr(S_HI_NAME), name);
     else snprintf(hi, sizeof(hi), "%s", tr(S_HI));
-    lv_obj_t *h = theme_label(scr, FONT_16, COL_TEXT, hi);
-    lv_obj_set_pos(h, 48, 24);
-    lv_obj_set_width(h, 120);
+    strlcat(hi, " ", sizeof(hi));
+    strlcat(hi, tr(S_WHAT_TO_PLAY), sizeof(hi));
+    lv_obj_t *h = theme_label(bubble, FONT_12, COL_TEXT, hi);
+    lv_obj_set_width(h, 142);
     lv_label_set_long_mode(h, LV_LABEL_LONG_DOT);
-    lv_obj_set_pos(theme_label(scr, FONT_12, COL_DIM, tr(S_WHAT_TO_PLAY)), 48, 44);
-
-    lv_obj_t *gear = theme_button(scr, COL_SURFACE2);
-    s_gear = gear;
-    lv_obj_set_pos(gear, 182, 28);
-    lv_obj_set_size(gear, 28, 26);
-    lv_obj_set_style_radius(gear, 8, 0);
-    lv_obj_center(theme_label(gear, FONT_14, COL_DIM, LV_SYMBOL_SETTINGS));
-    lv_obj_add_event_cb(gear, settings_clicked, LV_EVENT_CLICKED, NULL);
+    lv_obj_set_style_max_height(h, 2 * FONT_12->line_height, 0);
+    lv_obj_set_style_text_align(h, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_center(h);
 
     s_week = theme_box(scr);
     lv_obj_set_pos(s_week, 210, 23);
@@ -253,9 +267,10 @@ static bool key(uint32_t k)
         if (s_tile[t] == f) i = t;
     }
     lv_obj_t *to = NULL;
+    bool on_bar = f == s_bar.kbd || f == s_gear || f == s_bar.wifi;
     if (i == 4) to = k == LV_KEY_UP ? s_tile[2] : s_song_row;
-    else if (i >= 0) to = k == LV_KEY_UP ? (i >= 2 ? s_tile[i - 2] : s_gear) : (i < 2 ? s_tile[i + 2] : s_tile[4]);
-    else if (f == s_gear && k == LV_KEY_DOWN) to = s_tile[0];
+    else if (i >= 0) to = k == LV_KEY_UP ? (i >= 2 ? s_tile[i - 2] : s_bar.kbd) : (i < 2 ? s_tile[i + 2] : s_tile[4]);
+    else if (on_bar && k == LV_KEY_DOWN) to = s_tile[0];
     else if (f == s_song_row && k == LV_KEY_UP) to = s_tile[4];
     if (!to) return false;                  // elsewhere: the usual previous / next
     lv_group_focus_obj(to);

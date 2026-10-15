@@ -76,7 +76,7 @@ static lv_obj_t *s_right[ROW_COUNT];      // value area of each row, rebuilt by 
 static int s_editing = -1;
 static int s_cursor;                      // chip under the cursor while editing the hints
 static lv_obj_t *s_scr;                   // this screen (not yet active while create() runs)
-static lv_obj_t *s_wifi_panel, *s_ssid_ta, *s_pass_ta, *s_kb;
+static lv_obj_t *s_wifi_panel, *s_ssid_ta, *s_pass_ta, *s_kb, *s_wifi_ok;
 
 static void change(row_t row, int dir, bool wrap);
 static void refresh(void);
@@ -355,7 +355,7 @@ static void close_wifi(void)
     s_rebuild_row = ROW_WIFI;
     s_rebuild_editing = false;
     // Rebuild the screen: restores the rows' focus order and drops the panel's pointers
-    s_wifi_panel = s_kb = s_ssid_ta = s_pass_ta = NULL;
+    s_wifi_panel = s_kb = s_ssid_ta = s_pass_ta = s_wifi_ok = NULL;
     gui_show(SCR_SETTINGS);
 }
 
@@ -376,6 +376,21 @@ static void wifi_cancel_clicked(lv_event_t *e)
 static void ta_focused(lv_event_t *e)
 {
     if (s_kb) lv_keyboard_set_textarea(s_kb, lv_event_get_target(e));
+}
+
+// The keyboard's ✓: on to the next field (the password, then Save); its close key:
+// back to the field
+static void kb_done(lv_event_t *e)
+{
+    lv_obj_t *ta = lv_keyboard_get_textarea(s_kb);
+    lv_group_t *g = lv_group_get_default();
+    if (g) lv_group_remove_obj(s_kb);
+    if (lv_event_get_code(e) == LV_EVENT_READY) {
+        if (ta == s_ssid_ta) ta = s_pass_ta;
+        else ta = NULL;
+    }
+    if (ta) lv_keyboard_set_textarea(s_kb, ta);
+    lv_group_focus_obj(ta ? ta : s_wifi_ok);
 }
 
 static lv_obj_t *text_area(lv_obj_t *parent, int y, const char *placeholder, const char *text, int max)
@@ -422,10 +437,16 @@ static void open_wifi(void)
     lv_obj_center(theme_label(cancel, FONT_12, COL_TEXT, tr(S_CANCEL)));
     lv_obj_add_event_cb(cancel, wifi_cancel_clicked, LV_EVENT_CLICKED, NULL);
 
+    s_wifi_ok = ok;
     s_kb = lv_keyboard_create(s_wifi_panel);
     lv_obj_set_size(s_kb, 320, 156);
     lv_obj_align(s_kb, LV_ALIGN_BOTTOM_MID, 0, 0);
     lv_keyboard_set_textarea(s_kb, s_ssid_ta);
+    lv_obj_add_event_cb(s_kb, kb_done, LV_EVENT_READY, NULL);
+    lv_obj_add_event_cb(s_kb, kb_done, LV_EVENT_CANCEL, NULL);
+    // Arrows: between the fields and the buttons; Enter on a field types into it with
+    // the keyboard (arrows over its keys there; its ✓ goes on, Stop back to the field)
+    lv_group_remove_obj(s_kb);
     lv_group_focus_obj(s_ssid_ta);
 }
 
@@ -546,11 +567,28 @@ static void create(lv_obj_t *scr)
 static bool key(uint32_t k)
 {
     if (s_wifi_panel) {
+        lv_group_t *g = lv_group_get_default();
+        lv_obj_t *f = g ? lv_group_get_focused(g) : NULL;
+        if (f == s_kb) {
+            // Typing: the arrows move over the keys (gui.c); Stop goes back to the field
+            if (k != LV_KEY_ESC) return false;
+            lv_obj_t *ta = lv_keyboard_get_textarea(s_kb);
+            lv_group_remove_obj(s_kb);
+            lv_group_focus_obj(ta);
+            return true;
+        }
         if (k == LV_KEY_ESC) {
             close_wifi();
             return true;
         }
-        return false;
+        if (k == LV_KEY_ENTER && (f == s_ssid_ta || f == s_pass_ta)) {
+            // Type into this field: the keyboard takes the keys
+            lv_keyboard_set_textarea(s_kb, f);
+            if (g) lv_group_add_obj(g, s_kb);
+            lv_group_focus_obj(s_kb);
+            return true;
+        }
+        return false;                           // arrows: the fields and the buttons
     }
     if (s_editing < 0) return false;
     if (s_rows[s_editing].kind == KIND_CHIPS) {
@@ -602,7 +640,7 @@ static void leave(void)
     lv_async_call_cancel(rebuild_async, NULL);
     memset(s_row, 0, sizeof(s_row));
     memset(s_right, 0, sizeof(s_right));
-    s_wifi_panel = s_kb = s_ssid_ta = s_pass_ta = NULL;
+    s_wifi_panel = s_kb = s_ssid_ta = s_pass_ta = s_wifi_ok = NULL;
     s_scr = NULL;
 }
 

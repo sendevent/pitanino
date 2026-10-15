@@ -103,7 +103,7 @@ static void end_run(void)
     const practice_t *r = run();
     // The game ends on the last life: that miss still gets its sound (the summary
     // comes right away, so there is no frame for it)
-    if (r->cfg.mode == PRACTICE_GAME && r->stats.lives == 0 && !r->stopped && (library_game() & LIBRARY_GAME_SOUNDS)) {
+    if (r->cfg.mode == PRACTICE_GAME && r->stats.lives == 0 && !r->cfg.endless && !r->stopped && (library_game() & LIBRARY_GAME_SOUNDS)) {
         synth_sfx(SFX_MISS);
     }
     ESP_LOGI(TAG, "run end: mode %d, %s, engine %lu ms, t0 %lld, lives %d, hit %lu, missed %lu, wrong %lu, len %lu",

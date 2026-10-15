@@ -17,5 +17,29 @@ void sim_home(const char *tag)
         snprintf(n, sizeof(n), "%s_home%d", tag, i + 1);
         sim_shot(n);
     }
+    // The status bar's dialogs
+    lv_obj_clean(lv_screen_active());
+    create(lv_screen_active());
+    dialog_instrument();
+    snprintf(n, sizeof(n), "%s_dlg_instrument", tag);
+    sim_shot(n);
+    strcpy(g_state.wifi_ssid, "La Vida on C_EXT");
+    g_state.wifi_state = WIFI_STATE_CONNECTING;
+    g_state.wifi_reason = 201;
+    g_state.wifi_attempts = 3;
+    lv_timer_handler();
+    dialog_wifi();
+    lv_timer_handler();
+    snprintf(n, sizeof(n), "%s_dlg_wifi_fail", tag);
+    sim_shot(n);
+    g_state.wifi_state = WIFI_STATE_UP;
+    strcpy(g_state.wifi_ip, "192.168.2.57");
+    dialog_wifi();
+    lv_timer_handler();
+    snprintf(n, sizeof(n), "%s_dlg_wifi_up", tag);
+    sim_shot(n);
+    dialog_close();
+    lv_timer_handler();                                  // (the async delete)
+    g_state.wifi_state = WIFI_STATE_OFF;
     lv_obj_clean(lv_screen_active());
 }

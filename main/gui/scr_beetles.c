@@ -726,7 +726,9 @@ static void build_play(void)
     strlcat(title, " \xC2\xB7 ", sizeof(title));      // " · "
     strlcat(title, tr_part(S_BT_LEVEL_NAMES, s_level), sizeof(title));
     status_bar_create(&s_bar, s_scr, theme_mode_caps(4), theme_mode_color(4), title);
-    // A tap on the bar, or its pause icon, pauses (touch alone can leave a round)
+    // A tap on the bar, or its pause icon, pauses (touch alone can leave a round); the
+    // Wi-Fi icon too (its dialog would cover a running round)
+    lv_obj_remove_flag(s_bar.wifi, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_flag(s_bar.bar, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(s_bar.bar, bar_clicked, LV_EVENT_CLICKED, NULL);
     status_bar_add_icon(&s_bar, LV_SYMBOL_PAUSE, COL_TEXT, bar_clicked);

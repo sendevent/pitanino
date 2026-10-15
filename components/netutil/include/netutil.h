@@ -37,6 +37,13 @@ bool nu_name_valid(const char *s, size_t len);
 // up to 60 s
 uint32_t nu_backoff_ms(int failures);
 
+// Why Wi-Fi didn't connect, from the station's disconnect reason (esp_wifi codes):
+// the network isn't there (or not on 2.4 GHz), the password is wrong, or other
+typedef enum { NU_WIFI_OTHER = 0, NU_WIFI_NOT_FOUND, NU_WIFI_BAD_PASSWORD } nu_wifi_why_t;
+nu_wifi_why_t nu_wifi_why(int reason);
+// A signal level in words: 2 strong, 1 fair, 0 weak (RSSI in dBm)
+int nu_wifi_signal(int rssi);
+
 // Keys pressed from the web page: a note-off can be lost or overtaken by the note-on
 // (separate requests), so notes still down after a while are released.
 typedef struct {
