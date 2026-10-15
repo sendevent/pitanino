@@ -32,17 +32,49 @@ X(S_BT_LEVEL_NAMES, "C D E F G|C to C|Find by name|C to G|Ledger lines|Bass clef
 X(S_BT_CATCH, "Catch the beetle!", "Поймай жучка!", "Uhvati bubicu!")
 X(S_BT_WHERE, "Where is %s?", "Где %s?", "Gdje je %s?")
 X(S_BT_OCTAVE, "Right note, other octave", "Та нота, другая октава", "Prava nota, druga oktava")
-X(S_BT_LEVEL_UP, "New level open!", "Новый уровень открыт!", "Novi nivo otvoren!")
-X(S_BT_FIRST_TRY, "right first time", "верно сразу", "tačno odmah")
+X(S_BT_FIRST_TRY, "first try", "сразу", "odmah")
 X(S_BT_PER_NOTE, "s a note", "с на ноту", "s po noti")
-X(S_BT_PASS_HINT, "90%% right, 3 s a note: next level", "90%% верно, 3 с на ноту: дальше",
-  "90%% tačno, 3 s po noti: dalje")
+X(S_BT_PASS_HINT, "Next level: 90%% first try, 3 s a note", "Дальше: 90%% сразу, 3 с на ноту",
+  "Dalje: 90%% odmah, 3 s po noti")
 X(S_BT_NEXT_LEVEL, "Next level", "Дальше", "Sljedeći")
 X(S_BT_LEVELS, "Levels", "Уровни", "Nivoi")
 X(S_BT_TOO_SHORT, "too short!", "слишком коротко!", "prekratko!")
-X(S_BT_HOLD_IT, "hold it for its length", "держи сколько длится нота", "drži koliko nota traje")
-X(S_BT_LENGTHS, "length: right %d, short %d, long %d", "длина: верно %d, коротко %d, долго %d",
-  "trajanje: tačno %d, kratko %d, dugo %d")
+X(S_BT_LEVEL_SUBS, "treble clef, 5 notes|treble clef, an octave|see a name, find the key|treble clef, wider|"
+  "notes above and below|bass clef|bass, ledger lines|treble and bass|the black keys|both clefs, sharps, flats|"
+  "whole, half, quarter|and eighths|every length, both clefs",
+  "скрипичный ключ, 5 нот|скрипичный ключ, октава|видишь имя, найди клавишу|скрипичный ключ, шире|"
+  "ноты над и под станом|басовый ключ|бас, добавочные линейки|скрипичный и басовый|чёрные клавиши|"
+  "оба ключа, диезы, бемоли|целая, половинная, четверть|и восьмые|все длительности, оба ключа",
+  "violinski ključ, 5 nota|violinski ključ, oktava|vidiš ime, nađi tipku|violinski ključ, šire|"
+  "note iznad i ispod linija|bas ključ|bas, pomoćne linije|violinski i bas ključ|crne tipke|"
+  "oba ključa, povisilice, snizilice|cijela, polovina, četvrtina|i osmine|sva trajanja, oba ključa")
+X(S_BT_N_CAUGHT, "%d of %d caught", "пройдено %d из %d", "%d od %d uhvaćeno")
+X(S_BT_PLAY, "play", "играть", "igraj")
+X(S_BT_NEW_LEVEL, "new level", "новый", "novi nivo")
+X(S_BT_CAUGHT, "Caught!", "Пойман!", "Uhvaćena!")
+X(S_BT_HERE_IS, "Here is %s!", "Вот %s!", "Evo %s!")
+X(S_BT_WRONG, "Not this one. Find the glow!", "Не та. Ищи светящуюся!", "Nije ta. Traži onu što svijetli!")
+X(S_BT_TRY_AGAIN, "Try again", "Попробуй ещё", "Pokušaj ponovo")
+X(S_BT_LOWER, "Go lower", "Ниже", "Niže")
+X(S_BT_HIGHER, "Go higher", "Выше", "Više")
+X(S_BT_NEXT_BEETLE, "Next beetle...", "Следующий жучок...", "Sljedeća bubica...")
+X(S_BT_FIND_ON, "Find %s on the piano", "Найди %s на пианино", "Nađi %s na klaviru")
+X(S_BT_ON_LINE, "%s sits on line %d", "%s на %d-й линейке", "%s je na %d. liniji")
+X(S_BT_IN_SPACE, "%s sits in space %d", "%s в %d-м промежутке", "%s je u %d. razmaku")
+X(S_BT_BELOW, "%s sits below the staff", "%s под нотным станом", "%s je ispod linija")
+X(S_BT_ABOVE, "%s sits above the staff", "%s над нотным станом", "%s je iznad linija")
+X(S_BT_LEN_DESC, "Eighth: half a beat|Quarter: 1 beat|Half note: 2 beats|Dotted half: 3 beats|Whole note: 4 beats",
+  "Восьмая: полдоли|Четверть: 1 доля|Половинная: 2 доли|Половинная с точкой: 3 доли|Целая: 4 доли",
+  "Osmina: pola dobe|Četvrtina: 1 doba|Polovina: 2 dobe|Polovina s tačkom: 3 dobe|Cijela: 4 dobe")
+X(S_BT_SUPER, "Super catch!", "Отличный улов!", "Super ulov!")
+X(S_BT_NEARLY, "Nearly there!", "Почти!", "Skoro!")
+X(S_BT_KEEP, "Keep catching!", "Лови ещё!", "Hvataj dalje!")
+X(S_BT_OPEN, "Level %d open: %s", "Уровень %d открыт: %s", "Nivo %d otvoren: %s")
+X(S_BT_NEED, "Need 90%% for level %d", "Нужно 90%% для уровня %d", "Treba 90%% za nivo %d")
+X(S_BT_LEGEND, "first try|slow, over 3 s|needed help", "сразу|медленно, дольше 3 с|с подсказкой",
+  "odmah|sporo, preko 3 s|uz pomoć")
+X(S_BT_LENGTH, "length", "длина", "trajanje")
+X(S_BT_RESUME, "Resume", "Продолжить", "Nastavi")
 
 // ---- home
 X(S_RUNS_SO_FAR, "%ld run so far|%ld runs so far", "%ld занятие|%ld занятия|%ld занятий",

@@ -48,7 +48,7 @@ static void test_perfect_round(void)
     TEST_ASSERT_TRUE(bt_done(&r));
     bt_result_t res = bt_result(&r);
     TEST_ASSERT_EQUAL_INT(100, res.pct);
-    TEST_ASSERT_EQUAL_UINT32(1200, res.avg_ms);
+    TEST_ASSERT_EQUAL_UINT32(1200, res.median_ms);
     TEST_ASSERT_TRUE(res.passed);
     TEST_ASSERT_EQUAL_INT(BT_ROUND, r.best_streak);
     TEST_ASSERT_EQUAL(BT_WRONG, bt_answer(&r, 60, t + 10));   // nothing after the round
@@ -80,17 +80,28 @@ static void test_slow_and_wrong(void)
 }
 
 // The right name an octave off: told to try again; on the staff that is a reading slip
-// (not first try, the key is shown), on name-only levels just try again
+// (not first try, the key is shown), on name-only levels and the first levels just try
+// again (the key is shown too)
 static void test_octave(void)
 {
     bt_round_t r;
-    bt_start(&r, 0, 5, NULL, 0);
+    bt_start(&r, 4, 5, NULL, 0);
     uint8_t want = r.cur.pitch;
-    TEST_ASSERT_EQUAL(BT_OCTAVE, bt_answer(&r, (uint8_t)(want + 12), 300));
+    TEST_ASSERT_EQUAL(BT_OCTAVE, bt_answer(&r, (uint8_t)(want < 72 ? want + 12 : want - 12), 300));
     TEST_ASSERT_EQUAL_UINT8(want, r.cur.pitch);
     TEST_ASSERT_TRUE(bt_hint_due(&r, 301));
     TEST_ASSERT_EQUAL(BT_RIGHT, bt_answer(&r, want, 600));
     TEST_ASSERT_EQUAL_INT(0, r.right);
+    TEST_ASSERT_EQUAL(BT_OUT_HELP, r.log[0].outcome);
+    bt_start(&r, 0, 5, NULL, 0);                              // a first level: forgiven
+    want = r.cur.pitch;
+    TEST_ASSERT_EQUAL(BT_OCTAVE, bt_answer(&r, (uint8_t)(want + 12), 300));
+    TEST_ASSERT_TRUE(bt_hint_due(&r, 301));
+    TEST_ASSERT_EQUAL(BT_RIGHT, bt_answer(&r, want, 600));
+    TEST_ASSERT_EQUAL_INT(1, r.right);
+    TEST_ASSERT_EQUAL_INT(1, r.streak);                       // not broken by the octave
+    TEST_ASSERT_EQUAL_INT(0, r.wrong_keys);
+    TEST_ASSERT_EQUAL(BT_OUT_SLOW, r.log[0].outcome);          // but not quite first try
     bt_start(&r, 2, 5, NULL, 0);                              // name only
     want = r.cur.pitch;
     TEST_ASSERT_EQUAL(BT_OCTAVE, bt_answer(&r, (uint8_t)(want - 24), 300));
@@ -107,7 +118,48 @@ static void test_shown_time(void)
     bt_shown(&r, 1600);                                       // the next one appears 600 ms later
     TEST_ASSERT_FALSE(bt_hint_due(&r, 1600 + bt_level(0)->hint_ms - 1));
     bt_answer(&r, r.cur.pitch, 1600 + 2000);                  // 2 s
-    TEST_ASSERT_EQUAL_UINT32(1500, bt_result(&r).avg_ms);
+    TEST_ASSERT_EQUAL_UINT32(1500, bt_result(&r).median_ms);
+}
+
+// The round's log: each note in order with how it went; the median time, one long
+// daydream capped and not spoiling it
+static void test_log_and_median(void)
+{
+    bt_round_t r;
+    bt_start(&r, 1, 21, NULL, 0);
+    uint32_t t = 0;
+    for (int k = 0; k < BT_ROUND; k++) {
+        uint8_t want = r.cur.pitch;
+        uint32_t took = k == 0 ? 60000 : k == 1 ? 3500 : 1000;
+        if (k == 2) TEST_ASSERT_EQUAL(BT_WRONG, bt_answer(&r, want == 60 ? 62 : 60, t + 200));
+        t += took;
+        TEST_ASSERT_EQUAL(BT_RIGHT, bt_answer(&r, want, t));
+        TEST_ASSERT_EQUAL_UINT8(want, r.log[k].pitch);
+    }
+    TEST_ASSERT_EQUAL_INT(BT_ROUND, r.n_log);
+    TEST_ASSERT_EQUAL_UINT16(BT_CAP_MS, r.log[0].ms);
+    TEST_ASSERT_EQUAL(BT_OUT_SLOW, r.log[0].outcome);
+    TEST_ASSERT_EQUAL(BT_OUT_SLOW, r.log[1].outcome);
+    TEST_ASSERT_EQUAL(BT_OUT_HELP, r.log[2].outcome);
+    TEST_ASSERT_EQUAL(BT_OUT_FAST, r.log[3].outcome);
+    bt_result_t res = bt_result(&r);
+    TEST_ASSERT_EQUAL_UINT32(1000, res.median_ms);
+    TEST_ASSERT_EQUAL_INT(95, res.pct);
+    TEST_ASSERT_TRUE(res.passed);
+}
+
+// After a pause the note starts again: its time from the resume, a held key let go
+static void test_resume(void)
+{
+    bt_round_t r;
+    bt_start(&r, 10, 3, NULL, 0);                             // lengths
+    TEST_ASSERT_EQUAL(BT_HOLD, bt_answer(&r, r.cur.pitch, 500));
+    bt_resume(&r, 20000);
+    TEST_ASSERT_FALSE(r.holding);
+    TEST_ASSERT_EQUAL(BT_WRONG, bt_release(&r, r.cur.pitch, 20100));
+    TEST_ASSERT_FALSE(bt_hint_due(&r, 20000 + bt_level(10)->hint_ms - 1));
+    TEST_ASSERT_EQUAL(BT_HOLD, bt_answer(&r, r.cur.pitch, 20700));
+    TEST_ASSERT_EQUAL_UINT32(700, r.reaction_ms);
 }
 
 // Middle C on the bass staff is caught on the bass staff
@@ -132,8 +184,8 @@ static void test_hints(void)
     bt_start(&r, 0, 9, NULL, 1000);
     TEST_ASSERT_FALSE(bt_hint_due(&r, 1000 + bt_level(0)->hint_ms - 1));
     TEST_ASSERT_TRUE(bt_hint_due(&r, 1000 + bt_level(0)->hint_ms));
-    bt_start(&r, 4, 9, NULL, 1000);                           // no hint on this level
-    TEST_ASSERT_EQUAL_UINT16(0, bt_level(4)->hint_ms);
+    bt_start(&r, 6, 9, NULL, 1000);                           // no hint on this level
+    TEST_ASSERT_EQUAL_UINT16(0, bt_level(6)->hint_ms);
     TEST_ASSERT_FALSE(bt_hint_due(&r, 999999));
 }
 
@@ -241,7 +293,7 @@ static void test_lengths(void)
     TEST_ASSERT_TRUE(seen[BT_LEN_WHOLE] && seen[BT_LEN_HALF] && seen[BT_LEN_QUARTER]);
     bt_result_t res = bt_result(&r);
     TEST_ASSERT_EQUAL_INT(100, res.pct);
-    TEST_ASSERT_EQUAL_UINT32(800, res.avg_ms);                // reaction time, not the hold
+    TEST_ASSERT_EQUAL_UINT32(800, res.median_ms);                // reaction time, not the hold
     TEST_ASSERT_TRUE(res.passed);
     TEST_ASSERT_EQUAL_INT(BT_ROUND, r.len_good);
 
@@ -282,6 +334,8 @@ void run_beetles_tests(void)
     RUN_TEST(test_perfect_round);
     RUN_TEST(test_slow_and_wrong);
     RUN_TEST(test_octave);
+    RUN_TEST(test_log_and_median);
+    RUN_TEST(test_resume);
     RUN_TEST(test_hints);
     RUN_TEST(test_adaptive);
     RUN_TEST(test_staff_and_spelling);

@@ -605,8 +605,10 @@ static void transport_button(uint8_t status, uint8_t d1, uint8_t d2)
     case MCU_ZOOM: case MCU_SCRUB: nav_key(LV_KEY_ENTER); break;   // confirm: the arrows' center
     case MCU_STOP: nav_key(LV_KEY_ESC); break;
     case MCU_PLAY:
-        // Play: pause and go on while a song plays; nothing elsewhere
-        if (s_cur == SCR_PLAY && !s_nokbd && s_screens[s_cur]->key) s_screens[s_cur]->key(GUI_KEY_PLAY);
+        // Play: pause and go on while a song (or a Beetles round) plays; nothing elsewhere
+        if ((s_cur == SCR_PLAY || s_cur == SCR_BEETLES) && !s_nokbd && s_screens[s_cur]->key) {
+            s_screens[s_cur]->key(GUI_KEY_PLAY);
+        }
         break;
     case MCU_RECORD:
         break;

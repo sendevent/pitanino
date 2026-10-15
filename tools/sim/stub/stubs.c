@@ -1,0 +1,39 @@
+// What the GUI code needs from the rest of the firmware: just enough to draw
+#include <string.h>
+#include "app_state.h"
+#include "library.h"
+#include "synth.h"
+#include "gui_internal.h"
+#include "esp_random.h"
+
+app_state_t g_state;
+gui_ctx_t g_gui;
+uint32_t sim_now_ms;
+static library_beetles_t s_bt;
+static app_settings_t s_settings;
+
+uint32_t gui_now_ms(void) { return sim_now_ms; }
+void gui_toast(const char *text) {}
+void gui_modal_begin(void) {}
+void gui_modal_end(void) {}
+void gui_show(scr_id_t id) {}
+scr_id_t gui_current(void) { return SCR_BEETLES; }
+void gui_open_wifi_settings(void) {}
+uint32_t esp_random(void) { return 12345; }
+void synth_sfx(synth_sfx_t kind) {}
+library_beetles_t *library_beetles(void) { return &s_bt; }
+esp_err_t library_beetles_save(void) { return ESP_OK; }
+const app_settings_t *library_settings(void) { return &s_settings; }
+uint8_t library_game(void) { return 0; }
+esp_err_t library_history_add(history_rec_t *rec) { return ESP_OK; }
+uint8_t library_note_names(void) { return 0; }
+int synth_patch_id(int i) { return 0; }
+const char *synth_patch_name(int i) { return "Piano"; }
+static library_song_t s_song = {.title = "Ode to Joy", .level = 1, .builtin = true};
+int library_best(const library_song_t *e, int mode, int level) { return 86; }
+bool library_storage_ok(void) { return true; }
+int library_count(void) { return 8; }
+const library_song_t *library_get(int idx) { return &s_song; }
+int library_week_mask(void) { return 0x15; }
+uint32_t library_run_count(void) { return 12; }
+void gui_start_mode(practice_mode_t mode) {}

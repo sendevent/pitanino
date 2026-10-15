@@ -37,5 +37,8 @@ sdkconfig.secrets
 assets/src/
 assets/out/
 
+# Host-rendered screenshots (tools/sim)
+tools/sim/out/
+
 # Stray local files
 pasted file.txt

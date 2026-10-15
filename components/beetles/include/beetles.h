@@ -14,7 +14,9 @@ extern "C" {
 
 #define BT_ROUND        20       // notes per round
 #define BT_PASS_PCT     90       // right on the first try, to unlock the next level
-#define BT_PASS_MS      3000     // ... and this fast on average
+#define BT_PASS_MS      3000     // ... and this fast (the median time a note)
+#define BT_SLOW_MS      3000     // a note found later than this counts as slow
+#define BT_CAP_MS       10000    // one note's time counts at most this (a daydream)
 #define BT_MAX_POOL     40
 #define BT_BEAT_MS      750      // note lengths: 80 beats a minute (a whole note is 3 s)
 
@@ -44,6 +46,7 @@ typedef struct {
     bool find;                   // the name is shown, the beetle appears after the answer
     uint16_t hint_ms;            // the key glows after this long (0: never)
     uint8_t lengths;             // BT_L_* allowed: the key is held that long (0: just press)
+    bool octave_ok;              // the right name in another octave isn't a slip (first levels)
 } bt_level_t;
 
 int bt_level_count(void);
@@ -62,6 +65,21 @@ typedef struct {
     uint8_t asked, first_try;    // this round
 } bt_note_stat_t;
 
+// How each note of a round went (the result shows them in order)
+typedef enum {
+    BT_OUT_FAST = 0,             // right the first time, quickly
+    BT_OUT_SLOW,                 // right the first time, but slow (or let go too early, or
+                                 // first in another octave where that is forgiven)
+    BT_OUT_HELP,                 // a wrong key first, the key had to be shown (or held too long)
+} bt_outcome_t;
+
+typedef struct {
+    uint8_t pitch;
+    int8_t acc;
+    uint8_t outcome;             // bt_outcome_t
+    uint16_t ms;                 // the time to find it (capped at BT_CAP_MS)
+} bt_log_t;
+
 typedef struct {
     int level;
     uint32_t rng;
@@ -72,9 +90,9 @@ typedef struct {
     bt_note_t cur;
     int cur_idx;                 // index into pool, -1 none yet
     bool cur_wrong;              // a wrong key was pressed for the current note
+    bool cur_octave;             // ... or the right name in another octave (the key is shown)
     uint32_t shown_ms;
     int asked, right, streak, best_streak, wrong_keys;
-    uint32_t time_sum_ms;        // first-try answers only
     bt_note_t answered;          // the note just caught (the screen shows where it sits)
     // Note lengths: the right key is down and being held
     bool holding;
@@ -82,13 +100,15 @@ typedef struct {
     uint32_t press_ms, reaction_ms;
     int len_good, len_short, len_long;
     bt_note_stat_t stat[BT_MAX_POOL];
+    bt_log_t log[BT_ROUND];      // the notes done, in order
+    int n_log;
 } bt_round_t;
 
 typedef enum {
     BT_WRONG = 0,
     BT_RIGHT,                    // and the next note is shown (unless the round is over)
     BT_OCTAVE,                   // the right note name in another octave: try again (on staff
-                                 // levels it counts as a reading slip: not first try)
+                                 // levels past the first ones it counts as a reading slip)
     BT_HOLD,                     // the right key, on a length level: now hold it
     BT_SHORT,                    // let go too early (the next note is shown)
     BT_LONG,                     // held too long (the next note is shown)
@@ -113,10 +133,13 @@ bool bt_done(const bt_round_t *r);
 void bt_shown(bt_round_t *r, uint32_t now_ms);
 // The hint (the key glows) is due: the level's hint time has passed, or a wrong key
 bool bt_hint_due(const bt_round_t *r, uint32_t now_ms);
+// Back from a pause: the current note starts again (its time from now; a key being
+// held for a length is let go)
+void bt_resume(bt_round_t *r, uint32_t now_ms);
 
 typedef struct {
     int pct;                     // right on the first try, 0..100
-    uint32_t avg_ms;             // of those
+    uint32_t median_ms;          // the median time to find a note (each capped at BT_CAP_MS)
     bool passed;                 // unlocks the next level
 } bt_result_t;
 

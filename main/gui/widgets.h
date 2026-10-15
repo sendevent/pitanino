@@ -69,6 +69,7 @@ typedef enum {
     KEY_HELD,                 // down and right (or any key in free play)
     KEY_WRONG,                // down and not expected
     KEY_SOON,                 // after the next ones (a faint preview)
+    KEY_WARN,                 // down: the right name in another octave
 } key_state_t;
 
 typedef struct {
@@ -79,6 +80,7 @@ typedef struct {
     lv_obj_t *mid_c;
     lv_obj_t *edge[2], *edge_label[2];   // "◀ C2" / "C6 ▶": a key off the strip is down or next
     uint8_t edge_shown[2];    // pitch + 1 shown there, 0 = hidden
+    uint8_t edge_state[2];    // ... and its state
     int8_t key_fifths;        // the song's key, for spelling the edge chips' notes
     uint8_t low;              // first white key: a C
     bool note_colors;         // next keys in note colours (game) instead of sky
@@ -102,6 +104,8 @@ lv_obj_t *mascot_create(lv_obj_t *parent, int x, int y, int size);
 lv_obj_t *medals_create(lv_obj_t *parent, int n);
 
 // ---- small helpers
+// A little beetle (18 x 13), the Beetles mode's icon
+lv_obj_t *beetle_icon_create(lv_obj_t *parent, int x, int y, lv_color_t c);
 // Pill-shaped chip with text (h px tall, radius h/2)
 lv_obj_t *chip_create(lv_obj_t *parent, const char *text, const lv_font_t *font, lv_color_t bg, lv_color_t fg, int h);
 // Tile: big value + caption, surface background

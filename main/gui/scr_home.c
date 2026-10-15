@@ -5,6 +5,7 @@
 #include <time.h>
 
 #include "app_state.h"
+#include "beetles.h"
 #include "library.h"
 #include "synth.h"
 #include "gui_internal.h"
@@ -31,6 +32,25 @@ static const tile_t s_tiles[] = {
     {PRACTICE_GAME, S_MODE_GAME, S_MODE_GAME_SUB, LV_SYMBOL_PLAY},
     {4, S_MODE_BEETLES, S_MODE_BEETLES_SUB, NULL},       // not a song mode: its own screen
 };
+
+// The Beetles tile's right side: the newest open level, and "new level" until it is played
+static void beetles_level(lv_obj_t *tile)
+{
+    const library_beetles_t *bt = library_beetles();
+    lv_obj_t *box = theme_box(tile);
+    lv_obj_set_size(box, 150, 40);                     // (clear of the name and hint)
+    lv_obj_align(box, LV_ALIGN_RIGHT_MID, -8, 0);
+    lv_obj_set_flex_flow(box, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(box, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(box, 6, 0);
+    int newest = LV_MIN(bt->unlocked, bt_level_count() - 1);   // (all passed: the last)
+    bool fresh = bt->unlocked > 0 && bt->unlocked < bt_level_count() && bt->best[bt->unlocked] == 255;
+    if (fresh) chip_create(box, tr(S_BT_NEW_LEVEL), FONT_10, COL_SUN, COL_BG, 16);
+    char lv[24];
+    snprintf(lv, sizeof(lv), tr(S_BT_LEVEL), newest + 1);
+    theme_label(box, fresh ? FONT_12 : FONT_14, COL_LILAC, lv);
+    theme_label(box, FONT_14, COL_DIM, LV_SYMBOL_RIGHT);
+}
 
 static void tile_clicked(lv_event_t *e)
 {
@@ -146,24 +166,21 @@ static void create(lv_obj_t *scr)
         if (t->symbol) {
             lv_obj_center(theme_label(disc, FONT_14, COL_BG, t->symbol));
         } else {
-            // A little beetle: body, head, two antennae
-            theme_rect(disc, 9, 8, 12, 10, COL_BG, LV_RADIUS_CIRCLE);
-            theme_rect(disc, 5, 10, 6, 6, COL_BG, LV_RADIUS_CIRCLE);
-            theme_rect(disc, 3, 7, 2, 4, COL_BG, 1);
-            theme_rect(disc, 3, 16, 2, 4, COL_BG, 1);
+            beetle_icon_create(disc, 4, 7, COL_BG);
         }
         // Long names (other languages) a size smaller, then cut with dots
-        int nw = wide ? 120 : 100;
+        int nw = 100;
         const char *name_t = tr(t->name);
         const lv_font_t *nf = view_text_width(name_t, FONT_16) > nw ? FONT_14 : FONT_16;
         lv_obj_t *nm = theme_label(b, nf, COL_TEXT, name_t);
-        lv_obj_set_pos(nm, 42, wide ? 9 : 2);
+        lv_obj_set_pos(nm, 42, 2);
         lv_obj_set_width(nm, nw);
         lv_label_set_long_mode(nm, LV_LABEL_LONG_DOT);
         lv_obj_t *hn = theme_label(b, FONT_12, COL_DIM, tr(t->hint));
-        lv_obj_set_pos(hn, wide ? 168 : 42, wide ? 11 : 22);
-        lv_obj_set_width(hn, wide ? 128 : 100);
+        lv_obj_set_pos(hn, 42, 21);
+        lv_obj_set_width(hn, nw);
         lv_label_set_long_mode(hn, LV_LABEL_LONG_DOT);
+        if (wide) beetles_level(b);
         lv_obj_add_event_cb(b, tile_clicked, LV_EVENT_CLICKED, (void *)t);
         if (t->mode == g_gui.mode) focus = b;
     }

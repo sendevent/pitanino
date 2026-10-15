@@ -25,7 +25,7 @@ All four end with a summary and are kept in a history, so progress shows per son
 | **Follow** | The score scrolls on screen (one or two staves). By default it waits at each note until it is played; the next keys are hinted on the key strip. |
 | **Train** | Notes as bars as long as they should be held; a held key fills its bar and a chip says "keep holding" / "let go!"; played bars turn teal (right), yellow (too short) or coral (too long). |
 | **Game** | Note pills fly towards Pyta the mascot; catch them in time for points and combos. Levels Easy / Normal / Hard (timing window 300 / 200 / 120 ms, 7 / 5 / 3 hearts), catch and miss sounds, optional speed-up (+5 % per 10 hits in a row, up to +30 %), a finish line at the end. |
-| **Beetles** | Note reading: a beetle sits on the staff where a note is (or only its name is shown) and the child presses its key. Ten levels, from C-G around middle C to both clefs with sharps and flats; each opens the next at 90 % right first time and 3 s a note. Missed and slow notes come back more often. |
+| **Beetles** | Note reading: a beetle sits on the staff where a note is (or only its name is shown) and the child presses its key. Thirteen levels, from C-G around middle C to both clefs with sharps and flats, then note lengths (hold the key for the note's value, with a metronome tick). Each opens the next at 90 % right first time and a median of 3 s a note; the first levels forgive the octave. Missed and slow notes come back more often. |
 
 Song modes start with a count-in that shows the first note. The summary shows the
 right-notes ring, the last runs, early / on time / late and short / ok / long counts,
@@ -61,6 +61,7 @@ The UI follows the Claude Design redesign: [docs/UI_SPEC.md](docs/UI_SPEC.md).
 | `tools/gen_fonts.sh` | UI fonts with Cyrillic and Montenegrin letters (Montserrat + LVGL symbols) |
 | `tools/piano/convert.py` | Builds the piano sample bank from Salamander / any SFZ, with preview WAVs |
 | `tools/gen_glyphs.py` | Music symbols (Noto Music) as bitmaps for the score |
+| `tools/sim/` | Screens rendered on the PC into PNGs (`make -C tools/sim`, after a firmware build): the Beetles screen in all its states and languages |
 
 Plain ESP-IDF **v5.5.1** with managed components LVGL 9.2 and LittleFS. The earlier
 Arduino test firmware is kept in `legacy/`.
@@ -72,7 +73,8 @@ Arduino test firmware is kept in `legacy/`.
 - **Keystation buttons** (DAW mode "Mackie", the default): arrows = move, the
   button in the middle of the arrows = select, Stop = back. While playing: Play,
   Stop or the middle button pause (a panel: Go on / Finish; Stop again finishes),
-  up/down turn the key hints on or off. Unplugging the keyboard pauses too.
+  up/down turn the key hints on or off. Unplugging the keyboard pauses too. In a
+  Beetles round Stop and Play pause the same way (Resume / Levels).
   Other buttons are logged (and shown with GUI_PERF builds).
 - **Web page** (`http://<ip>/` when Wi-Fi is up): remote buttons, test keys, live screen.
 - **Volume pot**: master volume. The keyboard's **volume slider** (CC7) also scales it;

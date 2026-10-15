@@ -213,6 +213,7 @@ static lv_color_t key_color(const keystrip_t *ks, int note, bool black, key_stat
     switch (st) {
     case KEY_WRONG: return COL_RED;
     case KEY_HELD: return COL_TEAL;
+    case KEY_WARN: return COL_SUN;
     case KEY_NEXT: return ks->note_colors && !black ? theme_note_color(note) : COL_SKY;
     case KEY_OTHER: return COL_LILAC;
     case KEY_SOON: return black ? lv_color_mix(COL_SKY, COL_KEY_BLACK, 120) : lv_color_mix(COL_SKY, COL_KEY_WHITE, 80);
@@ -319,7 +320,8 @@ void keystrip_update(keystrip_t *ks, const uint8_t state[128])
     else lv_obj_add_flag(ks->mid_c, LV_OBJ_FLAG_HIDDEN);
 
     // Keys off the strip: the most telling one on each side (wrong, then held, then next)
-    static const uint8_t rank[] = {[KEY_WRONG] = 4, [KEY_HELD] = 3, [KEY_NEXT] = 2, [KEY_OTHER] = 0, [KEY_SOON] = 0};
+    static const uint8_t rank[] = {[KEY_WRONG] = 4, [KEY_HELD] = 3, [KEY_WARN] = 3, [KEY_NEXT] = 2, [KEY_OTHER] = 0,
+                                   [KEY_SOON] = 0};
     int best[2] = {-1, -1}, best_rank[2] = {0, 0};
     for (int p = 0; p < 128; p++) {
         int side = p < ks->low ? 0 : p >= ks->low + 36 ? 1 : -1;
@@ -333,8 +335,10 @@ void keystrip_update(keystrip_t *ks, const uint8_t state[128])
     }
     for (int i = 0; i < 2; i++) {
         uint8_t shown = best[i] < 0 ? 0 : (uint8_t)(best[i] + 1);
-        if (ks->edge_shown[i] == shown) continue;
+        uint8_t est = shown ? state[best[i]] : 0;
+        if (ks->edge_shown[i] == shown && ks->edge_state[i] == est) continue;
         ks->edge_shown[i] = shown;
+        ks->edge_state[i] = est;
         if (!shown) {
             lv_obj_add_flag(ks->edge[i], LV_OBJ_FLAG_HIDDEN);
             continue;
@@ -345,7 +349,7 @@ void keystrip_update(keystrip_t *ks, const uint8_t state[128])
         snprintf(buf, sizeof(buf), i ? "%s " LV_SYMBOL_RIGHT : LV_SYMBOL_LEFT " %s", name);
         theme_set_text(ks->edge_label[i], buf);
         key_state_t st = (key_state_t)state[p];
-        theme_set_color(ks->edge[i], st == KEY_WRONG ? COL_RED : st == KEY_HELD ? COL_TEAL : COL_SKY);
+        theme_set_color(ks->edge[i], st == KEY_WRONG ? COL_RED : st == KEY_HELD ? COL_TEAL : st == KEY_WARN ? COL_SUN : COL_SKY);
         lv_obj_remove_flag(ks->edge[i], LV_OBJ_FLAG_HIDDEN);
         lv_obj_move_foreground(ks->edge[i]);
     }
@@ -384,6 +388,19 @@ lv_obj_t *medals_create(lv_obj_t *parent, int n)
     lv_obj_t *box = theme_box(parent);
     lv_obj_set_size(box, 3 * 8 + 2 * 4, 8);
     for (int i = 0; i < 3; i++) theme_rect(box, i * 12, 0, 8, 8, i < n ? COL_SUN : COL_LINE, LV_RADIUS_CIRCLE);
+    return box;
+}
+
+lv_obj_t *beetle_icon_create(lv_obj_t *parent, int x, int y, lv_color_t c)
+{
+    // Body, head, two antennae (facing left, like the beetles on the staff)
+    lv_obj_t *box = theme_box(parent);
+    lv_obj_set_pos(box, x, y);
+    lv_obj_set_size(box, 18, 13);
+    theme_rect(box, 6, 1, 12, 10, c, LV_RADIUS_CIRCLE);
+    theme_rect(box, 2, 3, 6, 6, c, LV_RADIUS_CIRCLE);
+    theme_rect(box, 0, 0, 2, 4, c, 1);
+    theme_rect(box, 0, 9, 2, 4, c, 1);
     return box;
 }
 
