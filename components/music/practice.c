@@ -192,6 +192,7 @@ static void advance(practice_t *p, uint32_t raw)
 
 void practice_tick(practice_t *p, uint32_t now_raw)
 {
+    if (p->paused) return;
     advance(p, now_raw);
     if (p->finished) return;
     uint32_t now = p->now_ms;
@@ -287,6 +288,7 @@ static uint32_t match(practice_t *p, uint8_t pitch)
 
 void practice_note_on(practice_t *p, uint8_t pitch, uint8_t vel, uint32_t now_raw)
 {
+    if (p->paused) return;
     pitch &= 0x7F;
     practice_tick(p, now_raw);
     if (p->finished) return;
@@ -349,6 +351,7 @@ void practice_note_on(practice_t *p, uint8_t pitch, uint8_t vel, uint32_t now_ra
 
 void practice_note_off(practice_t *p, uint8_t pitch, uint32_t now_raw)
 {
+    if (p->paused) now_raw = p->paused_raw;    // a key let go during a pause: at the pause
     pitch &= 0x7F;
     uint32_t idx = p->held_note[pitch];
     p->held_note[pitch] = 0;
@@ -358,8 +361,31 @@ void practice_note_off(practice_t *p, uint8_t pitch, uint32_t now_raw)
     practice_tick(p, now_raw);
 }
 
+void practice_pause(practice_t *p, uint32_t now_raw)
+{
+    if (p->paused || p->finished) return;
+    practice_tick(p, now_raw);
+    p->paused = true;
+    p->paused_raw = now_raw;
+}
+
+void practice_resume(practice_t *p, uint32_t now_raw)
+{
+    if (!p->paused) return;
+    p->paused = false;
+    // The engine clock is the caller's clock minus start_raw: moving the start by the
+    // paused time makes the pause not exist for the song
+    p->start_raw += now_raw - p->paused_raw;
+}
+
+bool practice_paused(const practice_t *p)
+{
+    return p->paused;
+}
+
 void practice_stop(practice_t *p, uint32_t now_raw)
 {
+    if (p->paused) practice_resume(p, now_raw);
     practice_tick(p, now_raw);
     p->stopped = true;
     finish(p);

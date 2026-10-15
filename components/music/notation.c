@@ -200,8 +200,11 @@ static bool beamable(const song_t *s, const notation_stem_t *out, uint32_t i)
 {
     const song_note_t *nt = &s->notes[i];
     uint8_t staff = out[i].staff;
-    bool chord = (i > 0 && s->notes[i - 1].start == nt->start && out[i - 1].staff == staff) ||
-                 (i + 1 < s->n_notes && s->notes[i + 1].start == nt->start && out[i + 1].staff == staff);
+    // Part of a chord on this staff: any other note starting together on it (notes are
+    // sorted by pitch within a start, so the other staff's notes can sit in between)
+    bool chord = false;
+    for (uint32_t k = i; k > 0 && s->notes[k - 1].start == nt->start && !chord; k--) chord = out[k - 1].staff == staff;
+    for (uint32_t k = i + 1; k < s->n_notes && s->notes[k].start == nt->start && !chord; k++) chord = out[k].staff == staff;
     notation_len_t len = notation_length(nt->dur);
     return !chord && !len.dotted && (len.value == VALUE_EIGHTH || len.value == VALUE_SIXTEENTH);
 }
@@ -232,6 +235,7 @@ void notation_stems(const song_t *s, bool two_staves, notation_stem_t *out)
     uint32_t n = s->n_notes;
     uint32_t beat = SONG_PPQ;
     if (s->ts_den == 8 && s->ts_num % 3 == 0) beat = SONG_PPQ * 3 / 2;    // 6/8, 9/8: dotted quarters
+    uint32_t shift = song_bar_shift(s);              // beats count from the first bar line
     for (uint32_t i = 0; i < n; i++) {
         const song_note_t *nt = &s->notes[i];
         notation_stem_t *o = &out[i];
@@ -256,7 +260,7 @@ void notation_stems(const song_t *s, bool two_staves, notation_stem_t *out)
             if (g > 0) {
                 const song_note_t *prev = &s->notes[group[g - 1]];
                 uint32_t first = s->notes[group[0]].start;
-                if (prev->start + prev->dur != s->notes[i].start || s->notes[i].start / beat != first / beat ||
+                if (prev->start + prev->dur != s->notes[i].start || (s->notes[i].start + shift) / beat != (first + shift) / beat ||
                     g == MAX_GROUP) {
                     close_group(out, group, g);
                     g = 0;

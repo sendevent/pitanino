@@ -187,19 +187,55 @@ static void test_running_status_and_vel0(void)
     song_free(&song);
 }
 
-static void test_running_status_after_meta_is_error(void)
+// Some programs keep running status across meta events (against the standard): read
+// those files anyway. A data byte with no status before it at all is still an error.
+static void test_running_status_after_meta(void)
 {
     header(0, 1, 480);
     on(0, 0, 60, 64);
-    meta(0, 0x01, "x", 1);                         // meta cancels running status
-    vlq(&trk, 10); put(&trk, 60); put(&trk, 0);
+    meta(0, 0x01, "x", 1);
+    vlq(&trk, 480); put(&trk, 60); put(&trk, 0);   // note-on velocity 0 by running status
+    eot(0);
+    end_track();
+    TEST_ASSERT_EQUAL(SONG_OK, parse());
+    TEST_ASSERT_EQUAL_UINT32(1, song.n_notes);
+    TEST_ASSERT_EQUAL_UINT32(480, song.notes[0].dur);
+    song_free(&song);
+
+    header(0, 1, 480);
+    vlq(&trk, 0); put(&trk, 60); put(&trk, 64);    // no status yet
     eot(0);
     end_track();
     TEST_ASSERT_EQUAL(SONG_ERR_FORMAT, parse());
-    TEST_ASSERT_EQUAL(SONG_ERR_FORMAT, st.code);
-    TEST_ASSERT_EQUAL_INT(0, st.line);
     TEST_ASSERT_EQUAL_UINT32(0, song.n_notes);
     TEST_ASSERT_NULL(song.notes);
+}
+
+// Titles in Latin-1 (older files) come out as UTF-8; a character is never cut
+static void test_title_latin1(void)
+{
+    header(0, 1, 480);
+    meta(0, 0x03, "F\xfcr Elise", 9);
+    on(0, 0, 60, 80);
+    off(480, 0, 60);
+    eot(0);
+    end_track();
+    TEST_ASSERT_EQUAL(SONG_OK, parse());
+    TEST_ASSERT_EQUAL_STRING("Für Elise", song.title);
+    song_free(&song);
+
+    char name[100];
+    memset(name, 'a', sizeof(name));
+    memcpy(name + SONG_TITLE_LEN - 2, "\xd0\x96\xd0\x96", 4);   // a 2-byte letter at the very end
+    header(0, 1, 480);
+    meta(0, 0x03, name, sizeof(name));
+    on(0, 0, 60, 80);
+    off(480, 0, 60);
+    eot(0);
+    end_track();
+    TEST_ASSERT_EQUAL(SONG_OK, parse());
+    TEST_ASSERT_EQUAL_size_t(SONG_TITLE_LEN - 2, strlen(song.title));   // the letter left out whole
+    song_free(&song);
 }
 
 static void test_overlapping_fifo(void)
@@ -368,7 +404,7 @@ static void test_metas_first_wins(void)
     TEST_ASSERT_EQUAL_UINT8(4, song.ts_den);
     TEST_ASSERT_EQUAL_INT8(-2, song.key_fifths);
     TEST_ASSERT_TRUE(song.key_minor);
-    TEST_ASSERT_EQUAL_STRING("Fr Elise", song.title);   // non-ASCII dropped, trimmed
+    TEST_ASSERT_EQUAL_STRING("Für Elise", song.title);  // UTF-8 kept, controls gone, trimmed
     TEST_ASSERT_EQUAL_UINT32(1440, song.length);        // one 3/4 bar
     song_free(&song);
 }
@@ -718,7 +754,8 @@ void run_midi_tests(void)
     RUN_TEST(test_format1_staves);
     RUN_TEST(test_format1_single_note_track_splits);
     RUN_TEST(test_running_status_and_vel0);
-    RUN_TEST(test_running_status_after_meta_is_error);
+    RUN_TEST(test_running_status_after_meta);
+    RUN_TEST(test_title_latin1);
     RUN_TEST(test_overlapping_fifo);
     RUN_TEST(test_hanging_notes_end_with_track);
     RUN_TEST(test_zero_length_dropped);

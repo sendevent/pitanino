@@ -39,6 +39,7 @@ typedef struct {
     notation_stem_t *stems;                 // stem direction, length and beams per note
     int content_x;                          // notes are clipped left of this (after clef, key, time)
     lv_draw_buf_t *score, *head;            // cache: the song in plain ink, the clef area (PSRAM)
+    uint32_t reach_ticks;                   // longest a note (or its beam) reaches to the right
 } staff_ctx_t;
 
 // --------------------------------------------------------------------------- shared
@@ -239,10 +240,20 @@ static lv_color_t note_color(const practice_t *run, uint32_t i, bool next)
 
 // From whole pixels of both (as view_update's signature counts the scroll), so the
 // picture moves exactly when the signature changes
+static int64_t floor_div(int64_t a, int64_t b)
+{
+    return a >= 0 ? a / b : -((-a + b - 1) / b);
+}
+
+// Whole pixels of a tick (integer: this chip has no double-precision FPU)
+static int64_t tick_px(int64_t t)
+{
+    return floor_div(t * QUARTER_PX, SONG_PPQ);
+}
+
 static int note_x(int32_t pos, uint32_t tick)
 {
-    const double ppt = (double)QUARTER_PX / SONG_PPQ;
-    return PLAYHEAD_X + (int)(floor((double)tick * ppt) - floor((double)pos * ppt));
+    return PLAYHEAD_X + (int)(tick_px(tick) - tick_px(pos));
 }
 
 static void draw_note(lv_layer_t *layer, const staff_ctx_t *c, int ox, int oy, uint32_t i, int x, lv_color_t col,
@@ -331,14 +342,16 @@ static void bar_lines(lv_layer_t *layer, const staff_ctx_t *c, int ox, int oy, i
     const song_t *s = c->common.song;
     int nstaves = c->two_staves ? 2 : 1;
     int sys_y1 = oy + c->top[0], sys_y2 = oy + c->top[nstaves - 1] + 4 * GAP;
-    uint32_t bar = song_ticks_per_bar(s);
-    if (bar == 0) bar = SONG_PPQ * 4;
-    for (uint32_t t = 0; t <= s->length; t += bar) {
+    // From the first bar line (after a pickup, if any), then the double line at the end
+    for (uint32_t k = s->bar_offset ? 1 : 0;; k++) {
+        uint32_t t = song_bar_start(s, k);
+        if (t >= s->length) break;
         int x = note_x(pos, t) - 4;
-        if (x < x_lo) continue;
         if (x > x_hi) break;
-        line(layer, ox + x, sys_y1, ox + x, sys_y2, COL_INK, t == s->length ? 3 : 1);
+        if (x >= x_lo) line(layer, ox + x, sys_y1, ox + x, sys_y2, COL_INK, 1);
     }
+    int xe = note_x(pos, s->length) - 4;
+    if (xe >= x_lo && xe <= x_hi) line(layer, ox + xe, sys_y1, ox + xe, sys_y2, COL_INK, 3);
 }
 
 typedef enum {
@@ -353,7 +366,15 @@ static void notes(lv_layer_t *layer, const staff_ctx_t *c, int ox, int oy, int32
     const practice_t *run = c->common.run;
     uint32_t next[16];
     int n_next = c->common.no_hints || !run ? 0 : view_next_notes(run, next, 16);
-    for (uint32_t i = 0; i < s->n_notes; i++) {
+    // The first note that can reach into the range (binary search: notes are sorted)
+    int64_t t_lo = (int64_t)pos + ((int64_t)(x_lo - PLAYHEAD_X) - 16) * SONG_PPQ / QUARTER_PX - c->reach_ticks;
+    uint32_t lo = 0, hi = s->n_notes;
+    while (lo < hi && t_lo > 0) {
+        uint32_t mid = lo + (hi - lo) / 2;
+        if ((int64_t)s->notes[mid].start < t_lo) lo = mid + 1;
+        else hi = mid;
+    }
+    for (uint32_t i = lo; i < s->n_notes; i++) {
         int x = note_x(pos, s->notes[i].start);
         if (x > x_hi) break;
         // A beam reaches to the next note: a note left of the range may still cross it
@@ -462,7 +483,7 @@ static void blit(lv_layer_t *layer, const lv_draw_buf_t *buf, int x, int y)
 // play line (with what passes through it), coloured notes, the header, the overlay
 static void draw_cached(lv_layer_t *layer, const staff_ctx_t *c, int ox, int oy, int w, int h, int32_t pos)
 {
-    int shift = (int)floor((double)pos * QUARTER_PX / SONG_PPQ);
+    int shift = (int)tick_px(pos);
     int img_x = ox + PLAYHEAD_X - SCORE_MARGIN - shift;
     // Paper where the image doesn't reach (before the first note while counting in)
     if (img_x > ox) {
@@ -556,7 +577,8 @@ static void render_score(lv_layer_t *layer, const staff_ctx_t *c, int h, int x0,
     staff_lines(layer, c, x0, x1, 0);
     bar_lines(layer, c, ox, 0, 0, x0 - ox - 4, x1 - ox + 4);
     const staff_ctx_t plain = {.common = {.song = c->common.song}, .two_staves = c->two_staves,
-                               .top = {c->top[0], c->top[1]}, .acc = c->acc, .stems = c->stems};
+                               .top = {c->top[0], c->top[1]}, .acc = c->acc, .stems = c->stems,
+                               .reach_ticks = c->reach_ticks};
     // Notes reaching into the slice: accidentals left of a head, flags right of it
     notes(layer, &plain, ox, 0, 0, x0 - ox - 12, x1 - ox + 16, NOTES_ALL);
 }
@@ -604,14 +626,12 @@ static void work_out_accidentals(staff_ctx_t *c)
     const song_t *s = c->common.song;
     c->acc = lv_malloc(s->n_notes ? s->n_notes : 1);
     if (!c->acc) return;
-    uint32_t bar_len = song_ticks_per_bar(s);
-    if (bar_len == 0) bar_len = SONG_PPQ * 4;
     notation_bar_t bars[2];
     uint32_t bar_no[2] = {UINT32_MAX, UINT32_MAX};
     for (uint32_t i = 0; i < s->n_notes; i++) {
         const song_note_t *n = &s->notes[i];
         int st = c->two_staves && n->staff == STAFF_BASS ? 1 : 0;
-        uint32_t b = n->start / bar_len;
+        uint32_t b = song_bar_index(s, n->start);
         if (b != bar_no[st]) {
             notation_bar_reset(&bars[st]);
             bar_no[st] = b;
@@ -647,6 +667,14 @@ lv_obj_t *staff_view_create(lv_obj_t *parent, int x, int y, int w, int h, const 
         return NULL;
     }
     notation_stems(song, c->two_staves, c->stems);
+    // How far right of its start a note draws (its beam to the next note of the group)
+    c->reach_ticks = 2 * SONG_PPQ;
+    for (uint32_t i = 0; i < song->n_notes; i++) {
+        uint32_t b = c->stems[i].beam_next;
+        if (b != NOTATION_NO_BEAM && song->notes[b].start - song->notes[i].start > c->reach_ticks) {
+            c->reach_ticks = song->notes[b].start - song->notes[i].start;
+        }
+    }
     work_out_accidentals(c);
     // Clef, key signature (up to 3 shown) and time signature come first
     int nk = song->key_fifths < 0 ? -song->key_fifths : song->key_fifths;

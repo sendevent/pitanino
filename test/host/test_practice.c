@@ -383,6 +383,42 @@ static void test_game_speed_up(void)
     song_free(&s_song);
 }
 
+// Pause: the clock stops, nothing is missed, keys are ignored; resume continues
+static void test_pause_resume(void)
+{
+    uint8_t pitches[4] = {60, 62, 64, 65};
+    make_song(pitches, NULL, 4, Q);
+    practice_t p;
+    practice_cfg_t c = cfg(PRACTICE_GAME, false);
+    practice_start(&p, &s_song, &c, 0);
+    practice_note_on(&p, 60, 80, 1000);            // note 0 on time
+    practice_pause(&p, 1100);
+    TEST_ASSERT_TRUE(practice_paused(&p));
+    int32_t pos = practice_position(&p);
+    practice_tick(&p, 60000);                       // a minute away: nothing passes
+    TEST_ASSERT_EQUAL_UINT32(0, p.stats.missed);
+    TEST_ASSERT_EQUAL_INT32(pos, practice_position(&p));
+    practice_note_on(&p, 62, 80, 60000);            // ignored while paused
+    TEST_ASSERT_EQUAL_UINT32(1, p.stats.hit);
+    TEST_ASSERT_EQUAL_UINT32(1, p.stats.keys);
+    practice_note_off(&p, 60, 60000);               // let go during the pause: held 100 ms
+    TEST_ASSERT_EQUAL_UINT32(100, p.notes[0].held_ms);
+    practice_resume(&p, 61000);
+    TEST_ASSERT_FALSE(practice_paused(&p));
+    // Note 1 was due 400 ms after the pause began: now at 61000 + 400
+    practice_note_on(&p, 62, 80, 61000 + QMS - 100);
+    TEST_ASSERT_EQUAL_UINT32(2, p.stats.hit);
+    TEST_ASSERT_EQUAL_INT16(0, p.notes[1].timing_ms);
+    TEST_ASSERT_EQUAL_UINT32(0, p.stats.missed);
+    // Stopping while paused works too
+    practice_pause(&p, 61500);
+    practice_stop(&p, 70000);
+    TEST_ASSERT_TRUE(practice_finished(&p));
+    TEST_ASSERT_TRUE(p.stats.elapsed_ms < 3000);    // the pauses don't count as playing time
+    practice_free(&p);
+    song_free(&s_song);
+}
+
 static void test_free_mode_stats(void)
 {
     practice_t p;
@@ -591,6 +627,7 @@ void run_practice_tests(void)
     RUN_TEST(test_game_combo_multiplier);
     RUN_TEST(test_set_tempo_keeps_position);
     RUN_TEST(test_game_speed_up);
+    RUN_TEST(test_pause_resume);
     RUN_TEST(test_free_mode_stats);
     RUN_TEST(test_repeated_key_and_clock);
     RUN_TEST(test_stop_early_and_lead_in);

@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include "unity.h"
+#include "notation.h"
 #include "song.h"
 #include "tests.h"
 
@@ -244,8 +245,11 @@ static void test_accidental_propagation(void)
     static const uint8_t p[] = {66, 66, 77, 65, 70, 70, 71};
     expect_pitches(&s, p, sizeof(p));
     TEST_ASSERT_EQUAL_INT8(1, s.notes[0].accidental);
-    TEST_ASSERT_EQUAL_INT8(SONG_ACC_NONE, s.notes[1].accidental);
+    TEST_ASSERT_EQUAL_INT8(1, s.notes[1].accidental);              // carried in the bar: still F#
+    TEST_ASSERT_EQUAL_INT8(SONG_ACC_NONE, s.notes[2].accidental);  // another octave: not carried
+    TEST_ASSERT_EQUAL_INT8(SONG_ACC_NONE, s.notes[3].accidental);  // next bar
     TEST_ASSERT_EQUAL_INT8(-1, s.notes[4].accidental);
+    TEST_ASSERT_EQUAL_INT8(-1, s.notes[5].accidental);
     song_free(&s);
 
     parse_ok("X:1\nK:C\n^^C __B ^C =C C\n", &s);
@@ -254,7 +258,7 @@ static void test_accidental_propagation(void)
     TEST_ASSERT_EQUAL_INT8(2, s.notes[0].accidental);
     TEST_ASSERT_EQUAL_INT8(-2, s.notes[1].accidental);
     TEST_ASSERT_EQUAL_INT8(0, s.notes[3].accidental);
-    TEST_ASSERT_EQUAL_INT8(SONG_ACC_NONE, s.notes[4].accidental);
+    TEST_ASSERT_EQUAL_INT8(0, s.notes[4].accidental);              // the natural carries
     song_free(&s);
 }
 
@@ -265,7 +269,70 @@ static void test_explicit_natural(void)
     static const uint8_t p[] = {65, 65, 66};
     expect_pitches(&s, p, sizeof(p));
     TEST_ASSERT_EQUAL_INT8(0, s.notes[0].accidental);
-    TEST_ASSERT_EQUAL_INT8(SONG_ACC_NONE, s.notes[1].accidental);
+    TEST_ASSERT_EQUAL_INT8(0, s.notes[1].accidental);
+    TEST_ASSERT_EQUAL_INT8(SONG_ACC_NONE, s.notes[2].accidental);
+    song_free(&s);
+}
+
+// A carried accidental is spelled like the written one: Bb, Bb (not Bb, A#), and it
+// is printed once per bar
+static void test_carried_accidental_spelling(void)
+{
+    song_t s;
+    parse_ok("X:1\nK:C\n_B B|\n", &s);
+    TEST_ASSERT_EQUAL_UINT8(70, s.notes[1].pitch);
+    TEST_ASSERT_EQUAL_INT8(-1, s.notes[1].accidental);
+    notation_pos_t a = notation_place(s.notes[0].pitch, STAFF_TREBLE, s.key_fifths, s.notes[0].accidental);
+    notation_pos_t b = notation_place(s.notes[1].pitch, STAFF_TREBLE, s.key_fifths, s.notes[1].accidental);
+    TEST_ASSERT_EQUAL_INT(a.step, b.step);
+    notation_bar_t bar;
+    notation_bar_reset(&bar);
+    TEST_ASSERT_EQUAL_INT(ACC_FLAT, notation_place_bar(s.notes[0].pitch, STAFF_TREBLE, 0, s.notes[0].accidental, &bar).acc);
+    TEST_ASSERT_EQUAL_INT(ACC_NONE, notation_place_bar(s.notes[1].pitch, STAFF_TREBLE, 0, s.notes[1].accidental, &bar).acc);
+    song_free(&s);
+
+    parse_ok("X:1\nK:F\n^F F|\n", &s);
+    TEST_ASSERT_EQUAL_INT8(1, s.notes[1].accidental);
+    a = notation_place(s.notes[0].pitch, STAFF_TREBLE, s.key_fifths, s.notes[0].accidental);
+    b = notation_place(s.notes[1].pitch, STAFF_TREBLE, s.key_fifths, s.notes[1].accidental);
+    TEST_ASSERT_EQUAL_INT(a.step, b.step);
+    song_free(&s);
+}
+
+// A pickup (a first bar shorter than the meter): bars count from the first bar line
+static void test_pickup_bar_offset(void)
+{
+    song_t s;
+    parse_ok("X:1\nM:3/4\nL:1/8\nK:C\nG>G|A2G2c2|B4\n", &s);
+    TEST_ASSERT_EQUAL_UINT32(480, s.bar_offset);
+    TEST_ASSERT_EQUAL_UINT32(0, song_bar_index(&s, 0));
+    TEST_ASSERT_EQUAL_UINT32(1, song_bar_index(&s, 480));
+    TEST_ASSERT_EQUAL_UINT32(1, song_bar_index(&s, 1919));
+    TEST_ASSERT_EQUAL_UINT32(2, song_bar_index(&s, 1920));
+    TEST_ASSERT_EQUAL_UINT32(480, song_bar_start(&s, 1));
+    TEST_ASSERT_EQUAL_UINT32(1920, song_bar_start(&s, 2));
+    TEST_ASSERT_EQUAL_UINT32(960, song_bar_shift(&s));   // (480 + 960) % 1440 == 0
+    song_free(&s);
+    // A full first bar: no offset
+    parse_ok("X:1\nM:2/4\nL:1/4\nK:C\nC D|E F|\n", &s);
+    TEST_ASSERT_EQUAL_UINT32(0, s.bar_offset);
+    TEST_ASSERT_EQUAL_UINT32(1, song_bar_index(&s, 960));
+    TEST_ASSERT_EQUAL_UINT32(0, song_bar_shift(&s));
+    song_free(&s);
+}
+
+// Keys: a lower-case tonic, and a first K: without a key (only a clef)
+static void test_key_forms(void)
+{
+    song_t s;
+    parse_ok("X:1\nK:em\nF\n", &s);
+    TEST_ASSERT_EQUAL_INT8(1, s.key_fifths);
+    TEST_ASSERT_TRUE(s.key_minor);
+    TEST_ASSERT_EQUAL_UINT8(66, s.notes[0].pitch);
+    song_free(&s);
+    parse_ok("X:1\nK:clef=treble\nK:G\nF\n", &s);
+    TEST_ASSERT_EQUAL_INT8(1, s.key_fifths);
+    TEST_ASSERT_EQUAL_UINT8(66, s.notes[0].pitch);
     song_free(&s);
 }
 
@@ -939,6 +1006,9 @@ void run_abc_tests(void)
     RUN_TEST(test_key_applies_to_pitches);
     RUN_TEST(test_accidental_propagation);
     RUN_TEST(test_explicit_natural);
+    RUN_TEST(test_carried_accidental_spelling);
+    RUN_TEST(test_pickup_bar_offset);
+    RUN_TEST(test_key_forms);
     RUN_TEST(test_lengths);
     RUN_TEST(test_rests);
     RUN_TEST(test_chords);

@@ -666,9 +666,9 @@ static void frame(uint32_t now)
         s_countin = NULL;
     }
     view_update(s_view);
-    uint32_t bar_len = song_ticks_per_bar(r->song);
-    uint32_t bars = bar_len ? (r->song->length + bar_len - 1) / bar_len : 0;
-    uint32_t cur = pos > 0 && bar_len ? (uint32_t)pos / bar_len + 1 : 1;
+    // Counted from the first bar line (a pickup is bar 0... shown as bar 1 like the rest)
+    uint32_t bars = r->song->length ? song_bar_index(r->song, r->song->length - 1) + 1 : 0;
+    uint32_t cur = pos > 0 ? song_bar_index(r->song, (uint32_t)pos) + 1 : 1;
     if (cur > bars) cur = bars;
 
     if (r->cfg.mode == PRACTICE_GAME) {

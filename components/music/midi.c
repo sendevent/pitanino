@@ -137,14 +137,39 @@ static song_err_t note_on(midi_ctx_t *c, uint8_t ch, uint8_t pitch, uint8_t vel,
     return SONG_OK;
 }
 
-// Sanitized into a local buffer so an empty/blank name never clobbers a title
+// Length of a valid UTF-8 sequence at p (2..4 bytes), 0 if there is none
+static int utf8_seq(const uint8_t *p, uint32_t left)
+{
+    int need = p[0] >= 0xF0 && p[0] <= 0xF4 ? 4 : p[0] >= 0xE0 ? 3 : p[0] >= 0xC2 && p[0] <= 0xDF ? 2 : 0;
+    if (need == 0 || (uint32_t)need > left) return 0;
+    for (int k = 1; k < need; k++) {
+        if ((p[k] & 0xC0) != 0x80) return 0;
+    }
+    return need;
+}
+
+// Sanitized into a local buffer so an empty/blank name never clobbers a title. Text
+// is UTF-8 when it is valid UTF-8, else Latin-1 (older files: "F\xfcr Elise")
 static void set_title(midi_ctx_t *c, const uint8_t *p, uint32_t n, int rank)
 {
     char dst[SONG_TITLE_LEN];
     size_t k = 0;
     for (uint32_t i = 0; i < n && k < SONG_TITLE_LEN - 1; i++) {
         uint8_t b = p[i];
-        if (b >= 0x80) continue;                       // non-ASCII (UTF-8 etc.): drop
+        if (b >= 0x80) {
+            int seq = utf8_seq(p + i, n - i);
+            if (seq) {
+                if (k + (size_t)seq > SONG_TITLE_LEN - 1) break;   // never half a character
+                memcpy(dst + k, p + i, (size_t)seq);
+                k += (size_t)seq;
+                i += (uint32_t)seq - 1;
+            } else if (b >= 0xA0) {
+                if (k + 2 > SONG_TITLE_LEN - 1) break;
+                dst[k++] = (char)(0xC0 | (b >> 6));            // Latin-1 to UTF-8
+                dst[k++] = (char)(0x80 | (b & 0x3F));
+            }
+            continue;
+        }
         if (b < 0x20 || b == 0x7F) b = ' ';
         if (b == ' ' && (k == 0 || dst[k - 1] == ' ')) continue;   // trim/collapse spaces
         dst[k++] = (char)b;
@@ -225,7 +250,8 @@ static song_err_t parse_track(midi_ctx_t *c, const uint8_t *p, size_t n)
         }
 
         if (b == 0xFF || b == 0xF0 || b == 0xF7) {
-            status = 0;                                // meta and sysex cancel running status
+            // The standard says meta/sysex cancel running status, but files from some
+            // programs rely on it carrying on: keep the last channel status (lenient)
             uint8_t type = 0;
             if (b == 0xFF) {
                 if (i >= n) return fail(c, SONG_ERR_FORMAT, "truncated meta event");

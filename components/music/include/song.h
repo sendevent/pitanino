@@ -41,6 +41,8 @@ typedef struct {
     int8_t key_fifths;             // -7..7: flats < 0 < sharps
     bool key_minor;
     uint32_t length;               // ticks, end of the last note or bar
+    uint32_t bar_offset;           // tick of the first bar line when the song starts with a
+                                   // short (pickup) bar, else 0: bars are counted from it
     uint32_t n_notes;
     song_note_t *notes;            // sorted by (start, pitch); owned by the song
     uint32_t cap_notes;            // allocated capacity of notes
@@ -75,6 +77,14 @@ song_err_t song_parse(const uint8_t *data, size_t len, song_t *out, song_status_
 
 // Helpers
 uint32_t song_ticks_per_bar(const song_t *s);
+// Bars counted from the first bar line (bar_offset): a pickup is bar 0 of its own,
+// then 1, 2, ... Without a pickup the first bar is 0.
+uint32_t song_bar_index(const song_t *s, uint32_t tick);
+// Tick where bar k starts (with a pickup: bar 0 at 0, bar 1 at bar_offset, ...)
+uint32_t song_bar_start(const song_t *s, uint32_t k);
+// Ticks to add to a song tick so that bars (and beats) fall on multiples of the bar
+// length: bar lines are where (tick + shift) % bar == 0
+uint32_t song_bar_shift(const song_t *s);
 uint32_t song_ticks_to_ms(const song_t *s, uint32_t ticks, float tempo_scale);
 float song_bpm(const song_t *s);
 // Rough difficulty for the song list: 1 easy .. 3 hard (range, hands, rhythm, length, tempo)

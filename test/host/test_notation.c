@@ -269,6 +269,44 @@ static void test_beams_split_by_beat_and_gaps(void)
     song_free(&s);
 }
 
+// A chord on the treble staff with a bass note pitched between its notes (sorted by
+// pitch, the bass note sits in between): still a chord, so no beams on it
+static void test_chord_across_staves(void)
+{
+    song_t s;
+    song_init(&s);
+    const uint32_t E = SONG_PPQ / 2;
+    stem_note(&s, 0, E, 60, STAFF_TREBLE);
+    stem_note(&s, 0, E, 62, STAFF_BASS);
+    stem_note(&s, 0, E, 64, STAFF_TREBLE);
+    stem_note(&s, E, E, 65, STAFF_TREBLE);
+    song_finish(&s);
+    notation_stem_t st[4];
+    notation_stems(&s, true, st);
+    for (int i = 0; i < 4; i++) TEST_ASSERT_FALSE(st[i].beamed);
+    song_free(&s);
+}
+
+// After a pickup, beats (and beams) count from the first bar line
+static void test_beams_after_pickup(void)
+{
+    song_t s;
+    song_init(&s);
+    const uint32_t E = SONG_PPQ / 2;
+    s.ts_num = 3;
+    s.ts_den = 4;
+    s.bar_offset = E;                 // an eighth-note pickup
+    for (int i = 0; i < 5; i++) stem_note(&s, (uint32_t)i * E, E, 67, STAFF_TREBLE);
+    song_finish(&s);
+    notation_stem_t st[5];
+    notation_stems(&s, false, st);
+    // Beats start at E, 3E, 5E...: notes 1+2 and 3+4 are beamed, the pickup alone
+    TEST_ASSERT_FALSE(st[0].beamed);
+    TEST_ASSERT_EQUAL_UINT32(2, st[1].beam_next);
+    TEST_ASSERT_EQUAL_UINT32(4, st[3].beam_next);
+    song_free(&s);
+}
+
 void run_notation_tests(void)
 {
     RUN_TEST(test_treble_positions);
@@ -284,4 +322,6 @@ void run_notation_tests(void)
     RUN_TEST(test_extremes_are_safe);
     RUN_TEST(test_stems_and_beams);
     RUN_TEST(test_beams_split_by_beat_and_gaps);
+    RUN_TEST(test_chord_across_staves);
+    RUN_TEST(test_beams_after_pickup);
 }

@@ -70,6 +70,7 @@ typedef struct {
     bool in_body, seen_x, done;
     bool blank;                        // blank line(s) seen since the last music line
     bool have_title, have_m, have_l, have_q, have_k;
+    bool bar_offset_set;               // the first bar line was seen (pickup measured)
     uint32_t l_num, l_den;             // unit note length
     uint32_t m_num, m_den;             // current meter (multi-measure rests, tuplets)
     int key_fifths;                    // key for voices created from now on
@@ -255,6 +256,13 @@ typedef struct {
     int clef;
 } key_info_t;
 
+// "clef=bass", "middle=d": a word followed by '=' is a setting, not a key
+static bool is_setting(const char *s, size_t i, size_t e)
+{
+    while (i < e && is_alpha(s[i])) i++;
+    return i < e && s[i] == '=';
+}
+
 static key_info_t parse_key(const char *s, size_t i, size_t e)
 {
     static const int8_t letter_fifths[7] = {0, 2, 4, -1, 1, 3, 5};    // C D E F G A B
@@ -266,9 +274,9 @@ static key_info_t parse_key(const char *s, size_t i, size_t e)
     } else if (s[i] == 'H' && i + 1 < e && lower(s[i + 1]) == 'p') {
         k.tonic = true;                // Highland pipes: played as written
         i += 2;
-    } else if (s[i] >= 'A' && s[i] <= 'G') {
-        k.tonic = true;
-        int f = letter_fifths[letter_index(s[i])];
+    } else if ((s[i] >= 'A' && s[i] <= 'G') || (s[i] >= 'a' && s[i] <= 'g' && !is_setting(s, i, e))) {
+        k.tonic = true;                // "K:em" is E minor too
+        int f = letter_fifths[letter_index((char)(s[i] & ~0x20))];
         i++;
         if (i < e && s[i] == '#') { f += 7; i++; }
         else if (i < e && s[i] == 'b') { f -= 7; i++; }
@@ -459,7 +467,9 @@ static void voice_switch(abc_t *p, const char *id, size_t n, int clef)
 static void apply_key(abc_t *p, size_t a, size_t b)
 {
     key_info_t k = parse_key(p->s, a, b);
-    if (!p->have_k) {
+    // The song's key signature: from the first K: that names a key ("K:clef=bass"
+    // alone doesn't)
+    if (!p->have_k && k.tonic) {
         p->have_k = true;
         p->song->key_fifths = (int8_t)(k.tonic ? k.fifths : 0);
         p->song->key_minor = k.tonic && k.minor;
@@ -615,6 +625,11 @@ static uint8_t resolve_pitch(voice_t *v, const note_tok_t *t)
 static uint32_t group_add(abc_t *p, voice_t *v, const note_tok_t *t, uint32_t ticks)
 {
     if (ticks == 0) return UINT32_MAX;
+    // The accidental as it reads: written on this note, or carried from earlier in the
+    // bar (so the note is spelled like the written one: Bb, Bb - not Bb, A#)
+    int slot = clampi(t->base, 0, 127);
+    int8_t written = t->acc != SONG_ACC_NONE ? t->acc
+                   : v->bar_acc[slot] != ACC_UNSET ? (int8_t)v->bar_acc[slot] : SONG_ACC_NONE;
     uint8_t pitch = resolve_pitch(v, t);
     uint32_t idx = UINT32_MAX;
     for (uint32_t k = 0; k < v->n_cand; k++) {
@@ -640,7 +655,7 @@ static uint32_t group_add(abc_t *p, voice_t *v, const note_tok_t *t, uint32_t ti
         idx = v->n_notes++;
         p->total_notes++;
         v->notes[idx] = (raw_note_t){
-            .start = v->cursor, .dur = ticks, .base = (int16_t)t->base, .pitch = pitch, .acc = t->acc,
+            .start = v->cursor, .dur = ticks, .base = (int16_t)t->base, .pitch = pitch, .acc = written,
         };
     }
     if (v->n_grp < MAX_CHORD) v->grp[v->n_grp++] = idx;
@@ -887,6 +902,13 @@ static size_t bar(abc_t *p, size_t i, size_t e)
     voice_t *v = voice_cur(p);
     if (v->overlay_end > v->cursor) v->cursor = v->overlay_end;
     v->overlay_end = 0;
+    // The first bar line: if the music before it is shorter than a bar, that was a
+    // pickup, and bars count from here
+    if (!p->bar_offset_set && v->cursor > 0) {
+        p->bar_offset_set = true;
+        uint32_t bl = song_ticks_per_bar(p->song);
+        if (bl && v->cursor < bl) p->song->bar_offset = v->cursor;
+    }
     v->bar_start = v->cursor;
     v->last_valid = false;
     memset(v->bar_acc, ACC_UNSET, sizeof(v->bar_acc));

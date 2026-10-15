@@ -70,6 +70,32 @@ uint32_t song_ticks_per_bar(const song_t *s)
     return (uint32_t)s->ts_num * SONG_PPQ * 4 / den;
 }
 
+static uint32_t bar_len(const song_t *s)
+{
+    uint32_t b = song_ticks_per_bar(s);
+    return b ? b : SONG_PPQ * 4;
+}
+
+uint32_t song_bar_shift(const song_t *s)
+{
+    uint32_t b = bar_len(s);
+    return (b - s->bar_offset % b) % b;
+}
+
+uint32_t song_bar_index(const song_t *s, uint32_t tick)
+{
+    uint32_t b = bar_len(s), off = s->bar_offset % b;
+    if (off == 0) return tick / b;
+    return tick < off ? 0 : (tick - off) / b + 1;
+}
+
+uint32_t song_bar_start(const song_t *s, uint32_t k)
+{
+    uint32_t b = bar_len(s), off = s->bar_offset % b;
+    if (off == 0) return k * b;
+    return k == 0 ? 0 : off + (k - 1) * b;
+}
+
 uint32_t song_ticks_to_ms(const song_t *s, uint32_t ticks, float tempo_scale)
 {
     if (tempo_scale <= 0.0f) tempo_scale = 1.0f;

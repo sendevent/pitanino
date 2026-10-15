@@ -124,6 +124,8 @@ typedef struct {
     uint32_t frozen_pos;               // song position (ticks) while waiting
     bool finished;
     bool stopped;
+    bool paused;
+    uint32_t paused_raw;               // caller's clock when the pause began
     practice_stats_t stats;
     uint32_t held_note[128];           // index+1 of the written note a held key belongs to, 0 = none
 } practice_t;
@@ -142,6 +144,11 @@ void practice_note_off(practice_t *p, uint8_t pitch, uint32_t now_ms);
 void practice_set_tempo(practice_t *p, float scale, uint32_t now_ms);
 // Advance time: resolves missed notes, wait mode, end of song. Call every frame.
 void practice_tick(practice_t *p, uint32_t now_ms);
+// Pause: the song's clock stops (no notes are missed, nothing scrolls); keys pressed
+// meanwhile are ignored. Resume continues where it stopped.
+void practice_pause(practice_t *p, uint32_t now_ms);
+void practice_resume(practice_t *p, uint32_t now_ms);
+bool practice_paused(const practice_t *p);
 // End the run early (FREE mode ends this way)
 void practice_stop(practice_t *p, uint32_t now_ms);
 
