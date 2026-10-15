@@ -9,6 +9,7 @@
 #include "synth.h"
 #include "gui_internal.h"
 #include "theme.h"
+#include "views.h"
 #include "widgets.h"
 
 static status_bar_t s_bar;
@@ -17,16 +18,16 @@ static int s_week_shown;
 
 typedef struct {
     practice_mode_t mode;
-    const char *name;
-    const char *hint;
+    i18n_str_t name;
+    i18n_str_t hint;
     const char *symbol;
 } tile_t;
 
 static const tile_t s_tiles[] = {
-    {PRACTICE_FREE, "Free play", "Play anything", LV_SYMBOL_AUDIO},
-    {PRACTICE_FOLLOW, "Follow", "Read the notes", LV_SYMBOL_LIST},
-    {PRACTICE_TRAIN, "Train", "Hold it right", LV_SYMBOL_BELL},
-    {PRACTICE_GAME, "Game", "Catch notes!", LV_SYMBOL_PLAY},
+    {PRACTICE_FREE, S_MODE_FREE, S_MODE_FREE_SUB, LV_SYMBOL_AUDIO},
+    {PRACTICE_FOLLOW, S_MODE_FOLLOW, S_MODE_FOLLOW_SUB, LV_SYMBOL_LIST},
+    {PRACTICE_TRAIN, S_MODE_TRAIN, S_MODE_TRAIN_SUB, LV_SYMBOL_BELL},
+    {PRACTICE_GAME, S_MODE_GAME, S_MODE_GAME_SUB, LV_SYMBOL_PLAY},
 };
 
 static void tile_clicked(lv_event_t *e)
@@ -54,9 +55,9 @@ static void build_week(void)
     s_week_shown = mask;
     if (mask < 0) {
         // No clock (no network): which day it is is unknown, count the runs instead
-        char buf[32];
+        char buf[48];
         uint32_t runs = library_run_count();
-        snprintf(buf, sizeof(buf), runs == 1 ? "1 run so far" : "%lu runs so far", (unsigned long)runs);
+        snprintf(buf, sizeof(buf), trn(S_RUNS_SO_FAR, (long)runs), (long)runs);
         lv_obj_t *l = theme_label(s_week, FONT_10, COL_DIM, buf);
         lv_obj_align(l, LV_ALIGN_TOP_RIGHT, 0, 4);
         return;
@@ -67,11 +68,10 @@ static void build_week(void)
     int today = (tm.tm_wday + 6) % 7;          // Monday first
     int days = 0;
     for (int d = 0; d < 7; d++) days += (mask >> d) & 1;
-    char buf[24];
-    snprintf(buf, sizeof(buf), days == 1 ? "1 day this week" : "%d days this week", days);
+    char buf[48];
+    snprintf(buf, sizeof(buf), trn(S_DAYS_THIS_WEEK, days), (long)days);
     lv_obj_t *l = theme_label(s_week, FONT_10, COL_DIM, buf);
     lv_obj_align(l, LV_ALIGN_TOP_RIGHT, 0, 0);
-    static const char *const names[7] = {"M", "T", "W", "T", "F", "S", "S"};
     for (int d = 0; d < 7; d++) {
         int x = 96 - (6 - d) * 13 - 10;
         bool done = (mask >> d) & 1;
@@ -84,7 +84,7 @@ static void build_week(void)
             lv_obj_set_style_border_width(dot, 2, 0);
             lv_obj_set_style_bg_opa(dot, LV_OPA_TRANSP, 0);
         }
-        lv_obj_t *n = theme_label(s_week, FONT_10, d == today ? COL_SUN : COL_MUTE, names[d]);
+        lv_obj_t *n = theme_label(s_week, FONT_10, d == today ? COL_SUN : COL_MUTE, tr_part(S_WEEKDAYS, d));
         lv_obj_set_width(n, 14);
         lv_obj_set_style_text_align(n, LV_TEXT_ALIGN_CENTER, 0);
         lv_obj_set_pos(n, x - 2, 27);
@@ -99,14 +99,14 @@ static void create(lv_obj_t *scr)
     // Greeting
     mascot_create(scr, 10, 25, 30);
     const char *name = library_settings()->name;
-    char hi[40];
-    if (name[0]) snprintf(hi, sizeof(hi), "Hi %s!", name);
-    else snprintf(hi, sizeof(hi), "Hi there!");
+    char hi[48];
+    if (name[0]) snprintf(hi, sizeof(hi), tr(S_HI_NAME), name);
+    else snprintf(hi, sizeof(hi), "%s", tr(S_HI));
     lv_obj_t *h = theme_label(scr, FONT_16, COL_TEXT, hi);
     lv_obj_set_pos(h, 48, 24);
     lv_obj_set_width(h, 120);
     lv_label_set_long_mode(h, LV_LABEL_LONG_DOT);
-    lv_obj_set_pos(theme_label(scr, FONT_12, COL_DIM, "What shall we play?"), 48, 44);
+    lv_obj_set_pos(theme_label(scr, FONT_12, COL_DIM, tr(S_WHAT_TO_PLAY)), 48, 44);
 
     lv_obj_t *gear = theme_button(scr, COL_SURFACE2);
     lv_obj_set_pos(gear, 182, 28);
@@ -129,10 +129,17 @@ static void create(lv_obj_t *scr)
         lv_obj_set_size(b, 148, 60);
         lv_obj_t *disc = theme_rect(b, 10, 15, 30, 30, theme_mode_color(t->mode), LV_RADIUS_CIRCLE);
         lv_obj_center(theme_label(disc, FONT_14, COL_BG, t->symbol));
-        lv_obj_t *nm = theme_label(b, FONT_16, COL_TEXT, t->name);
-        lv_obj_set_pos(nm, 50, 11);
-        lv_obj_t *hn = theme_label(b, FONT_12, COL_DIM, t->hint);
+        // Long names (other languages) a size smaller, then cut with dots
+        const char *name_t = tr(t->name);
+        const lv_font_t *nf = view_text_width(name_t, FONT_16) > 92 ? FONT_14 : FONT_16;
+        lv_obj_t *nm = theme_label(b, nf, COL_TEXT, name_t);
+        lv_obj_set_pos(nm, 50, nf == FONT_16 ? 11 : 12);
+        lv_obj_set_width(nm, 94);
+        lv_label_set_long_mode(nm, LV_LABEL_LONG_DOT);
+        lv_obj_t *hn = theme_label(b, FONT_12, COL_DIM, tr(t->hint));
         lv_obj_set_pos(hn, 50, 31);
+        lv_obj_set_width(hn, 94);
+        lv_label_set_long_mode(hn, LV_LABEL_LONG_DOT);
         lv_obj_add_event_cb(b, tile_clicked, LV_EVENT_CLICKED, (void *)t);
         if (t->mode == g_gui.mode) focus = b;
     }
@@ -147,7 +154,7 @@ static void create(lv_obj_t *scr)
     const library_song_t *e = library_get(g_gui.song_idx);
     char buf[48];
     if (e) {
-        snprintf(buf, sizeof(buf), "Song %d of %d", g_gui.song_idx + 1, library_count());
+        snprintf(buf, sizeof(buf), tr(S_SONG_N_OF), g_gui.song_idx + 1, library_count());
         lv_obj_set_pos(theme_label(row, FONT_10, COL_DIM, buf), 34, 2);
         lv_obj_t *t = theme_label(row, FONT_14, COL_TEXT, e->title);
         lv_obj_set_pos(t, 34, 14);
@@ -158,17 +165,17 @@ static void create(lv_obj_t *scr)
             if (e->best[m] > best) best = e->best[m];
         }
         if (best >= 0) {
-            snprintf(buf, sizeof(buf), "best %d%%", best);
+            snprintf(buf, sizeof(buf), tr(S_BEST_PCT), best);
             lv_obj_t *bl = theme_label(row, FONT_12, COL_TEAL, buf);
             lv_obj_align(bl, LV_ALIGN_RIGHT_MID, -60, 0);
             lv_obj_t *md = medals_create(row, history_medals(best));
             lv_obj_align(md, LV_ALIGN_RIGHT_MID, -22, 0);
         } else {
-            lv_obj_t *nl = chip_create(row, "new", FONT_12, COL_SUN, COL_BG, 18);
+            lv_obj_t *nl = chip_create(row, tr(S_NEW), FONT_12, COL_SUN, COL_BG, 18);
             lv_obj_align(nl, LV_ALIGN_RIGHT_MID, -24, 0);
         }
     } else {
-        snprintf(buf, sizeof(buf), "Choose a song (%d)", library_count());
+        snprintf(buf, sizeof(buf), tr(S_CHOOSE_SONG), library_count());
         lv_obj_t *t = theme_label(row, FONT_14, COL_TEXT, buf);
         lv_obj_align(t, LV_ALIGN_LEFT_MID, 34, 0);
     }

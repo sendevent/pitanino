@@ -120,7 +120,8 @@ static void draw_cb(lv_event_t *e)
         view_fill(layer, ox + x1, y, ox + x1 + len, y + PILL_H - 1, col, PILL_H / 2);
         if (x1 + len > 0) {
             int tx = x1 + 6 < 2 ? 2 : x1 + 6;
-            view_text(layer, theme_note_letter(n->pitch), ox + tx, y + 2, 20, FONT_12, tc, LV_TEXT_ALIGN_CENTER);
+            const char *nm = theme_note_letter(n->pitch);   // "C" or "До#": as wide as it needs
+            view_text(layer, nm, ox + tx, y + 2, view_text_width(nm, FONT_12) + 2, FONT_12, tc, LV_TEXT_ALIGN_LEFT);
         }
     }
 
@@ -176,7 +177,7 @@ void game_view_feedback(lv_obj_t *view, bool hit, int timing_ms, int pitch)
     c->fb_hit = hit;
     c->fb_lane = pitch >= 0 && pitch < 128 ? c->lane_of[pitch] : -1;
     int a = abs(timing_ms);
-    c->fb_text = !hit ? "Miss" : a < 60 ? "Great!" : a < 130 ? "Good" : "OK";
+    c->fb_text = tr(!hit ? S_FB_MISS : a < 60 ? S_FB_GREAT : a < 130 ? S_FB_GOOD : S_FB_OK);
 }
 
 static void delete_cb(lv_event_t *e)

@@ -136,6 +136,7 @@ esp_err_t lcd_init(void)
     return ESP_OK;
 }
 
+
 void lcd_draw_rgb565_start(int x, int y, int w, int h, const uint16_t *px)
 {
     size_t total = (size_t)w * h * 2;

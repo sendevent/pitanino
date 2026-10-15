@@ -16,3 +16,5 @@ void synth_render(int16_t *out, int n, float gain);
 
 int synth_patch_count(void);
 const char *synth_patch_name(int idx);
+// Which sound of the full list (s_patches order, also the UI name table) idx is; -1 none
+int synth_patch_id(int idx);

@@ -156,6 +156,11 @@ void synth_init(void)
 
 int synth_patch_count(void) { return s_num_avail; }
 
+int synth_patch_id(int idx)
+{
+    return (idx >= 0 && idx < s_num_avail) ? s_avail[idx] : -1;
+}
+
 const char *synth_patch_name(int idx)
 {
     return (idx >= 0 && idx < s_num_avail) ? s_patches[s_avail[idx]].name : "?";

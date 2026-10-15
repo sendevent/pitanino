@@ -216,6 +216,46 @@ static void flush_wait_cb(lv_display_t *disp)
     lcd_wait();
 }
 
+// --------------------------------------------------------------------------- speed readout
+
+// Frames drawn per second and the draw times, top left: a diagnostic while tuning
+// the drawing (temporary; GUI_PERF 0 removes it)
+#define GUI_PERF 1
+#if GUI_PERF
+static lv_obj_t *s_perf;
+static int64_t s_render_t0;
+static uint32_t s_frames, s_render_max_us, s_render_sum_us, s_perf_ms;
+
+static void render_event_cb(lv_event_t *e)
+{
+    int64_t now = esp_timer_get_time();
+    if (lv_event_get_code(e) == LV_EVENT_RENDER_START) {
+        s_render_t0 = now;
+        return;
+    }
+    uint32_t us = (uint32_t)(now - s_render_t0);
+    s_frames++;
+    s_render_sum_us += us;
+    if (us > s_render_max_us) s_render_max_us = us;
+}
+
+static void perf_frame(uint32_t now)
+{
+    if (now - s_perf_ms < 1000) return;
+    if (!s_perf) {
+        s_perf = theme_rect(lv_layer_top(), 0, 0, 150, 14, COL_BG, 0);
+        lv_obj_set_style_bg_opa(s_perf, LV_OPA_80, 0);
+        lv_obj_set_pos(theme_label(s_perf, FONT_10, COL_SUN, ""), 2, 0);
+    }
+    char buf[40];
+    snprintf(buf, sizeof(buf), "%lu fps  avg %lu  max %lu ms", (unsigned long)s_frames,
+             (unsigned long)(s_frames ? s_render_sum_us / s_frames / 1000 : 0), (unsigned long)(s_render_max_us / 1000));
+    theme_set_text(lv_obj_get_child(s_perf, 0), buf);
+    s_frames = s_render_max_us = s_render_sum_us = 0;
+    s_perf_ms = now;
+}
+#endif
+
 static void touch_cb(lv_indev_t *indev, lv_indev_data_t *data)
 {
     int x, y;
@@ -297,10 +337,12 @@ static void nokbd_show(void)
     for (int i = 0; i < 5; i++) theme_rect(kb, 6 + (blacks[i] + 1) * 11 - 3, 6, 6, 13, COL_KEY_BLACK, 1);
 
     bool other = g_state.usb_state == USB_STATE_NOT_MIDI;
-    lv_obj_t *t = theme_label(o, FONT_20, COL_TEXT, other ? "That is not a keyboard" : "Plug in the keyboard");
+    lv_obj_t *t = theme_label(o, FONT_20, COL_TEXT, tr(other ? S_NOT_A_KEYBOARD : S_PLUG_IN_KEYBOARD));
     lv_obj_align(t, LV_ALIGN_TOP_MID, 0, 84);
-    nokbd_step(o, 114, "1", "USB cable into the  " LV_SYMBOL_USB "  port");
-    nokbd_step(o, 138, "2", "switch the keyboard on");
+    char usb[64];
+    snprintf(usb, sizeof(usb), tr(S_USB_INTO_PORT), LV_SYMBOL_USB);
+    nokbd_step(o, 114, "1", usb);
+    nokbd_step(o, 138, "2", tr(S_SWITCH_KEYBOARD_ON));
     lv_obj_t *pill = theme_rect(o, 70, 162, 180, 22, COL_SURFACE, 11);
     lv_obj_t *row = theme_box(pill);
     lv_obj_set_size(row, LV_SIZE_CONTENT, 22);
@@ -308,9 +350,9 @@ static void nokbd_show(void)
     lv_obj_set_flex_align(row, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_set_style_pad_column(row, 6, 0);
     s_nokbd_spin = theme_label(row, FONT_12, COL_SKY, LV_SYMBOL_REFRESH);
-    theme_label(row, FONT_12, COL_DIM, "looking for keys...");
+    theme_label(row, FONT_12, COL_DIM, tr(S_LOOKING_FOR_KEYS));
     lv_obj_center(row);
-    lv_obj_t *hint = theme_label(o, FONT_10, COL_MUTE, "tap or press a button to go on without keys");
+    lv_obj_t *hint = theme_label(o, FONT_10, COL_MUTE, tr(S_GO_ON_WITHOUT));
     lv_obj_align(hint, LV_ALIGN_TOP_MID, 0, 186);
 
     keystrip_t ks;                       // a dimmed strip; nothing to update later
@@ -387,8 +429,11 @@ static void vol_frame(uint32_t now)
         s_vol = theme_rect(lv_layer_top(), 50, 26, 220, 62, COL_SURFACE2, 10);
         lv_obj_set_style_border_color(s_vol, COL_LINE, 0);
         lv_obj_set_style_border_width(s_vol, 1, 0);
-        vol_row(s_vol, 0, 10, LV_SYMBOL_VOLUME_MAX " knob", COL_SKY);
-        vol_row(s_vol, 1, 34, LV_SYMBOL_KEYBOARD " slider", COL_LILAC);
+        char nm[32];
+        snprintf(nm, sizeof(nm), LV_SYMBOL_VOLUME_MAX " %s", tr(S_KNOB));
+        vol_row(s_vol, 0, 10, nm, COL_SKY);
+        snprintf(nm, sizeof(nm), LV_SYMBOL_KEYBOARD " %s", tr(S_SLIDER));
+        vol_row(s_vol, 1, 34, nm, COL_LILAC);
     }
     char buf[16];
     snprintf(buf, sizeof(buf), "%d%%", knob);
@@ -471,6 +516,8 @@ void gui_show(scr_id_t id)
 
     lv_obj_t *scr = lv_obj_create(NULL);
     lv_obj_remove_style_all(scr);
+    // Inherited by widgets that set no font (text areas): ours has Cyrillic and č ć đ š ž
+    lv_obj_set_style_text_font(scr, FONT_12, 0);
     lv_obj_set_style_bg_color(scr, COL_BG, 0);
     lv_obj_set_style_bg_opa(scr, LV_OPA_COVER, 0);
     lv_obj_remove_flag(scr, LV_OBJ_FLAG_SCROLLABLE);
@@ -564,6 +611,9 @@ static void gui_task(void *arg)
             last_frame = now;
             nokbd_frame(now);
             vol_frame(now);
+#if GUI_PERF
+            perf_frame(now);
+#endif
             if (s_cur < SCR_COUNT && s_screens[s_cur]->frame) s_screens[s_cur]->frame(now);
         }
         lv_timer_handler();
@@ -603,6 +653,7 @@ esp_err_t gui_start(void)
     if (touch_init() != ESP_OK) ESP_LOGW(TAG, "no touch controller");
     touch_cal_t cal;
     if (library_touch_cal(&cal)) touch_set_calibration(&cal);
+    i18n_set_lang((i18n_lang_t)library_lang());
 
     lv_init();
     lv_tick_set_cb(tick_cb);
@@ -628,6 +679,10 @@ esp_err_t gui_start(void)
     lv_display_set_buffers(s_disp, b1, b2, buf_bytes, LV_DISPLAY_RENDER_MODE_PARTIAL);
     lv_display_set_flush_cb(s_disp, flush_cb);
     lv_display_set_flush_wait_cb(s_disp, flush_wait_cb);
+#if GUI_PERF
+    lv_display_add_event_cb(s_disp, render_event_cb, LV_EVENT_RENDER_START, NULL);
+    lv_display_add_event_cb(s_disp, render_event_cb, LV_EVENT_RENDER_READY, NULL);
+#endif
 
     s_touch = lv_indev_create();
     lv_indev_set_type(s_touch, LV_INDEV_TYPE_POINTER);

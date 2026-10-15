@@ -110,8 +110,7 @@ void status_bar_update(status_bar_t *sb)
     theme_set_text_color(sb->wifi, wifi_color());
     if (!lv_obj_has_flag(sb->kbd, LV_OBJ_FLAG_HIDDEN)) {
         bool on = g_state.usb_state == USB_STATE_CONNECTED;
-        if (on) snprintf(buf, sizeof(buf), LV_SYMBOL_KEYBOARD "  %s", synth_patch_name(g_state.instrument));
-        else snprintf(buf, sizeof(buf), LV_SYMBOL_KEYBOARD "  no keys");
+        snprintf(buf, sizeof(buf), LV_SYMBOL_KEYBOARD "  %s", on ? theme_patch_name(g_state.instrument) : tr(S_NO_KEYS));
         theme_set_text(sb->kbd, buf);
         theme_set_text_color(sb->kbd, on ? COL_DIM : COL_RED);
     }
@@ -200,15 +199,21 @@ void keystrip_create(keystrip_t *ks, lv_obj_t *parent, uint8_t low)
         lv_obj_t *k = theme_rect(ks->box, 3 + i * KEY_PITCH, 2, WHITE_W, WHITE_H, COL_KEY_WHITE, 3);
         // Only the bottom corners are round: a square patch covers the top ones
         theme_rect(k, 0, 0, WHITE_W, 4, COL_KEY_WHITE, 0);
-        lv_obj_t *l = theme_label(k, FONT_10, COL_BG, "");
-        lv_obj_align(l, LV_ALIGN_BOTTOM_MID, 0, -3);
         ks->white[i] = k;
-        ks->white_label[i] = l;
     }
     for (int i = 0; i < KEYSTRIP_WHITES - 1; i++) {
         int pos = i % 7;
         if (pos == 2 || pos == 6) continue;          // no black key after E and B
         ks->black[i] = theme_rect(ks->box, 3 + (i + 1) * KEY_PITCH - 5, 2, BLACK_W, BLACK_H, COL_KEY_BLACK, 2);
+    }
+    // Key names on the strip, not in the keys: a solfège name ("Ми") is a bit wider
+    // than a key and may reach over its neighbours instead of being cut off
+    for (int i = 0; i < KEYSTRIP_WHITES; i++) {
+        lv_obj_t *l = theme_label(ks->box, FONT_10, COL_BG, "");
+        lv_obj_set_width(l, KEY_PITCH + 8);
+        lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
+        lv_obj_set_pos(l, 3 + i * KEY_PITCH + WHITE_W / 2 - (KEY_PITCH + 8) / 2, 2 + WHITE_H - 3 - FONT_10->line_height);
+        ks->white_label[i] = l;
     }
     ks->mid_c = theme_rect(ks->box, 0, 2 + WHITE_H - 3 - 2 - 4, 4, 4, COL_MID_C, LV_RADIUS_CIRCLE);
     for (int i = 0; i < 2; i++) {
@@ -304,8 +309,8 @@ void keystrip_update(keystrip_t *ks, const uint8_t state[128])
             continue;
         }
         int p = best[i];
-        char name[8], buf[20];
-        notation_name((uint8_t)p, ks->key_fifths, name, sizeof(name));
+        char name[16], buf[28];
+        theme_note_name((uint8_t)p, ks->key_fifths, true, true, name, sizeof(name));
         snprintf(buf, sizeof(buf), i ? "%s " LV_SYMBOL_RIGHT : LV_SYMBOL_LEFT " %s", name);
         theme_set_text(ks->edge_label[i], buf);
         key_state_t st = (key_state_t)state[p];

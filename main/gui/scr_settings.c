@@ -20,26 +20,49 @@
 #include "widgets.h"
 
 typedef enum {
-    ROW_TEMPO, ROW_HANDS, ROW_WAIT, ROW_VIEW, ROW_COUNTIN, ROW_AUTOPLAY, ROW_HINTS, ROW_INSTRUMENT, ROW_WIFI, ROW_TOUCH,
+    ROW_TEMPO, ROW_HANDS, ROW_WAIT, ROW_VIEW, ROW_COUNTIN, ROW_AUTOPLAY, ROW_HINTS, ROW_INSTRUMENT, ROW_LANG, ROW_NOTES,
+    ROW_WIFI, ROW_TOUCH,
     ROW_COUNT
 } row_t;
 typedef enum { KIND_STEPPER, KIND_SEGMENTS, KIND_SWITCH, KIND_CHIPS, KIND_LINK } kind_t;
 
 static const struct {
-    const char *label;
+    i18n_str_t label;
     kind_t kind;
 } s_rows[ROW_COUNT] = {
-    [ROW_TEMPO] = {"Tempo", KIND_STEPPER},
-    [ROW_HANDS] = {"Hands", KIND_SEGMENTS},
-    [ROW_WAIT] = {"Wait for notes", KIND_SWITCH},
-    [ROW_VIEW] = {"Notes as", KIND_SEGMENTS},
-    [ROW_COUNTIN] = {"Count-in", KIND_SWITCH},
-    [ROW_AUTOPLAY] = {"Other hand plays along", KIND_SWITCH},
-    [ROW_HINTS] = {"Key hints", KIND_CHIPS},
-    [ROW_INSTRUMENT] = {"Sound", KIND_STEPPER},
-    [ROW_WIFI] = {"Wi-Fi", KIND_LINK},
-    [ROW_TOUCH] = {"Touch screen", KIND_LINK},
+    [ROW_TEMPO] = {S_TEMPO, KIND_STEPPER},
+    [ROW_HANDS] = {S_HANDS, KIND_SEGMENTS},
+    [ROW_WAIT] = {S_WAIT_FOR_NOTES, KIND_SWITCH},
+    [ROW_VIEW] = {S_NOTES_AS, KIND_SEGMENTS},
+    [ROW_COUNTIN] = {S_COUNT_IN, KIND_SWITCH},
+    [ROW_AUTOPLAY] = {S_OTHER_HAND, KIND_SWITCH},
+    [ROW_HINTS] = {S_KEY_HINTS, KIND_CHIPS},
+    [ROW_INSTRUMENT] = {S_SOUND_ROW, KIND_STEPPER},
+    [ROW_LANG] = {S_LANGUAGE, KIND_SEGMENTS},
+    [ROW_NOTES] = {S_NOTE_NAMES, KIND_SEGMENTS},
+    [ROW_WIFI] = {S_WIFI, KIND_LINK},
+    [ROW_TOUCH] = {S_TOUCH_SCREEN, KIND_LINK},
 };
+
+// After a language change the screen is built again (every text), with the focus
+// (and the edit mode, when it came from keys) back on this row
+static int s_rebuild_row = -1;
+static bool s_rebuild_editing;
+
+static void rebuild_async(void *arg)
+{
+    gui_show(SCR_SETTINGS);
+}
+
+static void set_language(int lang, bool editing)
+{
+    if (lang == (int)i18n_lang()) return;
+    library_set_lang((uint8_t)lang);
+    i18n_set_lang((i18n_lang_t)lang);
+    s_rebuild_row = ROW_LANG;
+    s_rebuild_editing = editing;
+    lv_async_call(rebuild_async, NULL);
+}
 
 static lv_obj_t *s_row[ROW_COUNT];
 static lv_obj_t *s_right[ROW_COUNT];      // value area of each row, rebuilt by refresh()
@@ -83,6 +106,15 @@ static void segment_clicked(lv_event_t *e)
     row_t row = (row_t)(v >> 4);
     int idx = v & 15;
     app_settings_t s = *library_settings();
+    if (row == ROW_LANG) {
+        set_language(idx, false);
+        return;
+    }
+    if (row == ROW_NOTES) {
+        library_set_note_names((uint8_t)idx);
+        refresh_later();
+        return;
+    }
     if (row == ROW_HANDS) {
         static const uint8_t hands[3] = {PRACTICE_HAND_LEFT, PRACTICE_HANDS_BOTH, PRACTICE_HAND_RIGHT};
         s.hands = hands[idx];
@@ -151,7 +183,7 @@ static void chip_clicked(lv_event_t *e)
 
 static void hint_chips(lv_obj_t *box, bool editing)
 {
-    static const char *const names[3] = {"Follow", "Train", "Game"};
+    const char *const names[3] = {tr(S_MODE_FOLLOW), tr(S_MODE_TRAIN), tr(S_MODE_GAME)};
     uint8_t mask = library_hint_modes();
     for (int i = 0; i < 3; i++) {
         bool on = mask & (1 << s_hint_mode[i]);
@@ -184,27 +216,38 @@ static void refresh(void)
             stepper(box, ROW_TEMPO, buf, 52);
             break;
         case ROW_HANDS: {
-            static const char *const names[3] = {"Left", "Both", "Right"};
+            const char *const names[3] = {tr(S_SEG_LEFT), tr(S_SEG_BOTH), tr(S_SEG_RIGHT)};
             int sel = s->hands == PRACTICE_HAND_LEFT ? 0 : s->hands == PRACTICE_HAND_RIGHT ? 2 : 1;
             segments(box, ROW_HANDS, names, 3, sel);
             break;
         }
         case ROW_WAIT: toggle(box, s->wait_for_notes); break;
         case ROW_VIEW: {
-            static const char *const names[3] = {"Auto", "Score", "Roll"};
+            const char *const names[3] = {tr(S_SEG_AUTO), tr(S_SEG_SCORE), tr(S_SEG_ROLL)};
             segments(box, ROW_VIEW, names, 3, s->view);
+            break;
+        }
+        case ROW_LANG: {
+            const char *const names[LANG_COUNT] = {i18n_lang_tag(LANG_EN), i18n_lang_tag(LANG_RU),
+                                                   i18n_lang_tag(LANG_ME)};
+            segments(box, ROW_LANG, names, LANG_COUNT, i18n_lang());
+            break;
+        }
+        case ROW_NOTES: {
+            const char *const names[3] = {tr(S_SEG_AUTO), tr(S_SEG_LETTERS), tr(S_SEG_SOLFEGE)};
+            segments(box, ROW_NOTES, names, 3, library_note_names());
             break;
         }
         case ROW_COUNTIN: toggle(box, s->count_in); break;
         case ROW_AUTOPLAY: toggle(box, s->autoplay_other_hand); break;
         case ROW_HINTS: hint_chips(box, s_editing == ROW_HINTS); break;
-        case ROW_INSTRUMENT: stepper(box, ROW_INSTRUMENT, synth_patch_name(g_state.instrument), 96); break;
+        case ROW_INSTRUMENT: stepper(box, ROW_INSTRUMENT, theme_patch_name(g_state.instrument), 96); break;
         case ROW_WIFI: {
             switch (g_state.wifi_state) {
             case WIFI_STATE_UP: snprintf(buf, sizeof(buf), "%s", g_state.wifi_ip); break;
-            case WIFI_STATE_CONNECTING: snprintf(buf, sizeof(buf), "connecting"); break;
-            case WIFI_STATE_SKIPPED: snprintf(buf, sizeof(buf), "off: power"); break;
-            default: snprintf(buf, sizeof(buf), "%s", s->wifi_ssid[0] ? "set, not running" : "not set"); break;
+            case WIFI_STATE_CONNECTING: snprintf(buf, sizeof(buf), "%s", tr(S_CONNECTING)); break;
+            case WIFI_STATE_SKIPPED: snprintf(buf, sizeof(buf), "%s", tr(S_OFF_POWER)); break;
+            default: snprintf(buf, sizeof(buf), "%s", tr(s->wifi_ssid[0] ? S_SET_NOT_RUNNING : S_NOT_SET)); break;
             }
             theme_label(box, FONT_14, g_state.wifi_state == WIFI_STATE_UP ? COL_TEAL : COL_DIM, buf);
             theme_label(box, FONT_14, COL_DIM, LV_SYMBOL_RIGHT);
@@ -212,7 +255,7 @@ static void refresh(void)
         }
         case ROW_TOUCH: {
             touch_cal_t cal;
-            theme_label(box, FONT_14, COL_DIM, library_touch_cal(&cal) ? "calibrate" : "not calibrated");
+            theme_label(box, FONT_14, COL_DIM, tr(library_touch_cal(&cal) ? S_CALIBRATE : S_NOT_CALIBRATED));
             theme_label(box, FONT_14, COL_DIM, LV_SYMBOL_RIGHT);
             break;
         }
@@ -243,6 +286,8 @@ static void change(row_t row, int dir)
         break;
     }
     case ROW_VIEW: s.view = (uint8_t)((s.view + 3 + dir) % 3); break;
+    case ROW_LANG: set_language(((int)i18n_lang() + LANG_COUNT + dir) % LANG_COUNT, true); return;
+    case ROW_NOTES: library_set_note_names((uint8_t)((library_note_names() + 3 + dir) % 3)); return;
     case ROW_INSTRUMENT: {
         int n = synth_patch_count();
         gui_set_instrument((g_state.instrument + n + dir) % n);   // saves the settings itself
@@ -310,19 +355,19 @@ static void open_wifi(void)
     s_wifi_panel = theme_rect(s_scr, 0, 0, 320, 240, COL_BG, 0);
     lv_obj_add_flag(s_wifi_panel, LV_OBJ_FLAG_CLICKABLE);
 
-    s_ssid_ta = text_area(s_wifi_panel, 4, "Wi-Fi name (2.4 GHz)", s->wifi_ssid, 32);
-    s_pass_ta = text_area(s_wifi_panel, 42, "password", s->wifi_pass, 64);
+    s_ssid_ta = text_area(s_wifi_panel, 4, tr(S_WIFI_NAME), s->wifi_ssid, 32);
+    s_pass_ta = text_area(s_wifi_panel, 42, tr(S_PASSWORD), s->wifi_pass, 64);
     lv_textarea_set_password_mode(s_pass_ta, true);
 
     lv_obj_t *ok = theme_button(s_wifi_panel, COL_TEAL);
     lv_obj_set_pos(ok, 210, 4);
     lv_obj_set_size(ok, 104, 34);
-    lv_obj_center(theme_label(ok, FONT_12, COL_BG, "Save + restart"));
+    lv_obj_center(theme_label(ok, FONT_12, COL_BG, tr(S_SAVE_RESTART)));
     lv_obj_add_event_cb(ok, wifi_save_clicked, LV_EVENT_CLICKED, NULL);
     lv_obj_t *cancel = theme_button(s_wifi_panel, COL_SURFACE2);
     lv_obj_set_pos(cancel, 210, 42);
     lv_obj_set_size(cancel, 104, 34);
-    lv_obj_center(theme_label(cancel, FONT_12, COL_TEXT, "Cancel"));
+    lv_obj_center(theme_label(cancel, FONT_12, COL_TEXT, tr(S_CANCEL)));
     lv_obj_add_event_cb(cancel, wifi_cancel_clicked, LV_EVENT_CLICKED, NULL);
 
     s_kb = lv_keyboard_create(s_wifi_panel);
@@ -378,7 +423,7 @@ static void create(lv_obj_t *scr)
     s_editing = -1;
     memset(s_row, 0, sizeof(s_row));
     memset(s_right, 0, sizeof(s_right));
-    lv_obj_t *hdr = header_create(scr, "Settings", back_clicked, NULL);
+    lv_obj_t *hdr = header_create(scr, tr(S_SETTINGS), back_clicked, NULL);
     if (g_gui.song_loaded) {
         lv_obj_t *t = theme_label(hdr, FONT_12, COL_DIM, g_gui.song.title);
         lv_obj_set_width(t, 150);
@@ -407,7 +452,7 @@ static void create(lv_obj_t *scr)
         lv_obj_set_style_outline_pad(row, 1, LV_STATE_FOCUSED);
         lv_obj_set_style_border_color(row, COL_SKY, 0);
         lv_obj_add_flag(row, LV_OBJ_FLAG_SCROLL_ON_FOCUS);
-        lv_obj_t *l = theme_label(row, FONT_14, COL_TEXT, s_rows[i].label);
+        lv_obj_t *l = theme_label(row, FONT_14, COL_TEXT, tr(s_rows[i].label));
         lv_obj_align(l, LV_ALIGN_LEFT_MID, 10, 0);
         lv_obj_t *box = theme_box(row);
         lv_obj_set_size(box, LV_SIZE_CONTENT, 26);
@@ -424,7 +469,14 @@ static void create(lv_obj_t *scr)
                                     "Music symbols: Noto Music (SIL OFL). UI: LVGL.");
     lv_obj_set_width(credits, 300);
     refresh();
-    lv_group_focus_obj(s_row[ROW_TEMPO]);
+    if (s_rebuild_row >= 0) {
+        lv_group_focus_obj(s_row[s_rebuild_row]);
+        if (s_rebuild_editing) s_editing = s_rebuild_row;
+        s_rebuild_row = -1;
+        refresh();
+    } else {
+        lv_group_focus_obj(s_row[ROW_TEMPO]);
+    }
     if (g_gui.open_wifi) {
         g_gui.open_wifi = false;
         open_wifi();
@@ -487,6 +539,7 @@ static void frame(uint32_t now)
 static void leave(void)
 {
     lv_async_call_cancel(refresh_async, NULL);
+    lv_async_call_cancel(rebuild_async, NULL);
     memset(s_row, 0, sizeof(s_row));
     memset(s_right, 0, sizeof(s_right));
     s_wifi_panel = s_kb = s_ssid_ta = s_pass_ta = NULL;

@@ -59,9 +59,9 @@ static void fill_list(void)
         lv_obj_set_width(title, 200);
         lv_label_set_long_mode(title, LV_LABEL_LONG_DOT);
         lv_obj_set_pos(title, 42, 4);
-        char meta[48];
-        snprintf(meta, sizeof(meta), "%s   %d/%d   " LV_SYMBOL_BELL " %d%s", e->two_hands ? "both hands" : "right hand",
-                 e->ts_num, e->ts_den, e->bpm, e->builtin ? "" : "   uploaded");
+        char meta[96];
+        snprintf(meta, sizeof(meta), "%s   %d/%d   " LV_SYMBOL_BELL " %d%s%s", tr(e->two_hands ? S_BOTH_HANDS : S_RIGHT_HAND),
+                 e->ts_num, e->ts_den, e->bpm, e->builtin ? "" : "   ", e->builtin ? "" : tr(S_UPLOADED));
         lv_obj_set_pos(theme_label(row, FONT_10, COL_DIM, meta), 42, 23);
 
         int best = best_of(e);
@@ -73,7 +73,7 @@ static void fill_list(void)
             lv_obj_t *md = medals_create(row, history_medals(best));
             lv_obj_align(md, LV_ALIGN_BOTTOM_RIGHT, -10, -7);
         } else {
-            lv_obj_t *nb = chip_create(row, "new", FONT_12, COL_SUN, COL_BG, 18);
+            lv_obj_t *nb = chip_create(row, tr(S_NEW), FONT_12, COL_SUN, COL_BG, 18);
             lv_obj_align(nb, LV_ALIGN_RIGHT_MID, -8, 0);
         }
         lv_obj_add_event_cb(row, song_clicked, LV_EVENT_CLICKED, (void *)(intptr_t)i);
@@ -84,8 +84,9 @@ static void fill_list(void)
 
 static void mode_text(void)
 {
-    char buf[24];
-    snprintf(buf, sizeof(buf), "for %s " LV_SYMBOL_DOWN, practice_mode_name(s_mode));
+    char buf[64];
+    snprintf(buf, sizeof(buf), tr(S_FOR_MODE), theme_mode_name(s_mode));
+    strlcat(buf, " " LV_SYMBOL_DOWN, sizeof(buf));
     lv_label_set_text(s_mode_label, buf);
     lv_obj_set_style_text_color(s_mode_label, theme_mode_color(s_mode), 0);
     lv_obj_set_style_border_color(lv_obj_get_parent(s_mode_label), theme_mode_color(s_mode), 0);
@@ -105,7 +106,7 @@ static void mode_clicked(lv_event_t *e)
 static void create(lv_obj_t *scr)
 {
     lv_obj_t *back;
-    lv_obj_t *hdr = header_create(scr, "Songs", back_clicked, &back);
+    lv_obj_t *hdr = header_create(scr, tr(S_SONGS), back_clicked, &back);
     s_mode = g_gui.mode == PRACTICE_FREE ? PRACTICE_FOLLOW : g_gui.mode;
     lv_obj_t *chip = theme_button(hdr, COL_BAR);
     lv_obj_set_size(chip, LV_SIZE_CONTENT, 20);
@@ -149,11 +150,12 @@ static void create(lv_obj_t *scr)
     lv_obj_set_style_pad_column(row, 6, 0);
     lv_obj_set_pos(row, 8, 0);
     theme_label(row, FONT_14, COL_SKY, LV_SYMBOL_UPLOAD);
-    theme_label(row, FONT_12, COL_TEXT, "Add songs:");
+    theme_label(row, FONT_12, COL_TEXT, tr(S_ADD_SONGS_COLON));
     bool up = g_state.wifi_state == WIFI_STATE_UP;
-    theme_label(row, FONT_12, up ? COL_SKY : COL_DIM, up ? g_state.wifi_ip : "Wi-Fi off");
-    char cnt[24];
-    snprintf(cnt, sizeof(cnt), "%d songs  ", library_count());
+    theme_label(row, FONT_12, up ? COL_SKY : COL_DIM, up ? g_state.wifi_ip : tr(S_WIFI_OFF));
+    char cnt[48];
+    snprintf(cnt, sizeof(cnt), trn(S_N_SONGS, library_count()), (long)library_count());
+    strlcat(cnt, "  ", sizeof(cnt));
     lv_obj_t *cr = theme_box(ft);
     lv_obj_set_size(cr, LV_SIZE_CONTENT, 26);
     lv_obj_set_flex_flow(cr, LV_FLEX_FLOW_ROW);

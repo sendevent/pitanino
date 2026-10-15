@@ -3,6 +3,9 @@
 #include <string.h>
 
 #include "theme.h"
+#include "library.h"
+#include "notation.h"
+#include "synth.h"
 
 lv_color_t theme_mode_color(int mode)
 {
@@ -23,10 +26,43 @@ lv_color_t theme_note_color(int pitch)
     return lv_color_hex(pc_col[((pitch % 12) + 12) % 12]);
 }
 
+bool theme_solfege(void)
+{
+    uint8_t m = library_note_names();
+    return m == LIBRARY_NOTES_SOLFEGE || (m == LIBRARY_NOTES_AUTO && i18n_lang() == LANG_RU);
+}
+
 const char *theme_note_letter(int pitch)
 {
-    static const char *const names[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
-    return names[((pitch % 12) + 12) % 12];
+    return i18n_pc_name(pitch, theme_solfege(), true);
+}
+
+void theme_note_name(uint8_t pitch, int8_t key_fifths, bool with_octave, bool short_form, char *out, size_t len)
+{
+    char spelled[8];
+    notation_name(pitch, key_fifths, spelled, sizeof(spelled));
+    i18n_note_name(spelled, theme_solfege(), with_octave, short_form, out, len);
+}
+
+const char *theme_mode_caps(int mode)
+{
+    static const i18n_str_t ids[4] = {S_MODE_FREE_CAPS, S_MODE_FOLLOW_CAPS, S_MODE_TRAIN_CAPS, S_MODE_GAME_CAPS};
+    return tr(ids[(unsigned)mode < 4 ? mode : 0]);
+}
+
+const char *theme_patch_name(int idx)
+{
+    static const i18n_str_t ids[] = {S_PATCH_GRAND, S_PATCH_FM_PIANO, S_PATCH_ORGAN, S_PATCH_BELLS,
+                                     S_PATCH_FLUTE, S_PATCH_CHIP, S_PATCH_STRINGS};
+    int id = synth_patch_id(idx);   // the available list skips the piano without its samples
+    if (id >= 0 && id < (int)(sizeof(ids) / sizeof(ids[0]))) return tr(ids[id]);
+    return synth_patch_name(idx);
+}
+
+const char *theme_mode_name(int mode)
+{
+    static const i18n_str_t ids[4] = {S_MODE_FREE, S_MODE_FOLLOW, S_MODE_TRAIN, S_MODE_GAME};
+    return tr(ids[(unsigned)mode < 4 ? mode : 0]);
 }
 
 lv_obj_t *theme_box(lv_obj_t *parent)

@@ -4,6 +4,7 @@
 // keep holding and when to let go.
 
 #include <math.h>
+#include <stdio.h>
 #include <string.h>
 
 #include "notation.h"
@@ -12,7 +13,7 @@
 
 #define BEAT_PX      36
 #define HIT_X        95
-#define GUTTER_W     28
+#define GUTTER_MIN   28                   // lane names; wider for long (solfège) names
 #define MAX_LANES    15
 #define LANE_H_MAX   30
 #define BAR_H_MAX    20
@@ -23,7 +24,9 @@ typedef struct {
     uint8_t lane_pitch[MAX_LANES];    // high to low
     int8_t lane_of[128];              // pitch -> lane, -1 if not shown
     int n_lanes;
-    char names[MAX_LANES][6];
+    int gutter_w;
+    char names[MAX_LANES][16];            // gutter: "F#4" / "Фа#4"
+    char labels[MAX_LANES][16];           // on the bars: "F#" / "Фа#"
 } roll_ctx_t;
 
 static lv_color_t done_color(const practice_t *run, uint32_t i)
@@ -68,7 +71,7 @@ static void draw_cb(lv_event_t *e)
     for (int l = 0; l < c->n_lanes; l++) {
         int y = top + l * lane_h;
         lv_color_t bg = cur_lane[l] ? COL_SURFACE : (l % 2 ? lv_color_hex(0x121736) : lv_color_hex(0x151A3D));
-        view_fill(layer, ox + GUTTER_W, y, ox + w - 1, y + lane_h - 1, bg, 0);
+        view_fill(layer, ox + c->gutter_w, y, ox + w - 1, y + lane_h - 1, bg, 0);
     }
 
     int32_t pos = practice_position(run);
@@ -82,7 +85,7 @@ static void draw_cb(lv_event_t *e)
         int len = (int)(n->dur * ppt) - 4;
         if (len < bar_h) len = bar_h;
         int x2 = x1 + len;
-        if (x2 < GUTTER_W) continue;
+        if (x2 < c->gutter_w) continue;
         int l = c->lane_of[n->pitch];
         if (l < 0) continue;
         int y = top + l * lane_h + (lane_h - bar_h) / 2;
@@ -105,7 +108,7 @@ static void draw_cb(lv_event_t *e)
             view_fill(layer, ox + x1, y, ox + x2, y + bar_h - 1, done_color(run, i), r);
         }
         if (len >= 16 && bar_h >= 12) {
-            char nm[3] = {c->names[l][0], c->names[l][1] == '#' || c->names[l][1] == 'b' ? c->names[l][1] : 0, 0};
+            const char *nm = c->labels[l];
             bool upcoming = pn->state == NOTE_PENDING;
             lv_color_t tc = upcoming ? COL_DIM : COL_BG;
             if (upcoming) {
@@ -113,24 +116,25 @@ static void draw_cb(lv_event_t *e)
                     if (next[k] == i) tc = COL_TEXT;
                 }
             }
-            int tx = x1 + 4 < GUTTER_W + 2 ? GUTTER_W + 2 : x1 + 4;
-            view_text(layer, nm, ox + tx, y + (bar_h - FONT_12->line_height) / 2, 16 + 2, FONT_12, tc,
+            int tx = x1 + 4 < c->gutter_w + 2 ? c->gutter_w + 2 : x1 + 4;
+            int lw = len - 6 < 30 ? len - 6 : 30;      // solfège names are wider than letters
+            view_text(layer, nm, ox + tx, y + (bar_h - FONT_12->line_height) / 2, lw < 18 ? 18 : lw, FONT_12, tc,
                       LV_TEXT_ALIGN_CENTER);
         }
     }
 
     // Gutter with the note names (the next note's lane in sun), over bars passing it
-    view_fill(layer, ox, oy, ox + GUTTER_W - 1, oy + h - 1, COL_BAR, 0);
+    view_fill(layer, ox, oy, ox + c->gutter_w - 1, oy + h - 1, COL_BAR, 0);
     for (int l = 0; l < c->n_lanes && lane_h >= 10; l++) {
         int y = top + l * lane_h;
-        view_text(layer, c->names[l], ox + 2, y + (lane_h - FONT_10->line_height) / 2, GUTTER_W - 4, FONT_10,
+        view_text(layer, c->names[l], ox + 2, y + (lane_h - FONT_10->line_height) / 2, c->gutter_w - 4, FONT_10,
                   cur_lane[l] ? COL_SUN : COL_DIM, LV_TEXT_ALIGN_LEFT);
     }
     // Keys held right now: a sun mark at the lane's edge
     for (int l = 0; l < c->n_lanes; l++) {
         if (!held_lane[l]) continue;
         int y = top + l * lane_h + (lane_h - bar_h) / 2;
-        view_fill(layer, ox + GUTTER_W, y, ox + GUTTER_W + 3, y + bar_h - 1, COL_SUN, 2);
+        view_fill(layer, ox + c->gutter_w, y, ox + c->gutter_w + 3, y + bar_h - 1, COL_SUN, 2);
     }
 
     // Hit line with a knob on top
@@ -140,7 +144,9 @@ static void draw_cb(lv_event_t *e)
     // Keep holding / let go
     if (held_idx >= 0) {
         int v = practice_length_verdict(run, (uint32_t)held_idx);
-        const char *t = v < 0 ? LV_SYMBOL_BELL " keep holding..." : v == 0 ? LV_SYMBOL_OK " let go!" : "too long!";
+        char t[48];
+        snprintf(t, sizeof(t), "%s%s", v < 0 ? LV_SYMBOL_BELL " " : v == 0 ? LV_SYMBOL_OK " " : "",
+                 tr(v < 0 ? S_KEEP_HOLDING : v == 0 ? S_LET_GO : S_TOO_LONG));
         lv_color_t fg = v < 0 ? COL_TEXT : COL_BG;
         lv_color_t bg = v < 0 ? COL_SURFACE : v == 0 ? COL_TEAL : COL_CORAL;
         int cw = view_text_width(t, FONT_12) + 18;
@@ -161,6 +167,7 @@ lv_obj_t *roll_view_create(lv_obj_t *parent, int x, int y, int w, int h, const s
     if (!c) return NULL;
     memset(c, 0, sizeof(*c));
     memset(c->lane_of, -1, sizeof(c->lane_of));
+    c->gutter_w = GUTTER_MIN;
     c->common.song = song;
     c->common.run = run;
     c->common.px_per_tick = (double)BEAT_PX / SONG_PPQ;
@@ -180,7 +187,10 @@ lv_obj_t *roll_view_create(lv_obj_t *parent, int x, int y, int w, int h, const s
     for (int i = skip; i < n && c->n_lanes < MAX_LANES; i++) {
         c->lane_pitch[c->n_lanes] = list[i];
         c->lane_of[list[i]] = (int8_t)c->n_lanes;
-        notation_name(list[i], song->key_fifths, c->names[c->n_lanes], sizeof(c->names[0]));
+        theme_note_name(list[i], song->key_fifths, true, true, c->names[c->n_lanes], sizeof(c->names[0]));
+        theme_note_name(list[i], song->key_fifths, false, true, c->labels[c->n_lanes], sizeof(c->labels[0]));
+        int nw = view_text_width(c->names[c->n_lanes], FONT_10) + 6;
+        if (nw > c->gutter_w) c->gutter_w = nw;
         c->n_lanes++;
     }
     lv_obj_t *o = lv_obj_create(parent);

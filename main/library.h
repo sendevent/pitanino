@@ -81,6 +81,15 @@ esp_err_t library_settings_save(const app_settings_t *s);
 uint8_t library_hint_modes(void);
 esp_err_t library_set_hint_modes(uint8_t mask);
 
+// UI language (i18n_lang_t) and note names (LIBRARY_NOTES_*), own NVS keys
+#define LIBRARY_NOTES_AUTO     0       // solfège for Russian, letters otherwise
+#define LIBRARY_NOTES_LETTERS  1
+#define LIBRARY_NOTES_SOLFEGE  2
+uint8_t library_lang(void);
+esp_err_t library_set_lang(uint8_t lang);
+uint8_t library_note_names(void);
+esp_err_t library_set_note_names(uint8_t mode);
+
 // Touch calibration (own NVS key); false when the panel was never calibrated
 bool library_touch_cal(touch_cal_t *out);
 esp_err_t library_touch_cal_save(const touch_cal_t *cal);

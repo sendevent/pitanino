@@ -3,6 +3,7 @@
 #pragma once
 
 #include "lvgl.h"
+#include "i18n.h"
 
 // ---- surfaces
 #define COL_BG          lv_color_hex(0x0F1330)   // screen background
@@ -42,11 +43,18 @@
 #define COL_MASCOT_FEET lv_color_hex(0x22A88E)
 #define COL_CHEEK       lv_color_hex(0xFF8FB8)
 
-#define FONT_10  (&lv_font_montserrat_10)   // units, meta, key labels
-#define FONT_12  (&lv_font_montserrat_12)   // status bar, descriptions, counters, chips
-#define FONT_14  (&lv_font_montserrat_14)   // list titles, settings, secondary buttons
-#define FONT_16  (&lv_font_montserrat_16)   // greeting, tile and header titles, primary button
-#define FONT_20  (&lv_font_montserrat_20)   // hero titles, summary %, stat values
+// Montserrat with Cyrillic and the Montenegrin letters (tools/gen_fonts.sh); 24 and 28
+// show digits only and are LVGL's built-in ones
+LV_FONT_DECLARE(pyt_montserrat_10)
+LV_FONT_DECLARE(pyt_montserrat_12)
+LV_FONT_DECLARE(pyt_montserrat_14)
+LV_FONT_DECLARE(pyt_montserrat_16)
+LV_FONT_DECLARE(pyt_montserrat_20)
+#define FONT_10  (&pyt_montserrat_10)   // units, meta, key labels
+#define FONT_12  (&pyt_montserrat_12)   // status bar, descriptions, counters, chips
+#define FONT_14  (&pyt_montserrat_14)   // list titles, settings, secondary buttons
+#define FONT_16  (&pyt_montserrat_16)   // greeting, tile and header titles, primary button
+#define FONT_20  (&pyt_montserrat_20)   // hero titles, summary %, stat values
 #define FONT_24  (&lv_font_montserrat_24)   // Free-play timer
 #define FONT_28  (&lv_font_montserrat_28)   // count-in numbers
 
@@ -54,8 +62,20 @@
 lv_color_t theme_mode_color(int mode);
 // Colour of a note name (pitch class; sharps/flats take their letter's colour)
 lv_color_t theme_note_color(int pitch);
-// Letter of a pitch for pills and key labels ("C", "C#", ...)
+// Short name of a pitch for pills and key labels ("C", "C#" or "До", "Со#"...),
+// as the note-name setting says
 const char *theme_note_letter(int pitch);
+// Name of a pitch spelled in the key, e.g. "F#4" / "Фа#4" (with_octave false: "F#");
+// short_form: two-letter solfège names
+void theme_note_name(uint8_t pitch, int8_t key_fifths, bool with_octave, bool short_form, char *out, size_t len);
+// Solfège names (Do Re Mi) instead of letters
+bool theme_solfege(void);
+// The upper-case status-bar name of a practice mode
+const char *theme_mode_caps(int mode);
+// The name of a practice mode ("Follow"...)
+const char *theme_mode_name(int mode);
+// The name of a sound (synth patch) in the UI language
+const char *theme_patch_name(int idx);
 
 // A plain container: no padding, border, scrolling or background
 lv_obj_t *theme_box(lv_obj_t *parent);

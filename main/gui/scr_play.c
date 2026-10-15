@@ -170,10 +170,10 @@ static void octave_advice(uint8_t pitch)
     s_oct_off = oct;
     if (s_oct_count < OCTAVE_ADVICE_AFTER) return;
     {
-        char name[8], buf[56];
-        notation_name(pitch, r->song->key_fifths, name, sizeof(name));
-        snprintf(buf, sizeof(buf), "%s is %d octave%s too %s: press OCTAVE %s", name, oct < 0 ? -oct : oct,
-                 oct == 1 || oct == -1 ? "" : "s", oct > 0 ? "high" : "low", oct > 0 ? "-" : "+");
+        char name[16], buf[128];
+        long n = oct < 0 ? -oct : oct;
+        theme_note_name(pitch, r->song->key_fifths, true, false, name, sizeof(name));
+        snprintf(buf, sizeof(buf), trn(oct > 0 ? S_OCTAVE_HIGH : S_OCTAVE_LOW, n), name, n);
         theme_set_text(lv_obj_get_child(s_oct_toast, 0), buf);
         lv_obj_remove_flag(s_oct_toast, LV_OBJ_FLAG_HIDDEN);
         lv_obj_move_foreground(s_oct_toast);
@@ -242,8 +242,10 @@ static void strip_long_pressed(lv_event_t *e)
     s_hints = !s_hints;
     view_set_hints(s_view, s_hints);
     if (s_hint_toast) {
-        theme_set_text(lv_obj_get_child(s_hint_toast, 0), s_hints ? LV_SYMBOL_EYE_OPEN "  key hints on"
-                                                                  : LV_SYMBOL_EYE_CLOSE "  key hints off");
+        char t[48];
+        snprintf(t, sizeof(t), "%s  %s", s_hints ? LV_SYMBOL_EYE_OPEN : LV_SYMBOL_EYE_CLOSE,
+                 tr(s_hints ? S_HINTS_ON : S_HINTS_OFF));
+        theme_set_text(lv_obj_get_child(s_hint_toast, 0), t);
         lv_obj_remove_flag(s_hint_toast, LV_OBJ_FLAG_HIDDEN);
         lv_obj_move_foreground(s_hint_toast);
         s_hint_toast_ms = gui_now_ms();
@@ -285,12 +287,12 @@ static void create_free(lv_obj_t *scr)
 
     s_time = theme_label(scr, FONT_24, COL_TEXT, "0:00");
     lv_obj_align(s_time, LV_ALIGN_TOP_RIGHT, -6, 24);
-    lv_obj_t *tl = theme_label(scr, FONT_10, COL_DIM, "playing time");
+    lv_obj_t *tl = theme_label(scr, FONT_10, COL_DIM, tr(S_PLAYING_TIME));
     lv_obj_align(tl, LV_ALIGN_TOP_RIGHT, -6, 54);
 
     // Tiles: notes, notes per minute, soft-loud range
-    stat_tile(scr, 6, 76, 99, 48, "0", "notes", &s_notes);
-    stat_tile(scr, 111, 76, 99, 48, "0", "notes / min", &s_rate);
+    stat_tile(scr, 6, 76, 99, 48, "0", tr(S_NOTES), &s_notes);
+    stat_tile(scr, 111, 76, 99, 48, "0", tr(S_NOTES_PER_MIN), &s_rate);
     lv_obj_t *t3 = theme_rect(scr, 216, 76, 98, 48, COL_SURFACE, 8);
     s_vel_lo = theme_label(t3, FONT_10, COL_DIM, "");
     lv_obj_set_pos(s_vel_lo, 8, 5);
@@ -299,11 +301,11 @@ static void create_free(lv_obj_t *scr)
     theme_rect(t3, 8, 20, 82, 5, COL_LINE, 3);
     s_vel_bar = theme_rect(t3, 8, 20, 0, 5, COL_TEAL, 3);
     lv_obj_add_flag(s_vel_bar, LV_OBJ_FLAG_HIDDEN);
-    lv_obj_t *cap = theme_label(t3, FONT_12, COL_DIM, "soft - loud");
+    lv_obj_t *cap = theme_label(t3, FONT_12, COL_DIM, tr(S_SOFT_LOUD));
     lv_obj_align(cap, LV_ALIGN_BOTTOM_LEFT, 8, -4);
 
     // Last notes, newest on the right
-    lv_obj_set_pos(theme_label(scr, FONT_10, COL_DIM, "last notes"), 8, 128);
+    lv_obj_set_pos(theme_label(scr, FONT_10, COL_DIM, tr(S_LAST_NOTES)), 8, 128);
     for (int i = 0; i < LAST_NOTES; i++) {
         lv_obj_t *c = theme_rect(scr, 9 + i * 34, 143, 30, 26, COL_SURFACE, 7);
         lv_obj_set_style_outline_color(c, COL_TEXT, 0);
@@ -322,7 +324,7 @@ static void create_free(lv_obj_t *scr)
     for (int i = 0; i < 3; i++) lv_obj_set_style_text_color(s_bottom.l[i], COL_DIM, 0);
     lv_obj_set_style_text_font(s_bottom.right, FONT_12, 0);
     lv_obj_set_style_text_color(s_bottom.right, COL_TEXT, 0);
-    lv_label_set_text(s_bottom.right, "hold BOOT to finish");
+    lv_label_set_text(s_bottom.right, tr(S_HOLD_BOOT));
 }
 
 static void create_countin(lv_obj_t *scr, const song_t *song)
@@ -335,7 +337,7 @@ static void create_countin(lv_obj_t *scr, const song_t *song)
     lv_obj_set_flex_align(row, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_set_style_pad_column(row, 10, 0);
     mascot_create(row, 0, 0, 26);
-    theme_label(row, FONT_20, COL_TEXT, "Get ready!");
+    theme_label(row, FONT_20, COL_TEXT, tr(S_GET_READY));
     lv_obj_align(row, LV_ALIGN_TOP_MID, 0, 6);
 
     s_beats = song->ts_num < 2 ? 2 : song->ts_num > 6 ? 6 : song->ts_num;
@@ -357,11 +359,10 @@ static void create_countin(lv_obj_t *scr, const song_t *song)
     s_shown_beat = -2;
 
     // First note and hand
-    char nm[8] = "";
+    char nm[16] = "";
     for (uint32_t i = 0; i < song->n_notes; i++) {
         if (run()->notes[i].state == NOTE_SKIPPED) continue;
-        notation_name(song->notes[i].pitch, song->key_fifths, nm, sizeof(nm));
-        nm[nm[1] == '#' || nm[1] == 'b' ? 2 : 1] = '\0';
+        theme_note_name(song->notes[i].pitch, song->key_fifths, false, false, nm, sizeof(nm));
         break;
     }
     lv_obj_t *fr = theme_box(s_countin);
@@ -369,16 +370,16 @@ static void create_countin(lv_obj_t *scr, const song_t *song)
     lv_obj_set_flex_flow(fr, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(fr, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_set_style_pad_column(fr, 8, 0);
-    theme_label(fr, FONT_14, COL_DIM, "first note");
+    theme_label(fr, FONT_14, COL_DIM, tr(S_FIRST_NOTE));
     if (nm[0]) chip_create(fr, nm, FONT_14, COL_SKY, COL_TEXT, 22);
     const library_song_t *e = library_get(g_gui.song_idx);
     uint8_t hands = run()->cfg.hands;
-    theme_label(fr, FONT_14, COL_TEXT, !(e && e->two_hands) ? "" : hands == PRACTICE_HAND_RIGHT ? "right hand" :
-                                       hands == PRACTICE_HAND_LEFT ? "left hand" : "both hands");
+    theme_label(fr, FONT_14, COL_TEXT, !(e && e->two_hands) ? "" : tr(hands == PRACTICE_HAND_RIGHT ? S_RIGHT_HAND :
+                                       hands == PRACTICE_HAND_LEFT ? S_LEFT_HAND : S_BOTH_HANDS));
     lv_obj_align(fr, LV_ALIGN_TOP_MID, 0, 108);
 
-    char info[64];
-    snprintf(info, sizeof(info), "%d/%d  -  tempo %d  -  back to stop", song->ts_num, song->ts_den,
+    char info[96];
+    snprintf(info, sizeof(info), tr(S_COUNTIN_INFO), song->ts_num, song->ts_den,
              (int)(song_bpm(song) * set->tempo_pct / 100.0f + 0.5f));
     lv_obj_t *il = theme_label(s_countin, FONT_10, COL_DIM, info);
     lv_obj_align(il, LV_ALIGN_TOP_MID, 0, 138);
@@ -401,12 +402,7 @@ static void create(lv_obj_t *scr)
     s_hints = false;
     memset(s_down, 0, sizeof(s_down));
 
-    char mode_name[16];
-    snprintf(mode_name, sizeof(mode_name), "%s", practice_mode_name(mode));
-    for (char *p = mode_name; *p; p++) {
-        if (*p >= 'a' && *p <= 'z') *p -= 32;
-    }
-    status_bar_create(&s_bar, scr, mode_name, theme_mode_color(mode), song ? song->title : "");
+    status_bar_create(&s_bar, scr, theme_mode_caps(mode), theme_mode_color(mode), song ? song->title : "");
     lv_obj_remove_flag(s_bar.wifi, LV_OBJ_FLAG_CLICKABLE);    // a tap on the bar ends the run instead
     lv_obj_add_flag(s_bar.bar, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(s_bar.bar, bar_clicked, LV_EVENT_CLICKED, NULL);
@@ -426,7 +422,7 @@ static void create(lv_obj_t *scr)
     bool skipped = false;
     for (uint32_t i = 0; song && i < song->n_notes && !skipped; i++) skipped = run()->notes[i].state == NOTE_SKIPPED;
     if (skipped && set->autoplay_other_hand && mode != PRACTICE_GAME) {
-        view_set_legend(s_view, run()->cfg.hands == PRACTICE_HAND_RIGHT ? "left hand: auto" : "right hand: auto");
+        view_set_legend(s_view, tr(run()->cfg.hands == PRACTICE_HAND_RIGHT ? S_LEFT_AUTO : S_RIGHT_AUTO));
     }
 
     int lo, hi;
@@ -508,9 +504,9 @@ static void update_keys(const practice_t *r)
 static void slider_text(char *buf, size_t len)
 {
     if (g_state.slider_pct >= 0) {
-        snprintf(buf, len, "%s   " LV_SYMBOL_KEYBOARD " %d%%", synth_patch_name(g_state.instrument), g_state.slider_pct);
+        snprintf(buf, len, "%s   " LV_SYMBOL_KEYBOARD " %d%%", theme_patch_name(g_state.instrument), g_state.slider_pct);
     } else {
-        snprintf(buf, len, "%s", synth_patch_name(g_state.instrument));
+        snprintf(buf, len, "%s", theme_patch_name(g_state.instrument));
     }
 }
 
@@ -521,8 +517,8 @@ static void frame_free(const practice_t *r)
     uint32_t s = st->elapsed_ms / 1000;
     snprintf(buf, sizeof(buf), "%lu:%02lu", (unsigned long)(s / 60), (unsigned long)(s % 60));
     theme_set_text(s_time, buf);
-    theme_set_text(s_instr_name, synth_patch_name(g_state.instrument));
-    snprintf(buf, sizeof(buf), "sound %d of %d", g_state.instrument + 1, synth_patch_count());
+    theme_set_text(s_instr_name, theme_patch_name(g_state.instrument));
+    snprintf(buf, sizeof(buf), tr(S_SOUND_N_OF), g_state.instrument + 1, synth_patch_count());
     theme_set_text(s_instr_count, buf);
     snprintf(buf, sizeof(buf), "%lu", (unsigned long)st->keys);
     theme_set_text(s_notes, buf);
@@ -554,13 +550,21 @@ static void frame_free(const practice_t *r)
             }
         }
     }
-    snprintf(buf, sizeof(buf), "voices %d", g_state.active_voices);
+    snprintf(buf, sizeof(buf), tr(S_VOICES), g_state.active_voices);
     theme_set_text(s_bottom.l[0], buf);
     snprintf(buf, sizeof(buf), "cpu %d%%", g_state.cpu_pct);
     theme_set_text(s_bottom.l[1], buf);
     if (g_state.slider_pct >= 0) snprintf(buf, sizeof(buf), LV_SYMBOL_KEYBOARD " %d%%", g_state.slider_pct);
     else buf[0] = '\0';
-    theme_set_text(s_bottom.l[2], g_state.sustain ? "pedal" : buf);
+    theme_set_text(s_bottom.l[2], g_state.sustain ? tr(S_PEDAL) : buf);
+}
+
+// "• short 3": a bullet and a counter text
+static void bullet(char *buf, size_t len, i18n_str_t id, uint32_t n)
+{
+    char t[48];
+    snprintf(t, sizeof(t), tr(id), (unsigned long)n);
+    snprintf(buf, len, LV_SYMBOL_BULLET " %s", t);
 }
 
 static void frame_countin(int32_t pos)
@@ -610,7 +614,8 @@ static void frame(uint32_t now)
     if (s_countin) {
         if (pos < 0) {
             frame_countin(pos);
-            theme_set_text(s_bottom.l[0], s_countin_bars == 2 ? "count-in  -  2 bars" : "count-in  -  1 bar");
+            snprintf(buf, sizeof(buf), trn(S_COUNTIN_BARS, s_countin_bars), (long)s_countin_bars);
+            theme_set_text(s_bottom.l[0], buf);
             slider_text(buf, sizeof(buf));
             theme_set_text(s_bottom.right, buf);
             return;
@@ -628,34 +633,34 @@ static void frame(uint32_t now)
         status_bar_set_lives(&s_bar, st->lives);
         if (st->missed > s_seen_missed) game_view_feedback(s_view, false, 0, -1);
         s_seen_missed = st->missed;
-        snprintf(buf, sizeof(buf), "hits %lu", (unsigned long)st->hit);
+        snprintf(buf, sizeof(buf), tr(S_HITS_N), (unsigned long)st->hit);
         theme_set_text(s_bottom.l[0], buf);
         theme_set_text_color(s_bottom.l[0], COL_TEAL);
-        snprintf(buf, sizeof(buf), "missed %lu", (unsigned long)st->missed);
+        snprintf(buf, sizeof(buf), tr(S_MISSED_N), (unsigned long)st->missed);
         theme_set_text(s_bottom.l[1], buf);
         theme_set_text_color(s_bottom.l[1], COL_RED);
-        snprintf(buf, sizeof(buf), "streak %lu", (unsigned long)st->streak);
+        snprintf(buf, sizeof(buf), tr(S_STREAK_N), (unsigned long)st->streak);
         theme_set_text(s_bottom.l[2], buf);
-        theme_set_text(s_bottom.right, synth_patch_name(g_state.instrument));
+        theme_set_text(s_bottom.right, theme_patch_name(g_state.instrument));
     } else if (r->cfg.mode == PRACTICE_TRAIN) {
-        snprintf(buf, sizeof(buf), LV_SYMBOL_BULLET " short %lu", (unsigned long)st->dur_short);
+        bullet(buf, sizeof(buf), S_SHORT_N, st->dur_short);
         theme_set_text(s_bottom.l[0], buf);
         theme_set_text_color(s_bottom.l[0], COL_SUN);
-        snprintf(buf, sizeof(buf), LV_SYMBOL_BULLET " right %lu", (unsigned long)st->dur_good);
+        bullet(buf, sizeof(buf), S_RIGHT_N, st->dur_good);
         theme_set_text(s_bottom.l[1], buf);
         theme_set_text_color(s_bottom.l[1], COL_TEAL);
-        snprintf(buf, sizeof(buf), LV_SYMBOL_BULLET " long %lu", (unsigned long)st->dur_long);
+        bullet(buf, sizeof(buf), S_LONG_N, st->dur_long);
         theme_set_text(s_bottom.l[2], buf);
         theme_set_text_color(s_bottom.l[2], COL_CORAL);
-        snprintf(buf, sizeof(buf), "bar %lu/%lu", (unsigned long)cur, (unsigned long)bars);
+        snprintf(buf, sizeof(buf), tr(S_BAR_N), (unsigned long)cur, (unsigned long)bars);
         theme_set_text(s_bottom.right, buf);
     } else {
-        snprintf(buf, sizeof(buf), "bar %lu/%lu", (unsigned long)cur, (unsigned long)bars);
+        snprintf(buf, sizeof(buf), tr(S_BAR_N), (unsigned long)cur, (unsigned long)bars);
         theme_set_text(s_bottom.l[0], buf);
-        snprintf(buf, sizeof(buf), "right %lu", (unsigned long)st->hit);
+        snprintf(buf, sizeof(buf), tr(S_RIGHT_N), (unsigned long)st->hit);
         theme_set_text(s_bottom.l[1], buf);
         theme_set_text_color(s_bottom.l[1], COL_TEAL);
-        snprintf(buf, sizeof(buf), "missed %lu", (unsigned long)(st->missed + st->wrong));
+        snprintf(buf, sizeof(buf), tr(S_MISSED_N), (unsigned long)(st->missed + st->wrong));
         theme_set_text(s_bottom.l[2], buf);
         theme_set_text_color(s_bottom.l[2], COL_RED);
         slider_text(buf, sizeof(buf));

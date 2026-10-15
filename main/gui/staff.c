@@ -10,6 +10,9 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "esp_heap_caps.h"
+#include "misc/lv_area_private.h"    // lv_area_intersect (clip for the band)
+
 #include "notation.h"
 #include "glyphs.h"
 #include "theme.h"
@@ -23,6 +26,10 @@
 #define HEAD_H       7
 #define PROGRESS_H   3
 #define CHIP_H       16
+#define SCORE_MARGIN 16                     // cache: room left of the first note (accidentals)
+#define SCORE_MAX_W  10000                  // cache: longer songs (> 3 MB) are drawn directly
+#define SCORE_MAX_NOTES 3000                // cache: denser ones too (slow to build)
+#define SLICE_W      320                    // cache: built in slices this wide
 
 typedef struct {
     view_common_t common;
@@ -31,6 +38,7 @@ typedef struct {
     uint8_t *acc;                           // accidental to print per note (bar-aware), worked out once
     notation_stem_t *stems;                 // stem direction, length and beams per note
     int content_x;                          // notes are clipped left of this (after clef, key, time)
+    lv_draw_buf_t *score, *head;            // cache: the song in plain ink, the clef area (PSRAM)
 } staff_ctx_t;
 
 // --------------------------------------------------------------------------- shared
@@ -139,6 +147,7 @@ void view_text(lv_layer_t *layer, const char *t, int x, int y, int w, const lv_f
     d.font = font;
     d.color = c;
     d.align = align;
+    d.flag = LV_TEXT_FLAG_EXPAND;   // one line: a name a bit wider than its box must not wrap
     lv_area_t a = {x, y, x + w - 1, y + font->line_height};
     lv_draw_label(layer, &d, &a);
 }
@@ -172,15 +181,15 @@ void view_next_names(const practice_t *run, char *out, size_t len)
 {
     uint32_t idx[6];
     int n = view_next_notes(run, idx, 6);
-    strlcpy(out, n ? "play" : "", len);
+    strlcpy(out, n ? tr(S_PLAY) : "", len);
     for (int k = 0; k < n; k++) {
-        char nm[8], word[12];
-        notation_name(run->song->notes[idx[k]].pitch, run->song->key_fifths, nm, sizeof(nm));
-        nm[nm[1] == '#' || nm[1] == 'b' ? 2 : 1] = '\0';   // letter (+ accidental), no octave
+        char nm[16], word[20];
+        theme_note_name(run->song->notes[idx[k]].pitch, run->song->key_fifths, false, false, nm, sizeof(nm));
         snprintf(word, sizeof(word), " %s", nm);
         // The same name in two octaves is said once
         const char *f = strstr(out, word);
         if (f && (f[strlen(word)] == ' ' || f[strlen(word)] == '\0')) continue;
+        if (strlen(out) + strlen(word) >= len) break;   // whole names only (UTF-8 must not be cut)
         strlcat(out, word, len);
     }
 }
@@ -304,76 +313,78 @@ static void draw_note(lv_layer_t *layer, const staff_ctx_t *c, int ox, int oy, u
     }
 }
 
-static void draw_cb(lv_event_t *e)
+// --------------------------------------------------------------------------- picture parts
+
+static void staff_lines(lv_layer_t *layer, const staff_ctx_t *c, int x1, int x2, int oy)
 {
-    lv_obj_t *obj = lv_event_get_target(e);
-    lv_layer_t *layer = lv_event_get_layer(e);
-    const staff_ctx_t *c = lv_obj_get_user_data(obj);
-    if (!c || !c->common.song) return;
-    lv_area_t a;
-    lv_obj_get_coords(obj, &a);
-    int ox = a.x1, oy = a.y1, w = lv_area_get_width(&a), h = lv_area_get_height(&a);
-    const song_t *s = c->common.song;
-    const practice_t *run = c->common.run;
-    int32_t pos = practice_position(run);
-
-    view_fill(layer, ox, oy, ox + w - 1, oy + h - 1, COL_PAPER, 0);
-    // Progress through the song
-    view_fill(layer, ox, oy, ox + w - 1, oy + PROGRESS_H - 1, lv_color_hex(0xE6DFCB), 0);
-    if (pos > 0 && s->length) {
-        int pw = (int)((int64_t)w * (pos > (int32_t)s->length ? (int32_t)s->length : pos) / s->length);
-        if (pw > 0) view_fill(layer, ox, oy, ox + pw - 1, oy + PROGRESS_H - 1, COL_SKY, 0);
-    }
-    // Play line band behind everything
-    view_fill(layer, ox + PLAYHEAD_X - BAND_W / 2 + 4, oy + PROGRESS_H, ox + PLAYHEAD_X + BAND_W / 2 + 4, oy + h - 1,
-              COL_PAPER_BAND, 0);
-
-    int nstaves = c->two_staves ? 2 : 1;
-    for (int st = 0; st < nstaves; st++) {
+    for (int st = 0; st < (c->two_staves ? 2 : 1); st++) {
         for (int k = 0; k < 5; k++) {
             int y = oy + c->top[st] + k * GAP;
-            line(layer, ox + 6, y, ox + w - 1, y, COL_STAFF, 1);
+            line(layer, x1, y, x2, y, COL_STAFF, 1);
         }
     }
-    int sys_y1 = oy + c->top[0], sys_y2 = oy + c->top[nstaves - 1] + 4 * GAP;
+}
 
-    // Bar lines
+// Bar lines whose x (view coords, for position pos) lies in [x_lo, x_hi]
+static void bar_lines(lv_layer_t *layer, const staff_ctx_t *c, int ox, int oy, int32_t pos, int x_lo, int x_hi)
+{
+    const song_t *s = c->common.song;
+    int nstaves = c->two_staves ? 2 : 1;
+    int sys_y1 = oy + c->top[0], sys_y2 = oy + c->top[nstaves - 1] + 4 * GAP;
     uint32_t bar = song_ticks_per_bar(s);
     if (bar == 0) bar = SONG_PPQ * 4;
-    int32_t first_bar = pos > 0 ? pos - pos % (int32_t)bar - (int32_t)bar : 0;
-    for (int32_t t = first_bar; t <= (int32_t)s->length; t += bar) {
-        int x = note_x(pos, (uint32_t)t) - 4;
-        if (x < c->content_x) continue;
-        if (x > w) break;
-        line(layer, ox + x, sys_y1, ox + x, sys_y2, COL_INK, t == (int32_t)s->length ? 3 : 1);
+    for (uint32_t t = 0; t <= s->length; t += bar) {
+        int x = note_x(pos, t) - 4;
+        if (x < x_lo) continue;
+        if (x > x_hi) break;
+        line(layer, ox + x, sys_y1, ox + x, sys_y2, COL_INK, t == s->length ? 3 : 1);
     }
+}
 
-    // Notes in view (sorted by start: stop at the first one beyond the right edge).
-    // A beam reaches to the next note, so a note just left of the clef area still draws.
+typedef enum {
+    NOTES_ALL,           // every note in [x_lo, x_hi], in its colour
+    NOTES_COLOURED,      // only notes whose look differs from plain ink (the cache has those)
+} notes_filter_t;
+
+static void notes(lv_layer_t *layer, const staff_ctx_t *c, int ox, int oy, int32_t pos, int x_lo, int x_hi,
+                  notes_filter_t filter)
+{
+    const song_t *s = c->common.song;
+    const practice_t *run = c->common.run;
     uint32_t next[16];
-    int n_next = c->common.no_hints ? 0 : view_next_notes(run, next, 16);
+    int n_next = c->common.no_hints || !run ? 0 : view_next_notes(run, next, 16);
     for (uint32_t i = 0; i < s->n_notes; i++) {
         int x = note_x(pos, s->notes[i].start);
-        if (x > w + 4) break;
-        if (x < c->content_x - 2 * QUARTER_PX) continue;
-        bool is_next = false;
-        for (int k = 0; k < n_next; k++) is_next |= next[k] == i;
-        lv_color_t col = note_color(run, i, is_next);
-        lv_color_t beam_col = col;
-        if (c->stems[i].beam_next != NOTATION_NO_BEAM && run->notes[c->stems[i].beam_next].state == NOTE_PENDING) {
-            beam_col = COL_INK;             // a beam to a note still to play stays ink
+        if (x > x_hi) break;
+        // A beam reaches to the next note: a note left of the range may still cross it
+        int reach = x + HEAD_W + 8;
+        if (c->stems[i].beam_next != NOTATION_NO_BEAM) reach = note_x(pos, s->notes[c->stems[i].beam_next].start) + HEAD_W;
+        if (reach < x_lo) continue;
+        lv_color_t col = COL_INK, beam_col = COL_INK;
+        if (run) {
+            bool is_next = false;
+            for (int k = 0; k < n_next; k++) is_next |= next[k] == i;
+            col = note_color(run, i, is_next);
+            beam_col = col;
+            if (c->stems[i].beam_next != NOTATION_NO_BEAM && run->notes[c->stems[i].beam_next].state == NOTE_PENDING) {
+                beam_col = COL_INK;             // a beam to a note still to play stays ink
+            }
         }
+        if (filter == NOTES_COLOURED && lv_color_eq(col, COL_INK) && lv_color_eq(beam_col, COL_INK)) continue;
         draw_note(layer, c, ox, oy, i, x, col, pos, beam_col);
     }
+}
 
-    // Clef area on top, so passing notes slide under it
+// Clef, key and time signature at the left; passing notes slide under it
+static void header(lv_layer_t *layer, const staff_ctx_t *c, int ox, int oy, int h)
+{
+    const song_t *s = c->common.song;
+    int nstaves = c->two_staves ? 2 : 1;
+    int sys_y1 = oy + c->top[0], sys_y2 = oy + c->top[nstaves - 1] + 4 * GAP;
     view_fill(layer, ox, oy + PROGRESS_H, ox + c->content_x - 4, oy + h - 1, COL_PAPER, 0);
     line(layer, ox + 6, sys_y1, ox + 6, sys_y2, COL_INK, 1);
+    staff_lines(layer, c, ox + 6, ox + c->content_x - 4, oy);
     for (int st = 0; st < nstaves; st++) {
-        for (int k = 0; k < 5; k++) {
-            int y = oy + c->top[st] + k * GAP;
-            line(layer, ox + 6, y, ox + c->content_x - 4, y, COL_STAFF, 1);
-        }
         bool bass = c->two_staves && st == 1;
         if (bass) glyph(layer, &glyph_bass, ox + 9, oy + c->top[st] - 1, COL_INK);
         else glyph(layer, &glyph_treble, ox + 8, oy + c->top[st] - 10, COL_INK);
@@ -393,17 +404,185 @@ static void draw_cb(lv_event_t *e)
         lv_snprintf(num, sizeof(num), "%d", s->ts_num);
         lv_snprintf(den, sizeof(den), "%d", s->ts_den);
         int tx = ox + (shown ? key_x + (shown - 1) * key_step + kg->header.w + 1 : key_x);
-        view_text(layer, num, tx, oy + c->top[st] - 3, 14, FONT_16, COL_INK, LV_TEXT_ALIGN_CENTER);
-        view_text(layer, den, tx, oy + c->top[st] + 2 * GAP - 3, 14, FONT_16, COL_INK, LV_TEXT_ALIGN_CENTER);
+        // (the font's line is 21 px with the baseline 4 up: digits sit on the lines)
+        view_text(layer, num, tx, oy + c->top[st] - 5, 14, FONT_16, COL_INK, LV_TEXT_ALIGN_CENTER);
+        view_text(layer, den, tx, oy + c->top[st] + 2 * GAP - 5, 14, FONT_16, COL_INK, LV_TEXT_ALIGN_CENTER);
     }
+}
 
-    // Play line, the next notes' names above it, the other hand's legend
+static void progress(lv_layer_t *layer, const staff_ctx_t *c, int ox, int oy, int w, int32_t pos)
+{
+    const song_t *s = c->common.song;
+    view_fill(layer, ox, oy, ox + w - 1, oy + PROGRESS_H - 1, lv_color_hex(0xE6DFCB), 0);
+    if (pos > 0 && s->length) {
+        int pw = (int)((int64_t)w * (pos > (int32_t)s->length ? (int32_t)s->length : pos) / s->length);
+        if (pw > 0) view_fill(layer, ox, oy, ox + pw - 1, oy + PROGRESS_H - 1, COL_SKY, 0);
+    }
+}
+
+// Play line, the next notes' names above it, the other hand's legend
+static void overlay(lv_layer_t *layer, const staff_ctx_t *c, int ox, int oy, int w, int h, int32_t pos)
+{
     line(layer, ox + PLAYHEAD_X + 4, oy + PROGRESS_H, ox + PLAYHEAD_X + 4, oy + h - 1, COL_SKY, 2);
-    char names[40];
+    char names[96];
     names[0] = '\0';
-    if (!c->common.no_hints) view_next_names(run, names, sizeof(names));
+    if (!c->common.no_hints) view_next_names(c->common.run, names, sizeof(names));
     if (names[0] && pos >= 0) view_chip(layer, names, ox + PLAYHEAD_X + 4, oy + 6, CHIP_H, FONT_12, COL_SKY, COL_TEXT);
     if (c->common.legend) view_legend(layer, c->common.legend, ox + w - 8, oy + h - 18, COL_INK);
+}
+
+// --------------------------------------------------------------------------- drawing
+
+// Without the cache (no PSRAM for it): everything, every frame
+static void draw_direct(lv_layer_t *layer, const staff_ctx_t *c, int ox, int oy, int w, int h, int32_t pos)
+{
+    view_fill(layer, ox, oy, ox + w - 1, oy + h - 1, COL_PAPER, 0);
+    progress(layer, c, ox, oy, w, pos);
+    // Play line band behind everything
+    view_fill(layer, ox + PLAYHEAD_X - BAND_W / 2 + 4, oy + PROGRESS_H, ox + PLAYHEAD_X + BAND_W / 2 + 4, oy + h - 1,
+              COL_PAPER_BAND, 0);
+    staff_lines(layer, c, ox + 6, ox + w - 1, oy);
+    bar_lines(layer, c, ox, oy, pos, c->content_x, w);
+    notes(layer, c, ox, oy, pos, c->content_x - 2 * QUARTER_PX, w + 4, NOTES_ALL);
+    header(layer, c, ox, oy, h);
+    overlay(layer, c, ox, oy, w, h, pos);
+}
+
+static void blit(lv_layer_t *layer, const lv_draw_buf_t *buf, int x, int y)
+{
+    lv_draw_image_dsc_t d;
+    lv_draw_image_dsc_init(&d);
+    d.src = buf;
+    lv_area_t a = {x, y, x + (int)buf->header.w - 1, y + (int)buf->header.h - 1};
+    lv_draw_image(layer, &d, &a);
+}
+
+// With the cache: the whole song drawn once in plain ink (c->score, PSRAM) is copied
+// in at the scroll position; only what differs is drawn on top: the band behind the
+// play line (with what passes through it), coloured notes, the header, the overlay
+static void draw_cached(lv_layer_t *layer, const staff_ctx_t *c, int ox, int oy, int w, int h, int32_t pos)
+{
+    int shift = (int)floor((double)pos * QUARTER_PX / SONG_PPQ);
+    int img_x = ox + PLAYHEAD_X - SCORE_MARGIN - shift;
+    // Paper where the image doesn't reach (before the first note while counting in)
+    if (img_x > ox) {
+        view_fill(layer, ox, oy, img_x - 1, oy + h - 1, COL_PAPER, 0);
+        staff_lines(layer, c, ox + 6, img_x - 1, oy);
+    }
+    blit(layer, c->score, img_x, oy);
+
+    // The band: drawn again inside its own clip, with the staff, bars and notes in it
+    int bx1 = PLAYHEAD_X - BAND_W / 2 + 4, bx2 = PLAYHEAD_X + BAND_W / 2 + 4;
+    lv_area_t saved = layer->_clip_area, band = {ox + bx1, oy + PROGRESS_H, ox + bx2, oy + h - 1};
+    if (lv_area_intersect(&layer->_clip_area, &saved, &band)) {
+        view_fill(layer, band.x1, band.y1, band.x2, band.y2, COL_PAPER_BAND, 0);
+        staff_lines(layer, c, band.x1, band.x2, oy);
+        bar_lines(layer, c, ox, oy, pos, bx1 - 2, bx2 + 2);
+        notes(layer, c, ox, oy, pos, bx1 - 16, bx2 + 12, NOTES_ALL);   // + accidentals left of a head
+    }
+    layer->_clip_area = saved;
+
+    notes(layer, c, ox, oy, pos, c->content_x - 2 * QUARTER_PX, w + 4, NOTES_COLOURED);
+    blit(layer, c->head, ox, oy);
+    progress(layer, c, ox, oy, w, pos);       // after the header image, which covers its left end
+    overlay(layer, c, ox, oy, w, h, pos);
+}
+
+static void draw_cb(lv_event_t *e)
+{
+    lv_obj_t *obj = lv_event_get_target(e);
+    lv_layer_t *layer = lv_event_get_layer(e);
+    const staff_ctx_t *c = lv_obj_get_user_data(obj);
+    if (!c || !c->common.song) return;
+    lv_area_t a;
+    lv_obj_get_coords(obj, &a);
+    int ox = a.x1, oy = a.y1, w = lv_area_get_width(&a), h = lv_area_get_height(&a);
+    int32_t pos = practice_position(c->common.run);
+    if (c->score && c->head) draw_cached(layer, c, ox, oy, w, h, pos);
+    else draw_direct(layer, c, ox, oy, w, h, pos);
+}
+
+// --------------------------------------------------------------------------- cache
+
+static void free_buf(lv_draw_buf_t *b)
+{
+    if (!b) return;
+    heap_caps_free(b->data);
+    lv_free(b);
+}
+
+static lv_draw_buf_t *psram_buf(int w, int h)
+{
+    uint32_t stride = lv_draw_buf_width_to_stride((uint32_t)w, LV_COLOR_FORMAT_RGB565);
+    size_t size = (size_t)stride * (size_t)h;
+    void *data = heap_caps_malloc(size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    lv_draw_buf_t *b = data ? lv_malloc(sizeof(lv_draw_buf_t)) : NULL;
+    if (!b || lv_draw_buf_init(b, (uint32_t)w, (uint32_t)h, LV_COLOR_FORMAT_RGB565, stride, data, (uint32_t)size) !=
+                  LV_RESULT_OK) {
+        heap_caps_free(data);
+        lv_free(b);
+        return NULL;
+    }
+    return b;
+}
+
+// Draws into an off-screen buffer through a hidden canvas, in vertical slices of
+// SLICE_W px: without an OS, LVGL keeps every draw task of a layer until it is
+// finished, so one pass over a long song would pile up thousands of them
+static void render_into(lv_obj_t *parent, lv_draw_buf_t *buf,
+                        void (*fn)(lv_layer_t *, const staff_ctx_t *, int, int, int), const staff_ctx_t *c, int h)
+{
+    lv_obj_t *cv = lv_canvas_create(parent);
+    lv_obj_add_flag(cv, LV_OBJ_FLAG_HIDDEN);
+    lv_canvas_set_draw_buf(cv, buf);
+    int w = (int)buf->header.w;
+    for (int x0 = 0; x0 < w; x0 += SLICE_W) {
+        int x1 = x0 + SLICE_W - 1 < w - 1 ? x0 + SLICE_W - 1 : w - 1;
+        lv_layer_t layer;
+        lv_canvas_init_layer(cv, &layer);
+        layer._clip_area = (lv_area_t){x0, 0, x1, h - 1};
+        fn(&layer, c, h, x0, x1);
+        lv_canvas_finish_layer(cv, &layer);
+    }
+    lv_obj_delete(cv);
+}
+
+// The song in plain ink at position 0, shifted so the first note sits SCORE_MARGIN
+// in; the slice x0..x1 (buffer coords)
+static void render_score(lv_layer_t *layer, const staff_ctx_t *c, int h, int x0, int x1)
+{
+    int ox = SCORE_MARGIN - PLAYHEAD_X;
+    view_fill(layer, x0, 0, x1, h - 1, COL_PAPER, 0);
+    staff_lines(layer, c, x0, x1, 0);
+    bar_lines(layer, c, ox, 0, 0, x0 - ox - 4, x1 - ox + 4);
+    const staff_ctx_t plain = {.common = {.song = c->common.song}, .two_staves = c->two_staves,
+                               .top = {c->top[0], c->top[1]}, .acc = c->acc, .stems = c->stems};
+    // Notes reaching into the slice: accidentals left of a head, flags right of it
+    notes(layer, &plain, ox, 0, 0, x0 - ox - 12, x1 - ox + 16, NOTES_ALL);
+}
+
+static void render_head(lv_layer_t *layer, const staff_ctx_t *c, int h, int x0, int x1)
+{
+    view_fill(layer, x0, 0, x1, h - 1, COL_PAPER, 0);
+    header(layer, c, 0, 0, h);
+}
+
+static void build_cache(staff_ctx_t *c, lv_obj_t *parent, int w, int h)
+{
+    const song_t *s = c->common.song;
+    // Wide enough for the last note at the play line with the staff running on to the edge
+    int score_w = SCORE_MARGIN + (int)floor((double)s->length * QUARTER_PX / SONG_PPQ) + w;
+    if (score_w > SCORE_MAX_W || s->n_notes > SCORE_MAX_NOTES) return;
+    c->score = psram_buf(score_w, h);
+    c->head = psram_buf(c->content_x - 3, h);
+    if (!c->score || !c->head) {
+        free_buf(c->score);
+        free_buf(c->head);
+        c->score = c->head = NULL;
+        return;
+    }
+    render_into(parent, c->score, render_score, c, h);
+    render_into(parent, c->head, render_head, c, h);
 }
 
 static void delete_cb(lv_event_t *e)
@@ -412,6 +591,8 @@ static void delete_cb(lv_event_t *e)
     if (c) {
         lv_free(c->acc);
         lv_free(c->stems);
+        free_buf(c->score);
+        free_buf(c->head);
     }
     lv_free(c);
 }
@@ -480,5 +661,6 @@ lv_obj_t *staff_view_create(lv_obj_t *parent, int x, int y, int w, int h, const 
     lv_obj_set_user_data(o, c);
     lv_obj_add_event_cb(o, draw_cb, LV_EVENT_DRAW_MAIN, NULL);
     lv_obj_add_event_cb(o, delete_cb, LV_EVENT_DELETE, NULL);
+    build_cache(c, parent, w, h);
     return o;
 }

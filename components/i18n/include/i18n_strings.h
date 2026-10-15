@@ -1,0 +1,203 @@
+// UI texts: X(id, English, Russian, Montenegrin (Latin script)). Included by i18n.h
+// and i18n.c with X defined. A text with plural forms separates them with '|':
+// English one|other, Russian and Montenegrin one|few|many (see i18n_plural). Every
+// language must use the same printf conversions in the same order (host-tested).
+// No include guard: meant to be included more than once.
+
+// ---- practice modes (tiles, chips) and their status-bar names
+X(S_MODE_FREE, "Free play", "Играй сам", "Slobodno")
+X(S_MODE_FOLLOW, "Follow", "По нотам", "Po notama")
+X(S_MODE_TRAIN, "Train", "Тренировка", "Vježba")
+X(S_MODE_GAME, "Game", "Игра", "Igra")
+X(S_MODE_FREE_CAPS, "FREE PLAY", "ИГРАЙ САМ", "SLOBODNO")
+X(S_MODE_FOLLOW_CAPS, "FOLLOW", "ПО НОТАМ", "PO NOTAMA")
+X(S_MODE_TRAIN_CAPS, "TRAIN", "ТРЕНИРОВКА", "VJEŽBA")
+X(S_MODE_GAME_CAPS, "GAME", "ИГРА", "IGRA")
+X(S_MODE_FREE_SUB, "Play anything", "Что хочешь", "Šta hoćeš")
+X(S_MODE_FOLLOW_SUB, "Read the notes", "Читай ноты", "Čitaj note")
+X(S_MODE_TRAIN_SUB, "Hold it right", "Держи верно", "Drži tačno")
+X(S_MODE_GAME_SUB, "Catch notes!", "Лови ноты!", "Hvataj note!")
+
+// ---- home
+X(S_RUNS_SO_FAR, "%ld run so far|%ld runs so far", "%ld занятие|%ld занятия|%ld занятий",
+  "%ld vježba|%ld vježbe|%ld vježbi")
+X(S_DAYS_THIS_WEEK, "%ld day this week|%ld days this week",
+  "%ld день на неделе|%ld дня на неделе|%ld дней на неделе",
+  "%ld dan ove sedmice|%ld dana ove sedmice|%ld dana ove sedmice")
+X(S_WEEKDAYS, "M|T|W|T|F|S|S", "П|В|С|Ч|П|С|В", "P|U|S|Č|P|S|N")
+X(S_HI_NAME, "Hi %s!", "Привет, %s!", "Zdravo, %s!")
+X(S_HI, "Hi there!", "Привет!", "Zdravo!")
+X(S_WHAT_TO_PLAY, "What shall we play?", "Что сыграем?", "Šta ćemo svirati?")
+X(S_SONG_N_OF, "Song %d of %d", "Песня %d из %d", "Pjesma %d od %d")
+X(S_BEST_PCT, "best %d%%", "рекорд %d%%", "rekord %d%%")
+X(S_NEW, "new", "новая", "nova")
+X(S_CHOOSE_SONG, "Choose a song (%d)", "Выбери песню (%d)", "Izaberi pjesmu (%d)")
+
+// ---- songs
+X(S_SONGS, "Songs", "Песни", "Pjesme")
+X(S_BOTH_HANDS, "both hands", "две руки", "obje ruke")
+X(S_RIGHT_HAND, "right hand", "правая рука", "desna ruka")
+X(S_LEFT_HAND, "left hand", "левая рука", "lijeva ruka")
+X(S_UPLOADED, "uploaded", "загружена", "dodata")
+X(S_FOR_MODE, "for %s", "для: %s", "za: %s")
+X(S_ADD_SONGS_COLON, "Add songs:", "Добавить:", "Dodaj:")
+X(S_WIFI_OFF, "Wi-Fi off", "Wi-Fi выкл.", "Wi-Fi isklj.")
+X(S_N_SONGS, "%ld song|%ld songs", "%ld песня|%ld песни|%ld песен", "%ld pjesma|%ld pjesme|%ld pjesama")
+
+// ---- add songs
+X(S_ADD_SONGS, "Add songs", "Добавить песни", "Dodaj pjesme")
+X(S_NO_WIFI_SET, "no Wi-Fi set", "Wi-Fi не задан", "Wi-Fi nije podešen")
+X(S_WIFI_IS_OFF, "Wi-Fi\nis off", "Wi-Fi\nвыключен", "Wi-Fi\nisključen")
+X(S_SAME_WIFI, "Same Wi-Fi as Pytanyano", "Та же сеть Wi-Fi", "Ista Wi-Fi mreža")
+X(S_SET_IN_SETTINGS, "set it in Settings", "задай в Настройках", "podesi u Podešavanjima")
+X(S_SCAN_OR_OPEN, "Scan, or open", "Сканируй или открой", "Skeniraj ili otvori")
+X(S_DROP_FILES, "Drop .abc or .mid files", "Перетащи файлы .abc, .mid", "Prevuci .abc ili .mid")
+X(S_SHOW_UP_IN_SONGS, "they show up in Songs", "они появятся в Песнях", "pojaviće se u Pjesmama")
+X(S_N_SONGS_ON_DEVICE, "%ld song on device|%ld songs on device",
+  "%ld песня в памяти|%ld песни в памяти|%ld песен в памяти",
+  "%ld pjesma u memoriji|%ld pjesme u memoriji|%ld pjesama u memoriji")
+X(S_MB_FREE, "%.1f MB free", "свободно %.1f МБ", "slobodno %.1f MB")
+X(S_NO_STORAGE, "no storage: built-in songs only", "нет памяти: только встроенные", "nema memorije: samo ugrađene")
+X(S_BACK_TO_SONGS, "Back to songs", "К песням", "Nazad na pjesme")
+
+// ---- no keyboard
+X(S_NOT_A_KEYBOARD, "That is not a keyboard", "Это не клавиатура", "To nije klavijatura")
+X(S_PLUG_IN_KEYBOARD, "Plug in the keyboard", "Подключи клавиатуру", "Priključi klavijaturu")
+X(S_USB_INTO_PORT, "USB cable into the  %s  port", "USB-кабель в разъём  %s", "USB kabl u priključak  %s")
+X(S_SWITCH_KEYBOARD_ON, "switch the keyboard on", "включи клавиатуру", "uključi klavijaturu")
+X(S_LOOKING_FOR_KEYS, "looking for keys...", "ищу клавиатуру...", "tražim klavijaturu...")
+X(S_GO_ON_WITHOUT, "tap or press a button to go on without keys", "нажми кнопку, чтобы продолжить без клавиатуры",
+  "pritisni dugme za nastavak bez klavijature")
+X(S_NO_KEYS, "no keys", "нет клавиш", "nema tipki")
+
+// ---- volume pop-up
+X(S_KNOB, "knob", "ручка", "točkić")
+X(S_SLIDER, "slider", "ползунок", "klizač")
+
+// ---- playing
+X(S_PLAY, "play", "играй", "sviraj")
+X(S_KEEP_HOLDING, "keep holding...", "держи...", "drži...")
+X(S_LET_GO, "let go!", "отпускай!", "pusti!")
+X(S_TOO_LONG, "too long!", "слишком долго!", "predugo!")
+X(S_FB_MISS, "Miss", "Мимо", "Promašaj")
+X(S_FB_GREAT, "Great!", "Отлично!", "Odlično!")
+X(S_FB_GOOD, "Good", "Хорошо", "Dobro")
+X(S_FB_OK, "OK", "Неплохо", "Može")
+X(S_OCTAVE_HIGH, "%s is %ld octave too high: press OCTAVE -|%s is %ld octaves too high: press OCTAVE -",
+  "%s на %ld октаву выше: нажми OCTAVE -|%s на %ld октавы выше: нажми OCTAVE -|%s на %ld октав выше: нажми OCTAVE -",
+  "%s je %ld oktavu previsoko: pritisni OCTAVE -|%s je %ld oktave previsoko: pritisni OCTAVE -|"
+  "%s je %ld oktava previsoko: pritisni OCTAVE -")
+X(S_OCTAVE_LOW, "%s is %ld octave too low: press OCTAVE +|%s is %ld octaves too low: press OCTAVE +",
+  "%s на %ld октаву ниже: нажми OCTAVE +|%s на %ld октавы ниже: нажми OCTAVE +|%s на %ld октав ниже: нажми OCTAVE +",
+  "%s je %ld oktavu prenisko: pritisni OCTAVE +|%s je %ld oktave prenisko: pritisni OCTAVE +|"
+  "%s je %ld oktava prenisko: pritisni OCTAVE +")
+X(S_HINTS_ON, "key hints on", "подсказки вкл.", "savjeti uklj.")
+X(S_HINTS_OFF, "key hints off", "подсказки выкл.", "savjeti isklj.")
+X(S_PLAYING_TIME, "playing time", "время игры", "vrijeme sviranja")
+X(S_NOTES, "notes", "ноты", "note")
+X(S_NOTES_PER_MIN, "notes / min", "нот в мин.", "nota / min")
+X(S_SOFT_LOUD, "soft - loud", "тихо - громко", "tiho - glasno")
+X(S_LAST_NOTES, "last notes", "последние ноты", "posljednje note")
+X(S_HOLD_BOOT, "hold BOOT to finish", "держи BOOT: конец", "drži BOOT: kraj")
+X(S_GET_READY, "Get ready!", "Приготовься!", "Spremi se!")
+X(S_FIRST_NOTE, "first note", "первая нота", "prva nota")
+X(S_COUNTIN_INFO, "%d/%d  -  tempo %d  -  back to stop", "%d/%d  -  темп %d  -  назад: стоп",
+  "%d/%d  -  tempo %d  -  nazad: stop")
+X(S_LEFT_AUTO, "left hand: auto", "левая рука: сама", "lijeva ruka: sama")
+X(S_RIGHT_AUTO, "right hand: auto", "правая рука: сама", "desna ruka: sama")
+X(S_SOUND_N_OF, "sound %d of %d", "звук %d из %d", "zvuk %d od %d")
+X(S_VOICES, "voices %d", "голоса %d", "glasovi %d")
+X(S_PEDAL, "pedal", "педаль", "pedala")
+X(S_COUNTIN_BARS, "count-in  -  %ld bar|count-in  -  %ld bars", "отсчёт  -  %ld такт|отсчёт  -  %ld такта|отсчёт  -  %ld тактов",
+  "odbrojavanje  -  %ld takt|odbrojavanje  -  %ld takta|odbrojavanje  -  %ld taktova")
+X(S_HITS_N, "hits %lu", "попал %lu", "pogoci %lu")
+X(S_MISSED_N, "missed %lu", "мимо %lu", "greške %lu")
+X(S_STREAK_N, "streak %lu", "серия %lu", "niz %lu")
+X(S_SHORT_N, "short %lu", "кор. %lu", "kratko %lu")
+X(S_RIGHT_N, "right %lu", "верно %lu", "tačno %lu")
+X(S_LONG_N, "long %lu", "дол. %lu", "dugo %lu")
+X(S_BAR_N, "bar %lu/%lu", "такт %lu/%lu", "takt %lu/%lu")
+
+// ---- summary
+X(S_STOPPED, "stopped", "остановлено", "zaustavljeno")
+X(S_DONE, "done", "готово", "gotovo")
+X(S_PER_MIN, "per min", "в минуту", "u minuti")
+X(S_RIGHT_NOTES, "right notes", "верных нот", "tačnih nota")
+X(S_CHEER_PLAYED, "Well played", "Хорошо сыграно", "Dobro odsvirano")
+X(S_CHEER_EXCELLENT, "Excellent", "Превосходно", "Odlično")
+X(S_CHEER_SUPER, "Super", "Супер", "Super")
+X(S_CHEER_WELL_DONE, "Well done", "Молодец", "Bravo")
+X(S_CHEER_NICE_TRY, "Nice try", "Хорошая попытка", "Dobar pokušaj")
+X(S_CHEER_KEEP_GOING, "Keep going", "Продолжай", "Samo naprijed")
+X(S_FIRST_TIME, "first time on this song", "первый раз с этой песней", "prvi put ova pjesma")
+X(S_YOUR_BEST, "your best on this song", "твой рекорд в этой песне", "tvoj rekord u ovoj pjesmi")
+X(S_BEST_SO_FAR, "best so far: %d%%", "рекорд: %d%%", "rekord: %d%%")
+X(S_LAST_RUNS, "last %ld run|last %ld runs", "последних: %ld|последних: %ld|последних: %ld",
+  "posljednjih: %ld|posljednjih: %ld|posljednjih: %ld")
+X(S_SCORE, "score", "очки", "bodovi")
+X(S_SOUND, "sound", "звук", "zvuk")
+X(S_EARLY, "early", "рано", "rano")
+X(S_ON_TIME, "on", "вовремя", "tačno")
+X(S_LATE, "late", "поздно", "kasno")
+X(S_SHORT, "short", "коротко", "kratko")
+X(S_OK, "ok", "верно", "tačno")
+X(S_LONG, "long", "долго", "dugo")
+X(S_TIMING, "timing", "ритм", "ritam")
+X(S_NOTE_LENGTH, "note length", "длина", "dužina")
+X(S_IT_WAITED, "it waited for you", "ждали тебя", "čekalo te je")
+X(S_OF_N, "of %d", "из %d", "od %d")
+X(S_BEST_STREAK, "best streak", "макс. серия", "maks. niz")
+X(S_AGAIN, "Again", "Ещё раз", "Ponovo")
+X(S_NEXT_SONG, "Next song", "Дальше", "Sljedeća")
+
+// ---- settings
+X(S_SETTINGS, "Settings", "Настройки", "Podešavanja")
+X(S_TEMPO, "Tempo", "Темп", "Tempo")
+X(S_HANDS, "Hands", "Руки", "Ruke")
+X(S_WAIT_FOR_NOTES, "Wait for notes", "Ждать ноту", "Čekaj notu")
+X(S_NOTES_AS, "Notes as", "Ноты как", "Note kao")
+X(S_COUNT_IN, "Count-in", "Отсчёт", "Odbrojavanje")
+X(S_OTHER_HAND, "Other hand plays along", "Вторая рука играет сама", "Druga ruka svira sama")
+X(S_KEY_HINTS, "Key hints", "Подсказки", "Savjeti")
+X(S_SOUND_ROW, "Sound", "Звук", "Zvuk")
+X(S_WIFI, "Wi-Fi", "Wi-Fi", "Wi-Fi")
+X(S_TOUCH_SCREEN, "Touch screen", "Сенсорный экран", "Ekran na dodir")
+X(S_LANGUAGE, "Language", "Язык", "Jezik")
+X(S_NOTE_NAMES, "Note names", "Названия нот", "Imena nota")
+X(S_SEG_LEFT, "Left", "Левая", "Lijeva")
+X(S_SEG_BOTH, "Both", "Обе", "Obje")
+X(S_SEG_RIGHT, "Right", "Правая", "Desna")
+X(S_SEG_AUTO, "Auto", "Авто", "Auto")
+X(S_SEG_SCORE, "Score", "Ноты", "Note")
+X(S_SEG_ROLL, "Roll", "Полосы", "Trake")
+X(S_SEG_LETTERS, "C D E", "C D E", "C D E")
+X(S_SEG_SOLFEGE, "Do Re Mi", "До Ре Ми", "Do Re Mi")
+X(S_CONNECTING, "connecting", "подключение", "povezivanje")
+X(S_OFF_POWER, "off: power", "выкл.: питание", "isklj.: napajanje")
+X(S_SET_NOT_RUNNING, "set, not running", "задан, не работает", "podešen, ne radi")
+X(S_NOT_SET, "not set", "не задан", "nije podešen")
+X(S_CALIBRATE, "calibrate", "калибровка", "kalibracija")
+X(S_NOT_CALIBRATED, "not calibrated", "не настроен", "nije podešen")
+X(S_WIFI_NAME, "Wi-Fi name (2.4 GHz)", "Имя Wi-Fi (2,4 ГГц)", "Ime Wi-Fi mreže (2,4 GHz)")
+X(S_PASSWORD, "password", "пароль", "lozinka")
+X(S_SAVE_RESTART, "Save + restart", "Сохранить", "Sačuvaj")
+X(S_CANCEL, "Cancel", "Отмена", "Otkaži")
+
+// ---- touch calibration
+X(S_TAP_CROSS, "Tap the centre of the cross", "Нажми в центр крестика", "Dodirni centar krstića")
+X(S_FINGERNAIL, "a fingernail or a stylus works best", "лучше ногтем или стилусом", "najbolje noktom ili olovkom")
+X(S_TAPS_OFF, "Those taps didn't line up - again", "Не совпало - ещё раз", "Nije se poklopilo - ponovo")
+X(S_TRY_IT, "Try it: the dot follows your finger", "Проверь: точка идёт за пальцем", "Probaj: tačka prati prst")
+X(S_THEN_SAVE, "then tap Save", "потом нажми Сохранить", "pa dodirni Sačuvaj")
+X(S_ANY_KEY_CANCELS, "any keyboard button: cancel", "любая кнопка клавиатуры: отмена", "bilo koje dugme: otkaži")
+X(S_SAVE, "Save", "Сохранить", "Sačuvaj")
+X(S_REDO, "Redo", "Заново", "Ponovo")
+
+// ---- sounds (synth patches, in synth.c order)
+X(S_PATCH_GRAND, "Grand Piano", "Рояль", "Klavir")
+X(S_PATCH_FM_PIANO, "FM Piano", "FM-пианино", "FM klavir")
+X(S_PATCH_ORGAN, "Organ", "Орган", "Orgulje")
+X(S_PATCH_BELLS, "Bells", "Колокола", "Zvona")
+X(S_PATCH_FLUTE, "Flute", "Флейта", "Flauta")
+X(S_PATCH_CHIP, "Chip", "8-бит", "8-bit")
+X(S_PATCH_STRINGS, "Strings", "Струнные", "Gudači")

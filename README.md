@@ -34,7 +34,8 @@ With network time, Home shows the days practised this week.
 Settings: tempo (40-150 %), which hand to practise (the other hand can play along),
 wait for notes, notes as score or roll, count-in, key hints per mode (the keys to
 press next, and faintly the ones after; holding the key strip toggles them while
-playing), sound, Wi-Fi, touch calibration (tap four crosses). The player's name
+playing), sound, language (English, Russian, Montenegrin), note names (C D E or
+Do Re Mi / До Ре Ми), Wi-Fi, touch calibration (tap four crosses). The player's name
 for the greetings is set on the web page.
 
 The UI follows the Claude Design redesign: [docs/UI_SPEC.md](docs/UI_SPEC.md).
@@ -53,6 +54,8 @@ The UI follows the Claude Design redesign: [docs/UI_SPEC.md](docs/UI_SPEC.md).
 | `main/web.c` | Web page and API on port 80: songs, player name, Wi-Fi, live screenshot, remote keys |
 | `main/net_log.c` | Wi-Fi start (brownout-safe), log server, firmware upload over Wi-Fi |
 | `main/lcd.c`, `touch.c` | ILI9341 and XPT2046 drivers |
+| `components/i18n/` | UI texts in English, Russian, Montenegrin (`include/i18n_strings.h`, side by side) |
+| `tools/gen_fonts.sh` | UI fonts with Cyrillic and Montenegrin letters (Montserrat + LVGL symbols) |
 | `tools/piano/convert.py` | Builds the piano sample bank from Salamander / any SFZ, with preview WAVs |
 | `tools/gen_glyphs.py` | Music symbols (Noto Music) as bitmaps for the score |
 
@@ -127,7 +130,7 @@ keyboard plugs into the board's native "USB" port, powered via the bridged
 ## Status
 
 - [x] USB-MIDI host (Keystation 49 MK3 fix), synth, sampled grand piano, I2S, volume
-- [x] Practice engine, ABC/MIDI songs, history, beaming, touch calibration: 112 host unit tests
+- [x] Practice engine, ABC/MIDI songs, history, beaming, touch calibration, translations: 118 host unit tests
 - [x] LVGL UI (Claude Design redesign) with all four modes and summaries, checked on the spare board (screenshots over Wi-Fi)
 - [x] Web page: songs upload/delete, Wi-Fi, remote screen and keys
 - [x] Main board: new layout + Piano in 162 bank flashed (2026-10-15)

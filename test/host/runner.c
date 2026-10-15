@@ -18,5 +18,7 @@ int main(void)
     run_notation_tests();
     run_history_tests();
     run_touch_cal_tests();
+    run_builtin_song_tests();
+    run_i18n_tests();
     return UNITY_END();
 }

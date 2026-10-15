@@ -42,6 +42,7 @@ static int s_count;
 static bool s_fs_ok;
 static app_settings_t s_settings;
 static uint8_t s_hint_modes = LIBRARY_HINTS_DEFAULT;
+static uint8_t s_lang, s_note_names;
 static touch_cal_t s_touch_cal;
 static bool s_touch_cal_ok;
 static uint32_t s_hist_seq;
@@ -231,6 +232,8 @@ static void load_settings(void)
     n = sizeof(s_settings.name);
     if (nvs_get_str(h, "name", s_settings.name, &n) != ESP_OK) s_settings.name[0] = '\0';
     if (nvs_get_u8(h, "hints", &s_hint_modes) != ESP_OK) s_hint_modes = LIBRARY_HINTS_DEFAULT;
+    if (nvs_get_u8(h, "lang", &s_lang) != ESP_OK) s_lang = 0;
+    if (nvs_get_u8(h, "notenames", &s_note_names) != ESP_OK || s_note_names > LIBRARY_NOTES_SOLFEGE) s_note_names = 0;
     len = sizeof(s_touch_cal);
     s_touch_cal_ok = nvs_get_blob(h, "touch_cal", &s_touch_cal, &len) == ESP_OK && len == sizeof(s_touch_cal) &&
                      s_touch_cal.x_max > s_touch_cal.x_min && s_touch_cal.y_max > s_touch_cal.y_min;
@@ -273,6 +276,39 @@ esp_err_t library_set_hint_modes(uint8_t mask)
     if (err == ESP_OK) err = nvs_commit(h);
     nvs_close(h);
     return err;
+}
+
+static esp_err_t save_u8(const char *key, uint8_t v)
+{
+    nvs_handle_t h;
+    esp_err_t err = nvs_open(NVS_NS, NVS_READWRITE, &h);
+    if (err != ESP_OK) return err;
+    err = nvs_set_u8(h, key, v);
+    if (err == ESP_OK) err = nvs_commit(h);
+    nvs_close(h);
+    return err;
+}
+
+uint8_t library_lang(void)
+{
+    return s_lang;
+}
+
+esp_err_t library_set_lang(uint8_t lang)
+{
+    s_lang = lang;
+    return save_u8("lang", lang);
+}
+
+uint8_t library_note_names(void)
+{
+    return s_note_names;
+}
+
+esp_err_t library_set_note_names(uint8_t mode)
+{
+    s_note_names = mode;
+    return save_u8("notenames", mode);
 }
 
 bool library_touch_cal(touch_cal_t *out)

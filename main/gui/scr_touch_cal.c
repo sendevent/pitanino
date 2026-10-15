@@ -12,6 +12,7 @@
 #include "touch.h"
 #include "gui_internal.h"
 #include "theme.h"
+#include "views.h"
 #include "widgets.h"
 
 #define N_POINTS     4
@@ -58,9 +59,9 @@ static void restart(const char *why)
     s_step = 0;
     s_n = 0;
     touch_set_calibration(&s_old);
-    theme_set_text(s_title, why ? why : "Tap the centre of the cross");
+    theme_set_text(s_title, why ? why : tr(S_TAP_CROSS));
     theme_set_text_color(s_title, why ? COL_CORAL : COL_TEXT);
-    theme_set_text(s_sub, "a fingernail or a stylus works best");
+    theme_set_text(s_sub, tr(S_FINGERNAIL));
     lv_obj_add_flag(s_buttons, LV_OBJ_FLAG_HIDDEN);
     lv_obj_add_flag(s_dot, LV_OBJ_FLAG_HIDDEN);
     show_step();
@@ -102,14 +103,14 @@ static void tap_done(void)
     }
     if (!touch_cal_compute(s_px, s_py, s_rx, s_ry, TOUCH_W, TOUCH_H, &s_new)) {
         if (++s_fails >= MAX_FAILS) cancel();
-        else restart("Those taps didn't line up - again");
+        else restart(tr(S_TAPS_OFF));
         return;
     }
     touch_set_calibration(&s_new);
     show_step();
-    theme_set_text(s_title, "Try it: the dot follows your finger");
+    theme_set_text(s_title, tr(S_TRY_IT));
     theme_set_text_color(s_title, COL_TEXT);
-    theme_set_text(s_sub, "then tap Save");
+    theme_set_text(s_sub, tr(S_THEN_SAVE));
     lv_obj_remove_flag(s_buttons, LV_OBJ_FLAG_HIDDEN);
     lv_group_focus_obj(s_save);
 }
@@ -142,7 +143,7 @@ static void create(lv_obj_t *scr)
     lv_obj_set_style_pad_column(row, 8, 0);
     for (int i = 0; i < N_POINTS; i++) s_dots[i] = theme_rect(row, 0, 0, 10, 10, COL_LINE, LV_RADIUS_CIRCLE);
     lv_obj_align(row, LV_ALIGN_TOP_MID, 0, 64);
-    lv_obj_t *hint = theme_label(scr, FONT_10, COL_MUTE, "any keyboard button: cancel");
+    lv_obj_t *hint = theme_label(scr, FONT_10, COL_MUTE, tr(S_ANY_KEY_CANCELS));
     lv_obj_align(hint, LV_ALIGN_TOP_MID, 0, 128);
 
     // Save / Redo / Cancel, shown once the new calibration is in use
@@ -155,16 +156,21 @@ static void create(lv_obj_t *scr)
         lv_event_cb_t cb;
         int x, w;
     } b[3] = {
-        {LV_SYMBOL_OK "  Save", COL_TEAL, COL_BG, save_clicked, 0, 120},
-        {LV_SYMBOL_REFRESH "  Redo", COL_SURFACE2, COL_TEXT, redo_clicked, 132, 80},
-        {"Cancel", COL_SURFACE2, COL_TEXT, cancel_clicked, 224, 76},
+        {tr(S_SAVE), COL_TEAL, COL_BG, save_clicked, 0, 120},
+        {tr(S_REDO), COL_SURFACE2, COL_TEXT, redo_clicked, 132, 80},
+        {tr(S_CANCEL), COL_SURFACE2, COL_TEXT, cancel_clicked, 224, 76},
     };
     for (int i = 0; i < 3; i++) {
         lv_obj_t *o = theme_button(s_buttons, b[i].bg);
         lv_obj_set_pos(o, b[i].x, 0);
         lv_obj_set_size(o, b[i].w, 36);
         lv_obj_set_style_radius(o, 18, 0);
-        lv_obj_center(theme_label(o, i ? FONT_14 : FONT_16, b[i].fg, b[i].text));
+        char t[48];
+        snprintf(t, sizeof(t), "%s%s", i == 0 ? LV_SYMBOL_OK "  " : i == 1 ? LV_SYMBOL_REFRESH "  " : "", b[i].text);
+        lv_obj_t *l = theme_label(o, i ? FONT_12 : FONT_16, b[i].fg, t);
+        lv_label_set_long_mode(l, LV_LABEL_LONG_DOT);
+        lv_obj_set_width(l, LV_MIN(b[i].w - 8, view_text_width(t, i ? FONT_12 : FONT_16)));
+        lv_obj_center(l);
         lv_obj_add_event_cb(o, b[i].cb, LV_EVENT_CLICKED, NULL);
         if (i == 0) s_save = o;
     }

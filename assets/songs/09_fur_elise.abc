@@ -1,0 +1,13 @@
+X:1
+T:Für Elise (theme)
+C:L. van Beethoven
+M:3/8
+L:1/16
+Q:1/8=140
+K:Am
+V:1 clef=treble
+z4 e^d |: e^d e B =d c | A2 z C E A | B2 z E ^G B | c2 z E e^d |
+e^d e B =d c | A2 z C E A | B2 z E c B |[1 A2 z2 e^d :|[2 A6 |]
+V:2 clef=bass
+z6 |: z6 | A,,E,A, z3 | E,,E,^G, z3 | A,,E,A, z3 |
+z6 | A,,E,A, z3 | E,,E,^G, z3 |[1 A,,E,A, z3 :|[2 A,,E,A, z3 |]

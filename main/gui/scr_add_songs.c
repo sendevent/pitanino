@@ -24,6 +24,8 @@ static void step(lv_obj_t *parent, int y, int n, const char *title, const char *
     lv_obj_center(theme_label(d, FONT_12, COL_BG, num));
     lv_obj_t *t = theme_label(parent, FONT_12, COL_TEXT, title);
     lv_obj_set_pos(t, 150, y);
+    lv_obj_set_width(t, 166);
+    lv_label_set_long_mode(t, LV_LABEL_LONG_DOT);
     lv_obj_t *s = theme_label(parent, sub_font, sub_color, sub);
     lv_obj_set_pos(s, 150, y + 15);
     lv_obj_set_width(s, 166);
@@ -32,10 +34,10 @@ static void step(lv_obj_t *parent, int y, int n, const char *title, const char *
 
 static void create(lv_obj_t *scr)
 {
-    lv_obj_t *hdr = header_create(scr, "Add songs", back_clicked, NULL);
+    lv_obj_t *hdr = header_create(scr, tr(S_ADD_SONGS), back_clicked, NULL);
     const char *ssid = g_state.wifi_ssid;
     bool up = g_state.wifi_state == WIFI_STATE_UP;
-    lv_obj_t *net = theme_label(hdr, FONT_12, COL_DIM, ssid[0] ? ssid : "no Wi-Fi set");
+    lv_obj_t *net = theme_label(hdr, FONT_12, COL_DIM, ssid[0] ? ssid : tr(S_NO_WIFI_SET));
     lv_obj_align(net, LV_ALIGN_RIGHT_MID, -8, 0);
     lv_obj_t *wi = theme_label(hdr, FONT_12, wifi_color(), LV_SYMBOL_WIFI);
     lv_obj_align_to(wi, net, LV_ALIGN_OUT_LEFT_MID, -6, 0);
@@ -52,23 +54,24 @@ static void create(lv_obj_t *scr)
         lv_qrcode_update(qr, url, strlen(url));
         lv_obj_center(qr);
     } else {
-        lv_obj_t *l = theme_label(card, FONT_12, COL_INK, LV_SYMBOL_WIFI "\nWi-Fi\nis off");
+        lv_obj_t *l = theme_label(card, FONT_12, COL_INK, "");
+        lv_label_set_text_fmt(l, LV_SYMBOL_WIFI "\n%s", tr(S_WIFI_IS_OFF));
         lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
         lv_obj_center(l);
     }
 
-    step(scr, 38, 1, "Same Wi-Fi as Pytanyano", ssid[0] ? ssid : "set it in Settings", COL_DIM, FONT_10);
-    step(scr, 72, 2, "Scan, or open", up ? g_state.wifi_ip : "-", COL_SKY, FONT_14);
-    step(scr, 108, 3, "Drop .abc or .mid files", "they show up in Songs", COL_DIM, FONT_10);
+    step(scr, 38, 1, tr(S_SAME_WIFI), ssid[0] ? ssid : tr(S_SET_IN_SETTINGS), COL_DIM, FONT_10);
+    step(scr, 72, 2, tr(S_SCAN_OR_OPEN), up ? g_state.wifi_ip : "-", COL_SKY, FONT_14);
+    step(scr, 108, 3, tr(S_DROP_FILES), tr(S_SHOW_UP_IN_SONGS), COL_DIM, FONT_10);
 
     // Storage
     size_t total, used;
     bool fs = library_storage_info(&total, &used);
-    char buf[40];
-    snprintf(buf, sizeof(buf), "%d songs on device", library_count());
+    char buf[64];
+    snprintf(buf, sizeof(buf), trn(S_N_SONGS_ON_DEVICE, library_count()), (long)library_count());
     lv_obj_set_pos(theme_label(scr, FONT_10, COL_DIM, buf), 12, 146);
-    if (fs) snprintf(buf, sizeof(buf), "%.1f MB free", (double)(total - used) / (1024.0 * 1024.0));
-    else snprintf(buf, sizeof(buf), "no storage: built-in songs only");
+    if (fs) snprintf(buf, sizeof(buf), tr(S_MB_FREE), (double)(total - used) / (1024.0 * 1024.0));
+    else snprintf(buf, sizeof(buf), "%s", tr(S_NO_STORAGE));
     lv_obj_t *fl = theme_label(scr, FONT_10, COL_DIM, buf);
     lv_obj_align(fl, LV_ALIGN_TOP_RIGHT, -12, 146);
     theme_rect(scr, 12, 162, 296, 5, COL_LINE, 3);
@@ -82,7 +85,9 @@ static void create(lv_obj_t *scr)
     lv_obj_set_pos(btn, 10, 186);
     lv_obj_set_size(btn, 300, 40);
     lv_obj_set_style_radius(btn, 20, 0);
-    lv_obj_center(theme_label(btn, FONT_16, COL_BG, LV_SYMBOL_LIST "  Back to songs"));
+    lv_obj_t *bt = theme_label(btn, FONT_16, COL_BG, "");
+    lv_label_set_text_fmt(bt, LV_SYMBOL_LIST "  %s", tr(S_BACK_TO_SONGS));
+    lv_obj_center(bt);
     lv_obj_add_event_cb(btn, back_clicked, LV_EVENT_CLICKED, NULL);
     lv_group_focus_obj(btn);
 }
