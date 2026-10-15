@@ -4,18 +4,34 @@
 #include <string.h>
 
 #include "app_state.h"
+#include "synth.h"
+#include "gui_internal.h"
 #include "theme.h"
 #include "widgets.h"
 
-#define BAR_H 20
-
 // --------------------------------------------------------------------------- status bar
+
+lv_color_t wifi_color(void)
+{
+    switch (g_state.wifi_state) {
+    case WIFI_STATE_UP: return COL_TEAL;
+    case WIFI_STATE_CONNECTING: return COL_DIM;
+    case WIFI_STATE_SKIPPED: return COL_RED;
+    default: return COL_LINE;
+    }
+}
+
+static void wifi_clicked(lv_event_t *e)
+{
+    gui_open_wifi_settings();
+}
 
 void status_bar_create(status_bar_t *sb, lv_obj_t *parent, const char *left, lv_color_t left_color, const char *title)
 {
     memset(sb, 0, sizeof(*sb));
+    sb->shown_lives = -2;
     sb->bar = theme_box(parent);
-    lv_obj_set_size(sb->bar, LV_PCT(100), BAR_H);
+    lv_obj_set_size(sb->bar, 320, STATUS_H);
     lv_obj_set_style_bg_color(sb->bar, COL_BAR, 0);
     lv_obj_set_style_bg_opa(sb->bar, LV_OPA_COVER, 0);
     lv_obj_set_style_pad_hor(sb->bar, 6, 0);
@@ -23,134 +39,290 @@ void status_bar_create(status_bar_t *sb, lv_obj_t *parent, const char *left, lv_
     lv_obj_set_flex_align(sb->bar, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_set_style_pad_column(sb->bar, 6, 0);
 
-    sb->left = theme_label(sb->bar, FONT_S, left_color, left);
-    sb->title = theme_label(sb->bar, FONT_S, COL_TEXT, title);
+    sb->left = theme_label(sb->bar, FONT_12, left_color, left);
+    sb->title = theme_label(sb->bar, FONT_12, COL_TEXT, title);
     lv_label_set_long_mode(sb->title, LV_LABEL_LONG_DOT);
     lv_obj_set_flex_grow(sb->title, 1);
-    sb->info = theme_label(sb->bar, FONT_S, COL_DIM, "");
-    sb->wifi = theme_label(sb->bar, FONT_S, COL_FAINT, LV_SYMBOL_WIFI);
-    sb->vol = theme_label(sb->bar, FONT_S, COL_DIM, "");
+    sb->info = theme_label(sb->bar, FONT_12, COL_DIM, "");
+    lv_obj_add_flag(sb->info, LV_OBJ_FLAG_HIDDEN);
+    sb->kbd = theme_label(sb->bar, FONT_12, COL_DIM, "");
+    lv_obj_add_flag(sb->kbd, LV_OBJ_FLAG_HIDDEN);
+
+    sb->lives = theme_box(sb->bar);
+    lv_obj_set_size(sb->lives, 5 * 9 + 4 * 3, 9);
+    for (int i = 0; i < 5; i++) {
+        lv_obj_t *d = theme_rect(sb->lives, i * 12, 0, 9, 9, COL_PINK, LV_RADIUS_CIRCLE);
+        lv_obj_set_style_border_color(d, COL_PINK, 0);
+        lv_obj_set_style_border_width(d, 2, 0);
+        sb->life[i] = d;
+    }
+    lv_obj_add_flag(sb->lives, LV_OBJ_FLAG_HIDDEN);
+
+    sb->wifi = theme_label(sb->bar, FONT_12, wifi_color(), LV_SYMBOL_WIFI);
+    lv_obj_add_flag(sb->wifi, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_ext_click_area(sb->wifi, 8);
+    lv_obj_add_event_cb(sb->wifi, wifi_clicked, LV_EVENT_CLICKED, NULL);
+    sb->vol = theme_label(sb->bar, FONT_12, COL_TEXT, "");
+    status_bar_update(sb);
 }
 
 void status_bar_set_info(status_bar_t *sb, const char *text)
 {
-    if (strcmp(lv_label_get_text(sb->info), text) != 0) lv_label_set_text(sb->info, text);
+    if (!sb->bar) return;
+    theme_set_text(sb->info, text);
+    if (text[0]) lv_obj_remove_flag(sb->info, LV_OBJ_FLAG_HIDDEN);
+    else lv_obj_add_flag(sb->info, LV_OBJ_FLAG_HIDDEN);
+}
+
+void status_bar_show_keyboard(status_bar_t *sb, bool show)
+{
+    if (!sb->bar) return;
+    if (show) lv_obj_remove_flag(sb->kbd, LV_OBJ_FLAG_HIDDEN);
+    else lv_obj_add_flag(sb->kbd, LV_OBJ_FLAG_HIDDEN);
+    status_bar_update(sb);
+}
+
+void status_bar_set_lives(status_bar_t *sb, int lives)
+{
+    if (!sb->bar || lives == sb->shown_lives) return;
+    sb->shown_lives = lives;
+    if (lives < 0) {
+        lv_obj_add_flag(sb->lives, LV_OBJ_FLAG_HIDDEN);
+        return;
+    }
+    lv_obj_remove_flag(sb->lives, LV_OBJ_FLAG_HIDDEN);
+    for (int i = 0; i < 5; i++) lv_obj_set_style_bg_opa(sb->life[i], i < lives ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
 }
 
 void status_bar_update(status_bar_t *sb)
 {
     if (!sb->bar) return;
-    char buf[24];
+    char buf[48];
     snprintf(buf, sizeof(buf), LV_SYMBOL_VOLUME_MAX " %d%%", g_state.volume_pct);
-    if (strcmp(lv_label_get_text(sb->vol), buf) != 0) lv_label_set_text(sb->vol, buf);
-
-    lv_color_t wc = COL_FAINT;
-    switch (g_state.wifi_state) {
-    case WIFI_STATE_UP: wc = COL_TEAL; break;
-    case WIFI_STATE_CONNECTING: wc = COL_DIM; break;
-    case WIFI_STATE_SKIPPED: wc = COL_AMBER; break;
-    default: break;
+    theme_set_text(sb->vol, buf);
+    theme_set_text_color(sb->wifi, wifi_color());
+    if (!lv_obj_has_flag(sb->kbd, LV_OBJ_FLAG_HIDDEN)) {
+        bool on = g_state.usb_state == USB_STATE_CONNECTED;
+        if (on) snprintf(buf, sizeof(buf), LV_SYMBOL_KEYBOARD "  %s", synth_patch_name(g_state.instrument));
+        else snprintf(buf, sizeof(buf), LV_SYMBOL_KEYBOARD "  no keys");
+        theme_set_text(sb->kbd, buf);
+        theme_set_text_color(sb->kbd, on ? COL_DIM : COL_RED);
     }
-    if (!lv_color_eq(lv_obj_get_style_text_color(sb->wifi, 0), wc)) lv_obj_set_style_text_color(sb->wifi, wc, 0);
+}
+
+// --------------------------------------------------------------------------- header
+
+lv_obj_t *header_create(lv_obj_t *parent, const char *title, lv_event_cb_t back_cb, lv_obj_t **back_out)
+{
+    lv_obj_t *hdr = theme_box(parent);
+    lv_obj_set_size(hdr, 320, HEADER_H);
+    lv_obj_set_style_bg_color(hdr, COL_BAR, 0);
+    lv_obj_set_style_bg_opa(hdr, LV_OPA_COVER, 0);
+    lv_obj_t *back = theme_button(hdr, COL_SURFACE2);
+    lv_obj_set_size(back, 26, 22);
+    lv_obj_set_pos(back, 4, 3);
+    lv_obj_set_style_radius(back, 6, 0);
+    lv_obj_set_ext_click_area(back, 6);
+    lv_obj_center(theme_label(back, FONT_14, COL_TEXT, LV_SYMBOL_LEFT));
+    lv_obj_add_event_cb(back, back_cb, LV_EVENT_CLICKED, NULL);
+    lv_obj_t *t = theme_label(hdr, FONT_16, COL_TEXT, title);
+    lv_obj_align(t, LV_ALIGN_LEFT_MID, 38, 0);
+    if (back_out) *back_out = back;
+    return hdr;
+}
+
+// --------------------------------------------------------------------------- bottom bar
+
+void bottom_bar_create(bottom_bar_t *bb, lv_obj_t *parent)
+{
+    memset(bb, 0, sizeof(*bb));
+    bb->bar = theme_rect(parent, 0, BOTTOM_Y, 320, 240 - BOTTOM_Y, COL_BAR, 0);
+    lv_obj_t *row = theme_box(bb->bar);
+    lv_obj_set_pos(row, 6, 0);
+    lv_obj_set_size(row, 200, 240 - BOTTOM_Y);
+    lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(row, 8, 0);
+    for (int i = 0; i < 3; i++) bb->l[i] = theme_label(row, FONT_12, COL_TEXT, "");
+    bb->right = theme_label(bb->bar, FONT_10, COL_DIM, "");
+    lv_obj_align(bb->right, LV_ALIGN_RIGHT_MID, -6, 0);
 }
 
 // --------------------------------------------------------------------------- key strip
 
-static bool is_black(int note)
+#define KEY_PITCH   15
+#define WHITE_W     14
+#define WHITE_H     40
+#define BLACK_W     9
+#define BLACK_H     24
+
+static const uint8_t s_white_pc[7] = {0, 2, 4, 5, 7, 9, 11};
+
+uint8_t keystrip_fit(int lo, int hi)
 {
-    int pc = note % 12;
-    return pc == 1 || pc == 3 || pc == 6 || pc == 8 || pc == 10;
+    if (lo > hi) return 48;                         // C3..B5
+    // Centre the song's range, on a C
+    int low = ((lo + hi) / 2 - 18 + 6) / 12 * 12;
+    if (lo < low) low -= 12;
+    if (hi >= low + 36) low += 12;
+    if (lo < low || hi >= low + 36) low = ((lo + hi) / 2 - 18) / 12 * 12;   // wider than 3 octaves
+    if (low < 0) low = 0;
+    if (low > 84) low = 84;                         // the window ends at the top of MIDI
+    return (uint8_t)low;
 }
 
-static bool bit(const uint32_t m[4], int n)
+static lv_color_t key_color(const keystrip_t *ks, int note, bool black, key_state_t st)
 {
-    return n >= 0 && n < 128 && (m[n >> 5] >> (n & 31)) & 1;
+    switch (st) {
+    case KEY_WRONG: return COL_RED;
+    case KEY_HELD: return COL_TEAL;
+    case KEY_NEXT: return ks->note_colors && !black ? theme_note_color(note) : COL_SKY;
+    case KEY_OTHER: return COL_LILAC;
+    default:
+        if (black) return ks->dim ? COL_KEY_BLACK_OFF : COL_KEY_BLACK;
+        return ks->dim ? COL_KEY_WHITE_OFF : COL_KEY_WHITE;
+    }
 }
 
-void keystrip_create(keystrip_t *ks, lv_obj_t *parent, int x, int y, int w, int h, uint8_t low_note, int n_white)
+void keystrip_create(keystrip_t *ks, lv_obj_t *parent, uint8_t low)
 {
     memset(ks, 0, sizeof(*ks));
-    memset(ks->shown_state, 0xFF, sizeof(ks->shown_state));
-    if (n_white > KEYSTRIP_MAX_WHITE) n_white = KEYSTRIP_MAX_WHITE;
-    ks->low_note = (uint8_t)(low_note - low_note % 12);
-    ks->n_white = n_white;
-    // Whole-pixel key widths: centre the strip in the space given
-    int ww = w / n_white;
-    int used = ww * n_white;
-    ks->box = theme_box(parent);
-    lv_obj_set_pos(ks->box, x + (w - used) / 2, y);
-    lv_obj_set_size(ks->box, used, h);
-
-    int note = ks->low_note;
-    for (int i = 0; i < n_white; i++) {
-        while (is_black(note)) note++;
-        if (note > 127) {                 // the strip ends at the top of MIDI's range
-            ks->n_white = i;
-            break;
-        }
-        lv_obj_t *k = theme_box(ks->box);
-        lv_obj_set_pos(k, i * ww, 0);
-        lv_obj_set_size(k, ww - 1, h);
-        lv_obj_set_style_bg_opa(k, LV_OPA_COVER, 0);
-        lv_obj_set_style_bg_color(k, COL_KEY_WHITE, 0);
-        lv_obj_set_style_radius(k, 2, 0);
+    ks->box = theme_rect(parent, 0, STRIP_Y, 320, STRIP_H, COL_BAR, 0);
+    for (int i = 0; i < KEYSTRIP_WHITES; i++) {
+        lv_obj_t *k = theme_rect(ks->box, 3 + i * KEY_PITCH, 2, WHITE_W, WHITE_H, COL_KEY_WHITE, 3);
+        // Only the bottom corners are round: a square patch covers the top ones
+        theme_rect(k, 0, 0, WHITE_W, 4, COL_KEY_WHITE, 0);
+        lv_obj_t *l = theme_label(k, FONT_10, COL_BG, "");
+        lv_obj_align(l, LV_ALIGN_BOTTOM_MID, 0, -3);
         ks->white[i] = k;
-        ks->white_note[i] = (uint8_t)note;
-        note++;
+        ks->white_label[i] = l;
     }
-    // Black keys on top, between their white neighbours
-    for (int i = 0; i < ks->n_white - 1; i++) {
-        int n = ks->white_note[i] + 1;
-        if (!is_black(n)) continue;
-        lv_obj_t *k = theme_box(ks->box);
-        int bw = ww * 6 / 10;
-        lv_obj_set_pos(k, (i + 1) * ww - bw / 2 - 1, 0);
-        lv_obj_set_size(k, bw, h * 6 / 10);
-        lv_obj_set_style_bg_opa(k, LV_OPA_COVER, 0);
-        lv_obj_set_style_bg_color(k, COL_KEY_BLACK, 0);
-        lv_obj_set_style_radius(k, 2, 0);
-        ks->black[i] = k;
-        ks->black_note[i] = (uint8_t)n;
+    for (int i = 0; i < KEYSTRIP_WHITES - 1; i++) {
+        int pos = i % 7;
+        if (pos == 2 || pos == 6) continue;          // no black key after E and B
+        ks->black[i] = theme_rect(ks->box, 3 + (i + 1) * KEY_PITCH - 5, 2, BLACK_W, BLACK_H, COL_KEY_BLACK, 2);
     }
+    ks->mid_c = theme_rect(ks->box, 0, 2 + WHITE_H - 3 - 2 - 4, 4, 4, COL_MID_C, LV_RADIUS_CIRCLE);
+    keystrip_set_low(ks, low);
 }
 
-static void paint(keystrip_t *ks, lv_obj_t *k, int note, bool black, const uint32_t pressed[4], const uint32_t hints[4])
+static void set_patch_color(lv_obj_t *k, lv_color_t c)
 {
-    if (note < 0 || note > 127) return;
-    int st = (bit(pressed, note) ? 1 : 0) | (bit(hints, note) ? 2 : 0);
-    uint32_t *word = &ks->shown_state[(note * 2) >> 5];
-    int shift = (note * 2) & 31;
-    if ((int)((*word >> shift) & 3) == st) return;
-    *word = (*word & ~(3u << shift)) | ((uint32_t)st << shift);
-    lv_color_t c = black ? COL_KEY_BLACK : COL_KEY_WHITE;
-    if (st == 1) c = COL_AMBER;
-    else if (st == 2) c = COL_BLUE;
-    else if (st == 3) c = COL_TEAL;
-    lv_obj_set_style_bg_color(k, c, 0);
+    theme_set_color(k, c);
+    lv_obj_t *patch = lv_obj_get_child(k, 0);
+    theme_set_color(patch, c);
 }
 
-void keystrip_update(keystrip_t *ks, const uint32_t pressed[4], const uint32_t hints[4])
+void keystrip_set_low(keystrip_t *ks, uint8_t low)
 {
-    static const uint32_t none[4] = {0};
-    if (!hints) hints = none;
-    for (int i = 0; i < ks->n_white; i++) {
-        paint(ks, ks->white[i], ks->white_note[i], false, pressed, hints);
-        if (ks->black[i]) paint(ks, ks->black[i], ks->black_note[i], true, pressed, hints);
+    ks->low = (uint8_t)(low - low % 12);
+    memset(ks->shown, 0, sizeof(ks->shown));
+    static const uint8_t none[128] = {0};
+    // Repaint every key in the default state, then the middle C dot
+    for (int i = 0; i < KEYSTRIP_WHITES; i++) {
+        int note = ks->low + 12 * (i / 7) + s_white_pc[i % 7];
+        set_patch_color(ks->white[i], key_color(ks, note, false, KEY_DEFAULT));
+        theme_set_text(ks->white_label[i], "");
+        if (ks->black[i]) theme_set_color(ks->black[i], key_color(ks, note + 1, true, KEY_DEFAULT));
     }
+    keystrip_update(ks, none);
 }
 
-// --------------------------------------------------------------------------- tiles
-
-lv_obj_t *stat_tile(lv_obj_t *parent, const char *value, const char *caption, lv_obj_t **value_label)
+void keystrip_set_dim(keystrip_t *ks, bool dim)
 {
-    lv_obj_t *t = theme_box(parent);
-    lv_obj_set_style_bg_color(t, COL_CARD, 0);
-    lv_obj_set_style_bg_opa(t, LV_OPA_COVER, 0);
-    lv_obj_set_style_radius(t, 8, 0);
-    lv_obj_set_style_pad_all(t, 5, 0);
-    lv_obj_set_flex_flow(t, LV_FLEX_FLOW_COLUMN);
-    lv_obj_t *v = theme_label(t, FONT_XL, COL_TEXT, value);
-    theme_label(t, FONT_S, COL_DIM, caption);
+    if (ks->dim == dim) return;
+    ks->dim = dim;
+    keystrip_set_low(ks, ks->low);
+}
+
+void keystrip_update(keystrip_t *ks, const uint8_t state[128])
+{
+    if (!ks->box) return;
+    bool mid_c_visible = false;
+    for (int i = 0; i < KEYSTRIP_WHITES; i++) {
+        int note = ks->low + 12 * (i / 7) + s_white_pc[i % 7];
+        if (note > 127) break;
+        key_state_t st = (key_state_t)state[note];
+        if (note == 60) {
+            mid_c_visible = st == KEY_DEFAULT;
+            if (mid_c_visible) lv_obj_set_x(ks->mid_c, 3 + i * KEY_PITCH + (WHITE_W - 4) / 2);
+        }
+        if (ks->shown[note] != st + 1) {
+            ks->shown[note] = (uint8_t)(st + 1);
+            set_patch_color(ks->white[i], key_color(ks, note, false, st));
+            theme_set_text(ks->white_label[i], st == KEY_DEFAULT ? "" : theme_note_letter(note));
+        }
+        if (ks->black[i] && note + 1 < 128) {
+            key_state_t sb = (key_state_t)state[note + 1];
+            if (ks->shown[note + 1] != sb + 1) {
+                ks->shown[note + 1] = (uint8_t)(sb + 1);
+                theme_set_color(ks->black[i], key_color(ks, note + 1, true, sb));
+            }
+        }
+    }
+    if (mid_c_visible) lv_obj_remove_flag(ks->mid_c, LV_OBJ_FLAG_HIDDEN);
+    else lv_obj_add_flag(ks->mid_c, LV_OBJ_FLAG_HIDDEN);
+}
+
+// --------------------------------------------------------------------------- mascot
+
+lv_obj_t *mascot_create(lv_obj_t *parent, int x, int y, int s)
+{
+    lv_obj_t *m = theme_box(parent);
+    lv_obj_set_pos(m, x, y);
+    lv_obj_set_size(m, s, s);
+    #define P(v) ((v) * s / 100)
+    theme_rect(m, P(22), P(80), P(20), P(20), COL_MASCOT_FEET, P(8));
+    theme_rect(m, P(58), P(80), P(20), P(20), COL_MASCOT_FEET, P(8));
+    theme_rect(m, 0, 0, s, P(88), COL_TEAL, LV_RADIUS_CIRCLE);
+    for (int i = 0; i < 2; i++) {
+        lv_obj_t *eye = theme_rect(m, P(20 + i * 36), P(24), P(24), P(28), COL_TEXT, LV_RADIUS_CIRCLE);
+        theme_rect(eye, P(24) * 34 / 100, P(28) * 34 / 100, P(24) * 52 / 100 + 1, P(24) * 52 / 100 + 1, COL_BG,
+                   LV_RADIUS_CIRCLE);
+        theme_rect(m, P(10 + i * 66), P(54), P(14), P(10) > 2 ? P(10) : 2, COL_CHEEK, LV_RADIUS_CIRCLE);
+    }
+    // Smile: the lower half of an ellipse (children are clipped to their parent)
+    lv_obj_t *mouth = theme_box(m);
+    lv_obj_set_pos(mouth, P(40), P(58));
+    lv_obj_set_size(mouth, P(20), P(10) > 2 ? P(10) : 2);
+    theme_rect(mouth, 0, -(P(10) > 2 ? P(10) : 2), P(20), 2 * (P(10) > 2 ? P(10) : 2), COL_BG, LV_RADIUS_CIRCLE);
+    #undef P
+    return m;
+}
+
+// --------------------------------------------------------------------------- medals, chips, tiles
+
+lv_obj_t *medals_create(lv_obj_t *parent, int n)
+{
+    lv_obj_t *box = theme_box(parent);
+    lv_obj_set_size(box, 3 * 8 + 2 * 4, 8);
+    for (int i = 0; i < 3; i++) theme_rect(box, i * 12, 0, 8, 8, i < n ? COL_SUN : COL_LINE, LV_RADIUS_CIRCLE);
+    return box;
+}
+
+lv_obj_t *chip_create(lv_obj_t *parent, const char *text, const lv_font_t *font, lv_color_t bg, lv_color_t fg, int h)
+{
+    lv_obj_t *c = theme_box(parent);
+    lv_obj_set_size(c, LV_SIZE_CONTENT, h);
+    lv_obj_set_style_bg_color(c, bg, 0);
+    lv_obj_set_style_bg_opa(c, LV_OPA_COVER, 0);
+    lv_obj_set_style_radius(c, h / 2, 0);
+    lv_obj_set_style_pad_hor(c, h / 2 > 6 ? h / 2 : 6, 0);
+    lv_obj_set_flex_flow(c, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(c, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    theme_label(c, font, fg, text);
+    lv_obj_set_style_min_width(c, h, 0);
+    return c;
+}
+
+lv_obj_t *stat_tile(lv_obj_t *parent, int x, int y, int w, int h, const char *value, const char *caption,
+                    lv_obj_t **value_label)
+{
+    lv_obj_t *t = theme_rect(parent, x, y, w, h, COL_SURFACE, 8);
+    lv_obj_t *v = theme_label(t, FONT_20, COL_TEXT, value);
+    lv_obj_set_pos(v, 8, 4);
+    lv_obj_t *c = theme_label(t, FONT_12, COL_DIM, caption);
+    lv_obj_align(c, LV_ALIGN_BOTTOM_LEFT, 8, -4);
     if (value_label) *value_label = v;
     return t;
 }

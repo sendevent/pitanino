@@ -190,3 +190,80 @@ void notation_name(uint8_t pitch, int8_t key_fifths, char *out, int out_len)
     snprintf(out, (size_t)out_len, "%c%s%d", s_letter_name[letter],
              alt > 1 ? "x" : alt > 0 ? "#" : alt < -1 ? "bb" : alt < 0 ? "b" : "", octave);
 }
+
+// --------------------------------------------------------------------------- stems and beams
+
+#define STEM_STEPS 6             // stem length in half-spaces (three spaces)
+#define MAX_GROUP  16
+
+static bool beamable(const song_t *s, const notation_stem_t *out, uint32_t i)
+{
+    const song_note_t *nt = &s->notes[i];
+    uint8_t staff = out[i].staff;
+    bool chord = (i > 0 && s->notes[i - 1].start == nt->start && out[i - 1].staff == staff) ||
+                 (i + 1 < s->n_notes && s->notes[i + 1].start == nt->start && out[i + 1].staff == staff);
+    notation_len_t len = notation_length(nt->dur);
+    return !chord && !len.dotted && (len.value == VALUE_EIGHTH || len.value == VALUE_SIXTEENTH);
+}
+
+static void close_group(notation_stem_t *out, const uint32_t *group, int g)
+{
+    if (g < 2) return;
+    int sum = 0, hi = -128, lo = 127;
+    for (int k = 0; k < g; k++) {
+        int st = out[group[k]].step;
+        sum += st;
+        if (st > hi) hi = st;
+        if (st < lo) lo = st;
+    }
+    bool up = sum < 4 * g;                          // mostly below the middle line: stems up
+    int end = up ? hi + STEM_STEPS : lo - STEM_STEPS;
+    for (int k = 0; k < g; k++) {
+        notation_stem_t *o = &out[group[k]];
+        o->up = up;
+        o->end_step = (int8_t)end;
+        o->beamed = true;
+        o->beam_next = k + 1 < g ? group[k + 1] : NOTATION_NO_BEAM;
+    }
+}
+
+void notation_stems(const song_t *s, bool two_staves, notation_stem_t *out)
+{
+    uint32_t n = s->n_notes;
+    uint32_t beat = SONG_PPQ;
+    if (s->ts_den == 8 && s->ts_num % 3 == 0) beat = SONG_PPQ * 3 / 2;    // 6/8, 9/8: dotted quarters
+    for (uint32_t i = 0; i < n; i++) {
+        const song_note_t *nt = &s->notes[i];
+        notation_stem_t *o = &out[i];
+        o->staff = two_staves && nt->staff == STAFF_BASS ? 1 : 0;
+        o->step = notation_place(nt->pitch, o->staff ? STAFF_BASS : STAFF_TREBLE, s->key_fifths, nt->accidental).step;
+        o->up = o->step < 4;
+        o->end_step = (int8_t)(o->up ? o->step + STEM_STEPS : o->step - STEM_STEPS);
+        o->beam_next = NOTATION_NO_BEAM;
+        o->beamed = false;
+    }
+    // Beam groups, one staff at a time (notes are sorted by start)
+    for (uint8_t staff = 0; staff < 2; staff++) {
+        uint32_t group[MAX_GROUP];
+        int g = 0;
+        for (uint32_t i = 0; i < n; i++) {
+            if (out[i].staff != staff) continue;
+            if (!beamable(s, out, i)) {
+                close_group(out, group, g);
+                g = 0;
+                continue;
+            }
+            if (g > 0) {
+                const song_note_t *prev = &s->notes[group[g - 1]];
+                uint32_t first = s->notes[group[0]].start;
+                if (prev->start + prev->dur != s->notes[i].start || s->notes[i].start / beat != first / beat ||
+                    g == MAX_GROUP) {
+                    close_group(out, group, g);
+                    g = 0;
+                }
+            }
+            group[g++] = i;
+        }
+        close_group(out, group, g);
+    }
+}

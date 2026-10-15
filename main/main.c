@@ -2,6 +2,8 @@
 // USB-MIDI keyboard -> ESP32-S3 (USB host) -> synth -> I2S -> MAX98357A amps -> speakers,
 // with an ILI9341 touch screen for the practice modes. No phone or computer needed.
 
+#include <stdlib.h>
+#include <time.h>
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "freertos/queue.h"
@@ -36,6 +38,8 @@ static void play_startup_chime(void)
 
 void app_main(void)
 {
+    setenv("TZ", APP_TZ, 1);    // local days for the practice history
+    tzset();
     library_init();             // settings (NVS), songs, history; first: Wi-Fi reads its settings
     net_log_start();            // Wi-Fi log, web page and updates, if a network is configured
     ESP_LOGI(TAG, "Pytanyano starting");

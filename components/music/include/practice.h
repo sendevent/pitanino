@@ -36,6 +36,8 @@ typedef enum {
 #define PRACTICE_HAND_LEFT   0x02      // STAFF_BASS notes are expected from the player
 #define PRACTICE_HANDS_BOTH  0x03
 
+#define PRACTICE_ON_TIME_MS  80        // a timed hit this close to the written start is "on time"
+
 typedef struct {
     practice_mode_t mode;
     float tempo_scale;                 // 1.0 = written tempo, 0.5 = half speed
@@ -72,6 +74,7 @@ typedef struct {
     uint32_t timed_hits;
     int64_t timing_sum_ms;             // signed: + late, - early
     uint64_t timing_abs_sum_ms;
+    uint32_t early, on_time, late;     // timed hits by PRACTICE_ON_TIME_MS
     // durations
     uint32_t dur_checked;              // hits released (so their length is known)
     uint32_t dur_good;                 // held within tolerance of the written length
@@ -141,6 +144,9 @@ int32_t practice_position(const practice_t *p);
 int64_t practice_tick_time_ms(const practice_t *p, uint32_t tick);
 // Fill fraction for TRAIN: held time / written length (0 not played, >1 held too long)
 float practice_fill(const practice_t *p, uint32_t note_index);
+// Held length so far (held note) or in the end (released): -1 too short (or not
+// played), 0 right, 1 too long. For a held note 0 means "you can let go now".
+int practice_length_verdict(const practice_t *p, uint32_t note_index);
 
 practice_summary_t practice_summarize(const practice_t *p);
 const char *practice_mode_name(practice_mode_t m);

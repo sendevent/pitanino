@@ -82,6 +82,27 @@ float song_bpm(const song_t *s)
     return s->tempo_us ? 60000000.0f / (float)s->tempo_us : 120.0f;
 }
 
+int song_level(const song_t *s)
+{
+    bool used[128] = {false};
+    bool two_hands = false;
+    uint32_t shortest = UINT32_MAX;
+    int distinct = 0;
+    for (uint32_t i = 0; i < s->n_notes; i++) {
+        const song_note_t *n = &s->notes[i];
+        if (!used[n->pitch & 0x7F]) distinct++;
+        used[n->pitch & 0x7F] = true;
+        if (n->staff == STAFF_BASS) two_hands = true;
+        if (n->dur && n->dur < shortest) shortest = n->dur;
+    }
+    int points = 0;
+    if (distinct > 7) points++;
+    if (two_hands) points++;
+    if (shortest < SONG_PPQ / 2 || song_bpm(s) > 132.0f) points++;
+    if (s->n_notes > 80) points++;
+    return points == 0 ? 1 : points < 3 ? 2 : 3;
+}
+
 const char *song_err_name(song_err_t e)
 {
     switch (e) {

@@ -44,6 +44,10 @@ void history_from_run(history_rec_t *r, uint32_t seq, const char *song, const pr
     r->elapsed_s = p->stats.elapsed_ms / 1000;
     r->best_streak = p->stats.best_streak;
     r->score = p->stats.score;
+    const practice_stats_t *st = &p->stats;
+    uint32_t c[6] = {st->early, st->on_time, st->late, st->dur_short, st->dur_good, st->dur_long};
+    uint16_t *out[6] = {&r->early, &r->on_time, &r->late, &r->dur_short, &r->dur_good, &r->dur_long};
+    for (int i = 0; i < 6; i++) *out[i] = (uint16_t)(c[i] > 65535 ? 65535 : c[i]);
 }
 
 static int16_t na(int16_t v)
@@ -58,10 +62,11 @@ size_t history_format(char *buf, size_t len, const history_rec_t *r)
         if (len) buf[0] = '\0';
         return 0;
     }
-    int n = snprintf(buf, len, "%lu;%u;%s;%d;%d;%d;%d;%lu;%lu;%lu;%lu\n", (unsigned long)r->seq,
+    int n = snprintf(buf, len, "%lu;%u;%s;%d;%d;%d;%d;%lu;%lu;%lu;%lu;%lu;%u;%u;%u;%u;%u;%u\n", (unsigned long)r->seq,
                      (unsigned)r->mode, r->song, na(r->accuracy), na(r->timing_ms), na(r->duration_pct), na(r->tempo_bpm),
                      (unsigned long)r->keys, (unsigned long)r->elapsed_s, (unsigned long)r->best_streak,
-                     (unsigned long)r->score);
+                     (unsigned long)r->score, (unsigned long)r->time, r->early, r->on_time, r->late, r->dur_short,
+                     r->dur_good, r->dur_long);
     if (n < 0 || (size_t)n >= len) {
         if (len) buf[0] = '\0';
         return 0;
@@ -127,6 +132,47 @@ bool history_parse(const char *line, size_t len, history_rec_t *r)
         *big[i] = (uint32_t)v;
         if (i < 3 && !sep(&p, end)) return false;
     }
+    if (p == end) return true;                      // a line from older firmware
+    if (!sep(&p, end) || !num(&p, end, false, 0, 4294967295LL, &v)) return false;
+    r->time = (uint32_t)v;
+    uint16_t *counts[6] = {&r->early, &r->on_time, &r->late, &r->dur_short, &r->dur_good, &r->dur_long};
+    for (int i = 0; i < 6; i++) {
+        if (!sep(&p, end) || !num(&p, end, false, 0, 65535, &v)) return false;
+        *counts[i] = (uint16_t)v;
+    }
     // Fields added by newer firmware may follow: ignore them
     return p == end || *p == ';';
+}
+
+int history_medals(int best)
+{
+    return best >= 95 ? 3 : best >= 80 ? 2 : best >= 60 ? 1 : 0;
+}
+
+int32_t history_day_number(int y, int m, int d)
+{
+    // Howard Hinnant's days_from_civil
+    y -= m <= 2;
+    int32_t era = (y >= 0 ? y : y - 399) / 400;
+    int32_t yoe = y - era * 400;
+    int32_t doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1;
+    int32_t doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    return era * 146097 + doe - 719468;
+}
+
+int history_weekday(int32_t day)
+{
+    int w = (int)((day + 3) % 7);                   // 1970-01-01 was a Thursday
+    return w < 0 ? w + 7 : w;
+}
+
+uint8_t history_week_mask(const int32_t *days, int n, int32_t today)
+{
+    int32_t monday = today - history_weekday(today);
+    uint8_t mask = 0;
+    for (int i = 0; i < n; i++) {
+        int32_t k = days[i] - monday;
+        if (k >= 0 && k < 7 && days[i] <= today) mask |= (uint8_t)(1u << k);
+    }
+    return mask;
 }

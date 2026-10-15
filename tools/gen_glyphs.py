@@ -5,7 +5,7 @@ C source: main/gui/glyphs.c and main/gui/glyphs.h.
 
     /usr/bin/python3 tools/gen_glyphs.py [--font /usr/share/fonts/truetype/noto/NotoMusic-Regular.ttf]
 
-Sizes are in pixels for a staff whose lines are STAFF_GAP (8) px apart; regenerate if
+Sizes are in pixels for a staff whose lines are GAP (6) px apart; regenerate if
 the staff geometry in main/gui/staff.c changes. A8 images are drawn recoloured, so one
 bitmap serves every colour (normal, played, hint).
 """
@@ -17,15 +17,15 @@ from PIL import Image, ImageDraw, ImageFont
 
 # name, code point, target ink height in px
 GLYPHS = [
-    ("treble", 0x1D11E, 54),
-    ("bass", 0x1D122, 26),
-    ("sharp", 0x266F, 20),
-    ("flat", 0x266D, 18),
-    ("natural", 0x266E, 20),
-    ("double_sharp", 0x1D12A, 9),
-    ("double_flat", 0x1D12B, 18),
-    ("rest_quarter", 0x1D13D, 22),
-    ("rest_eighth", 0x1D13E, 14),
+    ("treble", 0x1D11E, 40),
+    ("bass", 0x1D122, 20),
+    ("sharp", 0x266F, 14),
+    ("flat", 0x266D, 13),
+    ("natural", 0x266E, 14),
+    ("double_sharp", 0x1D12A, 7),
+    ("double_flat", 0x1D12B, 13),
+    ("rest_quarter", 0x1D13D, 17),
+    ("rest_eighth", 0x1D13E, 11),
 ]
 
 HERE = os.path.dirname(os.path.abspath(__file__))

@@ -1,44 +1,71 @@
-// Colours, fonts and shared styles (from the design canvas "Pytanyano screens").
+// Colours, fonts and shared styles (Claude Design "Pytanyano UI Redesign", see
+// docs/UI_SPEC.md for the full token table and layout grid).
 #pragma once
 
 #include "lvgl.h"
 
-#define COL_BG        lv_color_hex(0x10142B)   // screen ground
-#define COL_BAR       lv_color_hex(0x0B0E20)   // status bars
-#define COL_CARD      lv_color_hex(0x1B2145)   // tiles, list rows
-#define COL_CARD_HI   lv_color_hex(0x26306A)   // focused row
-#define COL_TRACK     lv_color_hex(0x262C55)   // empty bar / ring track
-#define COL_LINE      lv_color_hex(0x1F2550)
-#define COL_TEXT      lv_color_hex(0xECEEF8)
-#define COL_DIM       lv_color_hex(0x9AA0C3)
-#define COL_FAINT     lv_color_hex(0x6B729A)
-#define COL_PAPER     lv_color_hex(0xF6F3EA)   // score background
-#define COL_INK       lv_color_hex(0x1A1C2B)
-#define COL_TEAL      lv_color_hex(0x2EC4B6)   // good / free play
-#define COL_BLUE      lv_color_hex(0x7FA7FF)   // follow / hints
-#define COL_BLUE_INK  lv_color_hex(0x3D6BFF)   // playhead on paper
-#define COL_AMBER     lv_color_hex(0xFFB547)   // pressed keys / train
-#define COL_PINK      lv_color_hex(0xFF7AA8)   // game
-#define COL_ORANGE    lv_color_hex(0xFF8A4C)   // too long
-#define COL_RED       lv_color_hex(0xE5484D)   // missed
-#define COL_DONE_INK  lv_color_hex(0x1F9E8F)   // played notes on paper
-#define COL_KEY_WHITE lv_color_hex(0xE8EAF4)
-#define COL_KEY_BLACK lv_color_hex(0x23263A)
+// ---- surfaces
+#define COL_BG          lv_color_hex(0x0F1330)   // screen background
+#define COL_BAR         lv_color_hex(0x0A0D24)   // status bar, bottom bar, key-strip bed
+#define COL_SURFACE     lv_color_hex(0x1A2047)   // cards, list rows, tiles
+#define COL_SURFACE2    lv_color_hex(0x252C5C)   // buttons, upcoming bars, chips
+#define COL_LINE        lv_color_hex(0x343C70)   // tracks, dividers, empty dots, switch off
+#define COL_SCROLL      lv_color_hex(0x5A628F)   // scrollbar thumb, game hit line
+// ---- text
+#define COL_TEXT        lv_color_hex(0xF3F1EA)
+#define COL_DIM         lv_color_hex(0xA7ADCF)   // labels, units, meta
+#define COL_MUTE        lv_color_hex(0x8A91B8)   // inactive labels only
+// ---- paper (score)
+#define COL_PAPER       lv_color_hex(0xF6F1E4)
+#define COL_PAPER_BAND  lv_color_hex(0xDDE7F7)   // playhead band
+#define COL_INK         lv_color_hex(0x23263A)   // staff symbols, upcoming notes
+#define COL_STAFF       lv_color_hex(0x9A9585)   // staff lines
+#define COL_INK_NEXT    lv_color_hex(0x2F7FE0)
+#define COL_INK_DONE    lv_color_hex(0x17A086)
+#define COL_INK_MISS    lv_color_hex(0xD8443A)
+#define COL_INK_OTHER   lv_color_hex(0x7E5FE0)
+// ---- accents
+#define COL_TEAL        lv_color_hex(0x2EC4A6)   // right / held / success, Free play, primary
+#define COL_SKY         lv_color_hex(0x4C9DFF)   // next notes, Follow, links
+#define COL_SUN         lv_color_hex(0xFFC23D)   // focus ring, Train, too short, medals, brand
+#define COL_CORAL       lv_color_hex(0xFF7A59)   // too long, late
+#define COL_RED         lv_color_hex(0xF0564A)   // wrong key, missed
+#define COL_PINK        lv_color_hex(0xFF6FA8)   // Game, lives
+#define COL_LILAC       lv_color_hex(0xA88BFF)   // other hand
+// ---- keys
+#define COL_KEY_WHITE   lv_color_hex(0xF4F1E8)
+#define COL_KEY_BLACK   lv_color_hex(0x1A1D2E)
+#define COL_KEY_WHITE_OFF lv_color_hex(0x4A5078)  // no keyboard
+#define COL_KEY_BLACK_OFF lv_color_hex(0x1A1E38)
+#define COL_MID_C       lv_color_hex(0xB5AE9C)
+// ---- mascot
+#define COL_MASCOT_FEET lv_color_hex(0x22A88E)
+#define COL_CHEEK       lv_color_hex(0xFF8FB8)
 
-#define FONT_S   (&lv_font_montserrat_10)
-#define FONT_M   (&lv_font_montserrat_12)
-#define FONT_L   (&lv_font_montserrat_14)
-#define FONT_XL  (&lv_font_montserrat_16)
-#define FONT_H2  (&lv_font_montserrat_20)
-#define FONT_H1  (&lv_font_montserrat_24)
-#define FONT_BIG (&lv_font_montserrat_28)
+#define FONT_10  (&lv_font_montserrat_10)   // units, meta, key labels
+#define FONT_12  (&lv_font_montserrat_12)   // status bar, descriptions, counters, chips
+#define FONT_14  (&lv_font_montserrat_14)   // list titles, settings, secondary buttons
+#define FONT_16  (&lv_font_montserrat_16)   // greeting, tile and header titles, primary button
+#define FONT_20  (&lv_font_montserrat_20)   // hero titles, summary %, stat values
+#define FONT_24  (&lv_font_montserrat_24)   // Free-play timer
+#define FONT_28  (&lv_font_montserrat_28)   // count-in numbers
 
 // Accent colour of each practice mode (free, follow, train, game)
 lv_color_t theme_mode_color(int mode);
+// Colour of a note name (pitch class; sharps/flats take their letter's colour)
+lv_color_t theme_note_color(int pitch);
+// Letter of a pitch for pills and key labels ("C", "C#", ...)
+const char *theme_note_letter(int pitch);
 
 // A plain container: no padding, border, scrolling or background
 lv_obj_t *theme_box(lv_obj_t *parent);
+// A filled box (radius in px, LV_RADIUS_CIRCLE for discs)
+lv_obj_t *theme_rect(lv_obj_t *parent, int x, int y, int w, int h, lv_color_t c, int radius);
 // Text label with font and colour
 lv_obj_t *theme_label(lv_obj_t *parent, const lv_font_t *font, lv_color_t color, const char *text);
-// Card-style button that takes keypad focus (adds a ring when focused)
+// Button that takes keypad focus (sun focus ring); radius 10
 lv_obj_t *theme_button(lv_obj_t *parent, lv_color_t bg);
+// Set a label's text only when it changed (avoids redraws)
+void theme_set_text(lv_obj_t *label, const char *text);
+void theme_set_color(lv_obj_t *obj, lv_color_t c);         // background
+void theme_set_text_color(lv_obj_t *obj, lv_color_t c);

@@ -1,43 +1,97 @@
-// Widgets shared by several screens: top status bar, key strip, stat tiles.
+// Widgets shared by several screens: status bar, header, bottom bar, key strip,
+// mascot, medals, tiles.
 #pragma once
 
 #include <stdbool.h>
 #include <stdint.h>
 #include "lvgl.h"
 
-// ---- top status bar: mode/title on the left, live indicators on the right
+#define STATUS_H   20
+#define HEADER_H   28
+#define BOTTOM_Y   222
+#define STRIP_Y    178
+#define STRIP_H    44
+
+// ---- top status bar (y 0..20): MODE + title on the left; tempo, keyboard, lives,
+// Wi-Fi and volume on the right
 typedef struct {
     lv_obj_t *bar;
     lv_obj_t *left;           // mode name (accent colour)
     lv_obj_t *title;          // song title / screen name
-    lv_obj_t *info;           // right side: bar x/y, tempo, ...
-    lv_obj_t *wifi;           // Wi-Fi indicator (tap: settings)
+    lv_obj_t *info;           // dim text: tempo, elapsed time, instrument ...
+    lv_obj_t *kbd;            // keyboard indicator (home, no-keyboard screen)
+    lv_obj_t *lives;          // game: 5 dots
+    lv_obj_t *life[5];
+    int shown_lives;
+    lv_obj_t *wifi;           // Wi-Fi indicator (tap: Wi-Fi settings)
     lv_obj_t *vol;            // volume knob %
 } status_bar_t;
 
 void status_bar_create(status_bar_t *sb, lv_obj_t *parent, const char *left, lv_color_t left_color, const char *title);
 void status_bar_set_info(status_bar_t *sb, const char *text);
+// Keyboard indicator: shows the instrument (connected) or "no keys" in red
+void status_bar_show_keyboard(status_bar_t *sb, bool show);
+// Game lives (-1 hides them)
+void status_bar_set_lives(status_bar_t *sb, int lives);
 // Refresh the live parts (volume, Wi-Fi, keyboard). Cheap; call every frame.
 void status_bar_update(status_bar_t *sb);
 
-// ---- key strip: a row of piano keys showing pressed keys and hints
-#define KEYSTRIP_MAX_WHITE 36
+// ---- header for list screens (y 0..28): back button, title, right side free
+// Returns the header; *back gets the back button (focusable)
+lv_obj_t *header_create(lv_obj_t *parent, const char *title, lv_event_cb_t back_cb, lv_obj_t **back);
+
+// ---- bottom bar of the music screens (y 222..240): left texts + a right text
+typedef struct {
+    lv_obj_t *bar;
+    lv_obj_t *l[3];           // left: three labels (colour set by the caller)
+    lv_obj_t *right;          // right: dim text
+} bottom_bar_t;
+
+void bottom_bar_create(bottom_bar_t *bb, lv_obj_t *parent);
+
+// ---- key strip (y 178..222): three octaves of keys, coloured by state
+#define KEYSTRIP_WHITES 21
+
+typedef enum {
+    KEY_DEFAULT = 0,
+    KEY_OTHER,                // other hand (auto)
+    KEY_NEXT,                 // to play
+    KEY_HELD,                 // down and right (or any key in free play)
+    KEY_WRONG,                // down and not expected
+} key_state_t;
 
 typedef struct {
     lv_obj_t *box;
-    lv_obj_t *white[KEYSTRIP_MAX_WHITE];
-    lv_obj_t *black[KEYSTRIP_MAX_WHITE];
-    uint8_t white_note[KEYSTRIP_MAX_WHITE];
-    uint8_t black_note[KEYSTRIP_MAX_WHITE];
-    int n_white;
-    uint8_t low_note;          // first white key (a C)
-    uint32_t shown_state[8];   // last drawn state per note: bit pairs, avoids restyling every frame
+    lv_obj_t *white[KEYSTRIP_WHITES];
+    lv_obj_t *white_label[KEYSTRIP_WHITES];
+    lv_obj_t *black[KEYSTRIP_WHITES];
+    lv_obj_t *mid_c;
+    uint8_t low;              // first white key: a C
+    bool note_colors;         // next keys in note colours (game) instead of sky
+    bool dim;                 // no keyboard
+    uint8_t shown[128];       // last drawn state + 1 (0 = not drawn yet)
 } keystrip_t;
 
-// Keys from `low_note` (rounded down to a C) for `n_white` white keys
-void keystrip_create(keystrip_t *ks, lv_obj_t *parent, int x, int y, int w, int h, uint8_t low_note, int n_white);
-// pressed: bitmap of sounding keys (g_state.notes_down); hints: bitmap of expected keys
-void keystrip_update(keystrip_t *ks, const uint32_t pressed[4], const uint32_t hints[4]);
+void keystrip_create(keystrip_t *ks, lv_obj_t *parent, uint8_t low);
+// Lowest C of a three-octave window that shows the pitches lo..hi (centred if wider)
+uint8_t keystrip_fit(int lo, int hi);
+// Move the window (a C); repaints
+void keystrip_set_low(keystrip_t *ks, uint8_t low);
+// state[128] per MIDI note
+void keystrip_update(keystrip_t *ks, const uint8_t state[128]);
+void keystrip_set_dim(keystrip_t *ks, bool dim);
 
-// ---- stat tile: big value + small caption
-lv_obj_t *stat_tile(lv_obj_t *parent, const char *value, const char *caption, lv_obj_t **value_label);
+// ---- mascot "Pyta": teal body, eyes, cheeks, feet; size = width in px
+lv_obj_t *mascot_create(lv_obj_t *parent, int x, int y, int size);
+
+// ---- medals: three 8 px dots, `n` filled sun
+lv_obj_t *medals_create(lv_obj_t *parent, int n);
+
+// ---- small helpers
+// Pill-shaped chip with text (h px tall, radius h/2)
+lv_obj_t *chip_create(lv_obj_t *parent, const char *text, const lv_font_t *font, lv_color_t bg, lv_color_t fg, int h);
+// Tile: big value + caption, surface background
+lv_obj_t *stat_tile(lv_obj_t *parent, int x, int y, int w, int h, const char *value, const char *caption,
+                    lv_obj_t **value_label);
+// Wi-Fi colour for the current state
+lv_color_t wifi_color(void);

@@ -17,6 +17,7 @@
 #include "esp_wifi.h"
 #include "esp_event.h"
 #include "esp_netif.h"
+#include "esp_netif_sntp.h"
 #include "nvs_flash.h"
 #include "lwip/sockets.h"
 #include <fcntl.h>
@@ -206,6 +207,12 @@ static void on_wifi_event(void *arg, esp_event_base_t base, int32_t id, void *da
         const ip_event_got_ip_t *ev = data;
         snprintf(g_state.wifi_ip, sizeof(g_state.wifi_ip), IPSTR, IP2STR(&ev->ip_info.ip));
         g_state.wifi_state = WIFI_STATE_UP;
+        // The clock (for the practice history's days); synced in the background
+        static bool sntp_started;
+        if (!sntp_started) {
+            esp_sntp_config_t sc = ESP_NETIF_SNTP_DEFAULT_CONFIG("pool.ntp.org");
+            sntp_started = esp_netif_sntp_init(&sc) == ESP_OK;
+        }
         ESP_LOGI(TAG, "Wi-Fi up, log at " IPSTR ":%d (TCP)", IP2STR(&ev->ip_info.ip),
                  CONFIG_PYT_LOG_TCP_PORT);
     }
@@ -246,6 +253,7 @@ void net_log_start(void)
     strlcpy((char *)cfg.sta.password, pass, sizeof(cfg.sta.password));
     ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
     ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_STA, &cfg));
+    strlcpy(g_state.wifi_ssid, ssid, sizeof(g_state.wifi_ssid));
     ESP_ERROR_CHECK(esp_wifi_start());
 
     xTaskCreatePinnedToCore(server_task, "netlog", 4096, NULL, 2, NULL, 0);

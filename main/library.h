@@ -27,6 +27,7 @@ typedef struct {
     uint8_t ts_num, ts_den;
     uint16_t bpm;
     uint16_t n_notes;
+    uint8_t level;                     // 1 easy .. 3 hard (song_level)
     int16_t best[4];                   // best accuracy per practice mode, -1 = never played
 } library_song_t;
 
@@ -38,6 +39,7 @@ typedef struct {
     bool autoplay_other_hand;          // play the hand that is not practised
     uint8_t instrument;
     uint8_t view;                      // Follow/Train: 0 auto (score / roll), 1 score, 2 roll
+    char name[17];                     // the player's name for greetings, "" none
     char wifi_ssid[33];
     char wifi_pass[65];
 } app_settings_t;
@@ -58,6 +60,14 @@ esp_err_t library_delete(const char *name);
 esp_err_t library_history_add(history_rec_t *rec);   // fills rec->seq
 // Last `max` runs of a song (NULL = any) in a mode (-1 = any), oldest first
 int library_history_recent(const char *song, int mode, history_rec_t *out, int max);
+
+// Days of the current week (bit 0 = Monday) with at least one run, by local time.
+// -1 when the clock is not set (no network yet), so it is unknown which day it is.
+int library_week_mask(void);
+// Runs recorded on this device so far
+uint32_t library_run_count(void);
+// Storage space for uploaded songs and history; false without storage
+bool library_storage_info(size_t *total, size_t *used);
 
 // Settings
 const app_settings_t *library_settings(void);

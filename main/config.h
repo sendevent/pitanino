@@ -28,6 +28,9 @@
 
 // Native USB OTG (D-/D+ = GPIO19/20) is used as USB host for the keyboard.
 
+// Local time for the practice history (set from the network with SNTP): Central Europe
+#define APP_TZ            "CET-1CEST,M3.5.0,M10.5.0/3"
+
 // Audio
 #define SAMPLE_RATE       44100
 #define AUDIO_BLOCK       128     // frames per render block (~2.9 ms)

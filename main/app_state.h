@@ -31,6 +31,7 @@ typedef struct {
     volatile uint32_t midi_count;     // total MIDI messages received, for diagnostics
     volatile wifi_state_t wifi_state;
     char wifi_ip[16];                 // written before wifi_state flips to UP
+    char wifi_ssid[33];               // network being joined, written before Wi-Fi starts
     char device_name[40];             // USB product string, written before usb_state flips to CONNECTED
 } app_state_t;
 

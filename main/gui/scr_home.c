@@ -1,7 +1,8 @@
-// Home: pick a mode (Free play, Follow, Train, Game), the song, or settings.
+// Home: greeting, the week's practice days, the four modes and the chosen song.
 
 #include <stdio.h>
 #include <string.h>
+#include <time.h>
 
 #include "app_state.h"
 #include "library.h"
@@ -11,7 +12,8 @@
 #include "widgets.h"
 
 static status_bar_t s_bar;
-static lv_obj_t *s_song_label;
+static lv_obj_t *s_week;
+static int s_week_shown;
 
 typedef struct {
     practice_mode_t mode;
@@ -21,10 +23,10 @@ typedef struct {
 } tile_t;
 
 static const tile_t s_tiles[] = {
-    {PRACTICE_FREE, "Free play", "Paper score, just play", LV_SYMBOL_AUDIO},
-    {PRACTICE_FOLLOW, "Follow", "Notes scroll on screen", LV_SYMBOL_LIST},
-    {PRACTICE_TRAIN, "Train", "Hold each note right", LV_SYMBOL_EYE_OPEN},
-    {PRACTICE_GAME, "Game", "Catch notes, keep lives", LV_SYMBOL_PLAY},
+    {PRACTICE_FREE, "Free play", "Play anything", LV_SYMBOL_AUDIO},
+    {PRACTICE_FOLLOW, "Follow", "Read the notes", LV_SYMBOL_LIST},
+    {PRACTICE_TRAIN, "Train", "Hold it right", LV_SYMBOL_BELL},
+    {PRACTICE_GAME, "Game", "Catch notes!", LV_SYMBOL_PLAY},
 };
 
 static void tile_clicked(lv_event_t *e)
@@ -44,74 +46,146 @@ static void settings_clicked(lv_event_t *e)
     gui_show(SCR_SETTINGS);
 }
 
+// "3 days this week" and a dot per day: teal = practised, sun ring = today
+static void build_week(void)
+{
+    lv_obj_clean(s_week);
+    int mask = library_week_mask();
+    s_week_shown = mask;
+    if (mask < 0) {
+        // No clock (no network): which day it is is unknown, count the runs instead
+        char buf[32];
+        uint32_t runs = library_run_count();
+        snprintf(buf, sizeof(buf), runs == 1 ? "1 run so far" : "%lu runs so far", (unsigned long)runs);
+        lv_obj_t *l = theme_label(s_week, FONT_10, COL_DIM, buf);
+        lv_obj_align(l, LV_ALIGN_TOP_RIGHT, 0, 4);
+        return;
+    }
+    time_t now = time(NULL);
+    struct tm tm;
+    localtime_r(&now, &tm);
+    int today = (tm.tm_wday + 6) % 7;          // Monday first
+    int days = 0;
+    for (int d = 0; d < 7; d++) days += (mask >> d) & 1;
+    char buf[24];
+    snprintf(buf, sizeof(buf), days == 1 ? "1 day this week" : "%d days this week", days);
+    lv_obj_t *l = theme_label(s_week, FONT_10, COL_DIM, buf);
+    lv_obj_align(l, LV_ALIGN_TOP_RIGHT, 0, 0);
+    static const char *const names[7] = {"M", "T", "W", "T", "F", "S", "S"};
+    for (int d = 0; d < 7; d++) {
+        int x = 96 - (6 - d) * 13 - 10;
+        bool done = (mask >> d) & 1;
+        lv_obj_t *dot = theme_rect(s_week, x, 16, 10, 10, done ? COL_TEAL : COL_LINE, LV_RADIUS_CIRCLE);
+        if (d == today && done) {
+            lv_obj_set_style_outline_color(dot, COL_SUN, 0);       // around the fill, not over it
+            lv_obj_set_style_outline_width(dot, 2, 0);
+        } else if (d == today) {
+            lv_obj_set_style_border_color(dot, COL_SUN, 0);
+            lv_obj_set_style_border_width(dot, 2, 0);
+            lv_obj_set_style_bg_opa(dot, LV_OPA_TRANSP, 0);
+        }
+        lv_obj_t *n = theme_label(s_week, FONT_10, d == today ? COL_SUN : COL_MUTE, names[d]);
+        lv_obj_set_width(n, 14);
+        lv_obj_set_style_text_align(n, LV_TEXT_ALIGN_CENTER, 0);
+        lv_obj_set_pos(n, x - 2, 27);
+    }
+}
+
 static void create(lv_obj_t *scr)
 {
-    status_bar_create(&s_bar, scr, "PYTANYANO", COL_AMBER, g_state.usb_state == USB_STATE_CONNECTED ?
-                      g_state.device_name : "Plug in keyboard");
+    status_bar_create(&s_bar, scr, "PYTANYANO", COL_SUN, "");
+    status_bar_show_keyboard(&s_bar, true);
 
-    // Title row: question + instrument + settings
-    lv_obj_t *row = theme_box(scr);
-    lv_obj_set_pos(row, 10, 24);
-    lv_obj_set_size(row, 300, 24);
-    theme_label(row, FONT_XL, COL_TEXT, "What shall we play?");
-    lv_obj_t *gear = theme_button(row, COL_CARD);
-    lv_obj_set_size(gear, 40, 22);
-    lv_obj_align(gear, LV_ALIGN_RIGHT_MID, 0, 0);
-    lv_obj_t *gl = theme_label(gear, FONT_L, COL_DIM, LV_SYMBOL_SETTINGS);
-    lv_obj_center(gl);
+    // Greeting
+    mascot_create(scr, 10, 25, 30);
+    const char *name = library_settings()->name;
+    char hi[40];
+    if (name[0]) snprintf(hi, sizeof(hi), "Hi %s!", name);
+    else snprintf(hi, sizeof(hi), "Hi there!");
+    lv_obj_t *h = theme_label(scr, FONT_16, COL_TEXT, hi);
+    lv_obj_set_pos(h, 48, 24);
+    lv_obj_set_width(h, 120);
+    lv_label_set_long_mode(h, LV_LABEL_LONG_DOT);
+    lv_obj_set_pos(theme_label(scr, FONT_12, COL_DIM, "What shall we play?"), 48, 44);
+
+    lv_obj_t *gear = theme_button(scr, COL_SURFACE2);
+    lv_obj_set_pos(gear, 182, 28);
+    lv_obj_set_size(gear, 28, 26);
+    lv_obj_set_style_radius(gear, 8, 0);
+    lv_obj_center(theme_label(gear, FONT_14, COL_DIM, LV_SYMBOL_SETTINGS));
     lv_obj_add_event_cb(gear, settings_clicked, LV_EVENT_CLICKED, NULL);
 
-    // 2x2 mode tiles
+    s_week = theme_box(scr);
+    lv_obj_set_pos(s_week, 216, 23);
+    lv_obj_set_size(s_week, 98, 40);
+    build_week();
+
+    // 2x2 mode tiles; the last mode used has the focus
+    lv_obj_t *focus = NULL;
     for (int i = 0; i < 4; i++) {
         const tile_t *t = &s_tiles[i];
-        lv_obj_t *b = theme_button(scr, i == 3 ? lv_color_hex(0x2A1F3D) : COL_CARD);
-        lv_obj_set_pos(b, 10 + (i % 2) * 154, 52 + (i / 2) * 76);
-        lv_obj_set_size(b, 146, 70);
-        lv_obj_set_style_pad_all(b, 8, 0);
-        lv_obj_t *ic = theme_label(b, FONT_H2, theme_mode_color(t->mode), t->symbol);
-        lv_obj_align(ic, LV_ALIGN_TOP_LEFT, 0, 0);
-        lv_obj_t *nm = theme_label(b, FONT_L, COL_TEXT, t->name);
-        lv_obj_align(nm, LV_ALIGN_BOTTOM_LEFT, 0, -12);
-        lv_obj_t *hn = theme_label(b, FONT_S, COL_DIM, t->hint);
-        lv_obj_align(hn, LV_ALIGN_BOTTOM_LEFT, 0, 0);
+        lv_obj_t *b = theme_button(scr, COL_SURFACE);
+        lv_obj_set_pos(b, 8 + (i % 2) * 156, 68 + (i / 2) * 66);
+        lv_obj_set_size(b, 148, 60);
+        lv_obj_t *disc = theme_rect(b, 10, 15, 30, 30, theme_mode_color(t->mode), LV_RADIUS_CIRCLE);
+        lv_obj_center(theme_label(disc, FONT_14, COL_BG, t->symbol));
+        lv_obj_t *nm = theme_label(b, FONT_16, COL_TEXT, t->name);
+        lv_obj_set_pos(nm, 50, 11);
+        lv_obj_t *hn = theme_label(b, FONT_12, COL_DIM, t->hint);
+        lv_obj_set_pos(hn, 50, 31);
         lv_obj_add_event_cb(b, tile_clicked, LV_EVENT_CLICKED, (void *)t);
+        if (t->mode == g_gui.mode) focus = b;
     }
 
-    // Bottom: chosen song (tap to change) and its best result
-    lv_obj_t *bottom = theme_button(scr, COL_BAR);
-    lv_obj_set_style_radius(bottom, 0, 0);
-    lv_obj_set_pos(bottom, 0, 210);
-    lv_obj_set_size(bottom, 320, 30);
-    lv_obj_set_style_pad_hor(bottom, 10, 0);
-    s_song_label = theme_label(bottom, FONT_M, COL_DIM, "");
-    lv_obj_align(s_song_label, LV_ALIGN_LEFT_MID, 0, 0);
-    lv_obj_set_width(s_song_label, 300);
-    lv_label_set_long_mode(s_song_label, LV_LABEL_LONG_DOT);
+    // The chosen song (tap to change) with its best result
+    lv_obj_t *row = theme_button(scr, COL_SURFACE);
+    lv_obj_set_pos(row, 8, 202);
+    lv_obj_set_size(row, 304, 33);
+    lv_obj_add_event_cb(row, songs_clicked, LV_EVENT_CLICKED, NULL);
+    lv_obj_t *ic = theme_label(row, FONT_16, COL_SKY, LV_SYMBOL_AUDIO);
+    lv_obj_align(ic, LV_ALIGN_LEFT_MID, 10, 0);
     const library_song_t *e = library_get(g_gui.song_idx);
-    char buf[96];
+    char buf[48];
     if (e) {
+        snprintf(buf, sizeof(buf), "Song %d of %d", g_gui.song_idx + 1, library_count());
+        lv_obj_set_pos(theme_label(row, FONT_10, COL_DIM, buf), 34, 2);
+        lv_obj_t *t = theme_label(row, FONT_14, COL_TEXT, e->title);
+        lv_obj_set_pos(t, 34, 14);
+        lv_obj_set_width(t, 150);
+        lv_label_set_long_mode(t, LV_LABEL_LONG_DOT);
         int best = -1;
         for (int m = 1; m < 4; m++) {
             if (e->best[m] > best) best = e->best[m];
         }
-        if (best >= 0) snprintf(buf, sizeof(buf), LV_SYMBOL_LIST "  %s   best %d%%", e->title, best);
-        else snprintf(buf, sizeof(buf), LV_SYMBOL_LIST "  %s", e->title);
+        if (best >= 0) {
+            snprintf(buf, sizeof(buf), "best %d%%", best);
+            lv_obj_t *bl = theme_label(row, FONT_12, COL_TEAL, buf);
+            lv_obj_align(bl, LV_ALIGN_RIGHT_MID, -60, 0);
+            lv_obj_t *md = medals_create(row, history_medals(best));
+            lv_obj_align(md, LV_ALIGN_RIGHT_MID, -22, 0);
+        } else {
+            lv_obj_t *nl = chip_create(row, "new", FONT_12, COL_SUN, COL_BG, 18);
+            lv_obj_align(nl, LV_ALIGN_RIGHT_MID, -24, 0);
+        }
     } else {
-        snprintf(buf, sizeof(buf), LV_SYMBOL_LIST "  Choose a song (%d available)", library_count());
+        snprintf(buf, sizeof(buf), "Choose a song (%d)", library_count());
+        lv_obj_t *t = theme_label(row, FONT_14, COL_TEXT, buf);
+        lv_obj_align(t, LV_ALIGN_LEFT_MID, 34, 0);
     }
-    lv_label_set_text(s_song_label, buf);
-    lv_obj_add_event_cb(bottom, songs_clicked, LV_EVENT_CLICKED, NULL);
-
-    char info[40];
-    snprintf(info, sizeof(info), "%s", synth_patch_name(g_state.instrument));
-    status_bar_set_info(&s_bar, info);
+    lv_obj_t *chev = theme_label(row, FONT_14, COL_DIM, LV_SYMBOL_RIGHT);
+    lv_obj_align(chev, LV_ALIGN_RIGHT_MID, -8, 0);
+    if (focus) lv_group_focus_obj(focus);
 }
 
 static void frame(uint32_t now)
 {
     status_bar_update(&s_bar);
-    const char *dev = g_state.usb_state == USB_STATE_CONNECTED ? g_state.device_name : "Plug in keyboard";
-    if (strcmp(lv_label_get_text(s_bar.title), dev) != 0) lv_label_set_text(s_bar.title, dev);
+    // The clock arrives with Wi-Fi a little after start
+    static uint32_t last;
+    if (now - last > 2000) {
+        last = now;
+        if (library_week_mask() != s_week_shown) build_week();
+    }
 }
 
 const gui_screen_t scr_home = {.create = create, .frame = frame};

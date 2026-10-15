@@ -1,59 +1,61 @@
-// Game view: note pills fly towards the hit line where a small runner waits. A hit
-// makes it jump and shows PERFECT / GOOD; a miss makes it flash red and shake.
-// Pill length is the note's duration, its height the pitch.
+// Game view: note pills fly towards the hit line where Pyta waits. A catch flashes the
+// pill white with two rings and makes Pyta jump; a miss makes it shake and blush red.
+// Pill length is the note's duration, its lane the pitch, its colour the note name.
 
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "esp_timer.h"
-#include "notation.h"
 #include "theme.h"
 #include "views.h"
 
-#define QUARTER_PX   48
-#define HIT_X        52
-#define GROUND_H     22
+#define BEAT_PX      40
+#define HIT_X        64
+#define GROUND_H     16
 #define PILL_H       18
-#define MAX_LANES    12
+#define LANE_H_MAX   22
+#define MAX_LANES    10
+#define MASCOT       32
+#define FLASH_MS     200
+#define WORD_MS      600
 
 typedef struct {
-    const song_t *song;
-    const practice_t *run;
+    view_common_t common;
     int8_t lane_of[128];
     int n_lanes;
     uint32_t fb_ms;                 // when the last feedback happened
     bool fb_hit;
+    int fb_lane;
     const char *fb_text;
 } game_ctx_t;
-
-static const uint32_t s_colors[] = {0x7FA7FF, 0xFF7AA8, 0xFFB547, 0x2EC4B6, 0xB98CFF, 0xFF8A4C};
 
 static uint32_t now_ms(void)
 {
     return (uint32_t)(esp_timer_get_time() / 1000);
 }
 
-static void rect(lv_layer_t *layer, int x1, int y1, int x2, int y2, lv_color_t c, lv_opa_t opa, int radius)
+static int lane_h_of(const game_ctx_t *c, int h)
 {
-    lv_draw_rect_dsc_t d;
-    lv_draw_rect_dsc_init(&d);
-    d.bg_color = c;
-    d.bg_opa = opa;
-    d.radius = radius;
-    lv_area_t a = {x1, y1, x2, y2};
-    lv_draw_rect(layer, &d, &a);
+    int lh = (h - GROUND_H - 12) / (c->n_lanes ? c->n_lanes : 1);
+    return lh > LANE_H_MAX ? LANE_H_MAX : lh;
 }
 
-static void label(lv_layer_t *layer, const char *t, int x, int y, const lv_font_t *f, lv_color_t c)
+// Pyta from flat shapes (see widgets.c mascot_create), size s, top-left x, y
+static void draw_mascot(lv_layer_t *layer, int x, int y, int s, lv_color_t body, int step)
 {
-    lv_draw_label_dsc_t d;
-    lv_draw_label_dsc_init(&d);
-    d.text = t;
-    d.text_local = 1;   // t may live on the caller's stack
-    d.font = f;
-    d.color = c;
-    lv_area_t a = {x, y, x + 120, y + f->line_height};
-    lv_draw_label(layer, &d, &a);
+    #define P(v) ((v) * s / 100)
+    view_fill(layer, x + P(22), y + P(80) - (step ? 1 : 0), x + P(42), y + s - 1, COL_MASCOT_FEET, P(8));
+    view_fill(layer, x + P(58), y + P(80) - (step ? 0 : 1), x + P(78), y + s - 1, COL_MASCOT_FEET, P(8));
+    view_fill(layer, x, y, x + s - 1, y + P(88), body, LV_RADIUS_CIRCLE);
+    for (int i = 0; i < 2; i++) {
+        int ex = x + P(20 + i * 36), ey = y + P(24);
+        view_fill(layer, ex, ey, ex + P(24), ey + P(28), COL_TEXT, LV_RADIUS_CIRCLE);
+        view_fill(layer, ex + P(9), ey + P(10), ex + P(9) + P(12), ey + P(10) + P(14), COL_BG, LV_RADIUS_CIRCLE);
+        view_fill(layer, x + P(10 + i * 66), y + P(54), x + P(24 + i * 66), y + P(64), COL_CHEEK, LV_RADIUS_CIRCLE);
+    }
+    view_fill(layer, x + P(40), y + P(58), x + P(60), y + P(68), COL_BG, P(5));
+    #undef P
 }
 
 static void draw_cb(lv_event_t *e)
@@ -61,84 +63,120 @@ static void draw_cb(lv_event_t *e)
     lv_obj_t *obj = lv_event_get_target(e);
     lv_layer_t *layer = lv_event_get_layer(e);
     const game_ctx_t *c = lv_obj_get_user_data(obj);
-    if (!c || !c->song) return;
+    if (!c || !c->common.song) return;
     lv_area_t a;
     lv_obj_get_coords(obj, &a);
     int ox = a.x1, oy = a.y1, w = lv_area_get_width(&a), h = lv_area_get_height(&a);
-    const song_t *s = c->song;
-    const practice_t *run = c->run;
+    const song_t *s = c->common.song;
+    const practice_t *run = c->common.run;
     uint32_t t = now_ms();
     uint32_t since = t - c->fb_ms;
+    int ground = oy + h - GROUND_H;
 
-    // Sky, ground, hit line
-    rect(layer, ox, oy, ox + w - 1, oy + h - 1, lv_color_hex(0x182050), LV_OPA_COVER, 0);
-    rect(layer, ox, oy + h - GROUND_H, ox + w - 1, oy + h - 1, lv_color_hex(0x232B66), LV_OPA_COVER, 0);
-    rect(layer, ox, oy + h - GROUND_H, ox + w - 1, oy + h - GROUND_H + 1, lv_color_hex(0x3A4590), LV_OPA_COVER, 0);
-    rect(layer, ox + HIT_X - 1, oy + 6, ox + HIT_X + 1, oy + h - GROUND_H - 2, COL_AMBER, LV_OPA_50, 0);
+    // Sky (the one gradient), lanes, ground, hit line
+    lv_draw_rect_dsc_t sky;
+    lv_draw_rect_dsc_init(&sky);
+    sky.bg_color = lv_color_hex(0x161D4E);
+    sky.bg_grad.dir = LV_GRAD_DIR_VER;
+    sky.bg_grad.stops_count = 2;
+    sky.bg_grad.stops[0].color = lv_color_hex(0x161D4E);
+    sky.bg_grad.stops[0].frac = 0;
+    sky.bg_grad.stops[0].opa = LV_OPA_COVER;
+    sky.bg_grad.stops[1].color = COL_BG;
+    sky.bg_grad.stops[1].frac = 255;
+    sky.bg_grad.stops[1].opa = LV_OPA_COVER;
+    lv_area_t sa = {ox, oy, ox + w - 1, ground - 1};
+    lv_draw_rect(layer, &sky, &sa);
+    int lane_h = lane_h_of(c, h);
+    int top = oy + 8;
+    for (int l = 1; l < c->n_lanes; l++) {
+        int y = top + l * lane_h;
+        view_fill(layer, ox, y, ox + w - 1, y, lv_color_hex(0x1E2552), 0);
+    }
+    view_fill(layer, ox, ground, ox + w - 1, oy + h - 1, COL_SURFACE, 0);
+    view_fill(layer, ox, ground, ox + w - 1, ground, COL_LINE, 0);
+    view_fill(layer, ox + HIT_X - 1, oy + 4, ox + HIT_X, ground - 1, COL_SCROLL, 0);
 
     int32_t pos = practice_position(run);
-    double ppt = (double)QUARTER_PX / SONG_PPQ;
-    int lane_h = (h - GROUND_H - 16) / (c->n_lanes ? c->n_lanes : 1);
+    double ppt = (double)BEAT_PX / SONG_PPQ;
     for (uint32_t i = 0; i < s->n_notes; i++) {
         const song_note_t *n = &s->notes[i];
         const practice_note_t *pn = &run->notes[i];
-        int x1 = HIT_X + (int)(((double)n->start - pos) * ppt);
+        int x1 = HIT_X - PILL_H / 2 + (int)(((double)n->start - pos) * ppt);
         if (x1 > w) break;
         int len = (int)(n->dur * ppt) - 4;
-        if (len < PILL_H) len = PILL_H;
+        if (len < PILL_H + 14) len = PILL_H + 14;
         if (x1 + len < 0 || pn->state == NOTE_SKIPPED || pn->state == NOTE_DONE) continue;
         int lane = c->lane_of[n->pitch];
         if (lane < 0) continue;
-        int y = oy + 8 + lane * lane_h + (lane_h - PILL_H) / 2;
-        lv_color_t col = lv_color_hex(s_colors[n->pitch % 6]);
-        lv_opa_t opa = LV_OPA_COVER;
+        int y = top + lane * lane_h + (lane_h - PILL_H) / 2;
+        lv_color_t col = theme_note_color(n->pitch), tc = COL_BG;
         if (pn->state == NOTE_MISSED) {
-            col = lv_color_hex(0x5A6190);
-            opa = LV_OPA_60;
+            col = COL_LINE;
+            tc = COL_DIM;
         } else if (pn->state == NOTE_HELD) {
-            col = COL_TEAL;
+            col = COL_TEXT;                                   // caught: white
         }
-        rect(layer, ox + x1, y, ox + x1 + len, y + PILL_H, col, opa, PILL_H / 2);
-        char name[6];
-        notation_name(n->pitch, s->key_fifths, name, sizeof(name));
-        name[name[1] == '#' || name[1] == 'b' ? 2 : 1] = '\0';   // letter (+ accidental) only
-        if (x1 + 6 > 0) label(layer, name, ox + x1 + 6, y + 2, FONT_M, lv_color_hex(0x10142B));
+        view_fill(layer, ox + x1, y, ox + x1 + len, y + PILL_H - 1, col, PILL_H / 2);
+        if (x1 + len > 0) {
+            int tx = x1 + 6 < 2 ? 2 : x1 + 6;
+            view_text(layer, theme_note_letter(n->pitch), ox + tx, y + 2, 20, FONT_12, tc, LV_TEXT_ALIGN_CENTER);
+        }
     }
 
-    // Runner: jumps on a hit, shakes on a miss
+    // A catch: two rings around the hit point
+    if (c->fb_text && c->fb_hit && since < FLASH_MS && c->fb_lane >= 0) {
+        int cy = top + c->fb_lane * lane_h + lane_h / 2;
+        int cx = ox + HIT_X;
+        view_frame(layer, cx - 11, cy - 11, cx + 11, cy + 11, COL_TEAL, 2, LV_RADIUS_CIRCLE);
+        view_frame(layer, cx - 18, cy - 18, cx + 18, cy + 18, lv_color_hex(0x1F8F7A), 2, LV_RADIUS_CIRCLE);
+    }
+
+    // Pyta: jumps on a catch, shakes on a miss, runs otherwise
     int jump = 0, shake = 0;
     lv_color_t body = COL_TEAL;
     if (c->fb_text && since < 350) {
         if (c->fb_hit) {
             int k = (int)since - 175;
-            jump = 24 - k * k * 24 / (175 * 175);
+            jump = 20 - k * k * 20 / (175 * 175);
         } else {
             shake = (since / 40) % 2 ? 3 : -3;
             body = COL_RED;
         }
     }
-    int bx = ox + HIT_X - 26 + shake, by = oy + h - GROUND_H - 40 - jump;
-    rect(layer, bx + 6, by + 4, bx + 32, by + 30, body, LV_OPA_COVER, 12);           // body
-    rect(layer, bx + 22, by + 11, bx + 26, by + 15, lv_color_hex(0x10142B), LV_OPA_COVER, 2);   // eye
-    int step = (t / 120) % 2;                                                          // running legs
-    rect(layer, bx + 10, by + 30, bx + 15, by + 39 - (step ? 3 : 0), body, LV_OPA_COVER, 2);
-    rect(layer, bx + 22, by + 30, bx + 27, by + 39 - (step ? 0 : 3), body, LV_OPA_COVER, 2);
+    int step = (t / 140) % 2;
+    draw_mascot(layer, ox + HIT_X - MASCOT / 2 - 8 + shake, ground - MASCOT - jump, MASCOT, body, step);
 
-    if (c->fb_text && since < 700) {
-        // Above the runner's head, rising a little as it fades
-        label(layer, c->fb_text, bx - 4, by - 22 - (int)(since / 50), FONT_L, c->fb_hit ? COL_TEAL : COL_RED);
+    // Score and combo, top right
+    char buf[24];
+    snprintf(buf, sizeof(buf), "%lu", (unsigned long)run->stats.score);
+    int sw = view_text_width(buf, FONT_16);
+    view_text(layer, buf, ox + w - 8 - sw, oy + 4, sw + 2, FONT_16, COL_TEXT, LV_TEXT_ALIGN_LEFT);
+    uint32_t mult = 1 + run->stats.combo / 10;
+    if (mult > 4) mult = 4;
+    if (mult > 1) {
+        snprintf(buf, sizeof(buf), "x%lu", (unsigned long)mult);
+        int cw = view_text_width(buf, FONT_12) + 16;
+        view_chip(layer, buf, ox + w - 8 - sw - 6 - cw / 2, oy + 5, 16, FONT_12, COL_SUN, COL_BG);
+    }
+
+    // Great! / Good / Miss
+    if (c->fb_text && since < WORD_MS) {
+        lv_color_t fc = !c->fb_hit ? COL_RED : c->fb_text[0] == 'G' && c->fb_text[1] == 'r' ? COL_SUN : COL_TEAL;
+        view_text(layer, c->fb_text, ox + HIT_X + 10, oy + 4 - (int)(since / 60), 100, FONT_16, fc, LV_TEXT_ALIGN_LEFT);
     }
 }
 
-void game_view_feedback(lv_obj_t *view, bool hit, int timing_ms)
+void game_view_feedback(lv_obj_t *view, bool hit, int timing_ms, int pitch)
 {
     if (!view) return;
     game_ctx_t *c = lv_obj_get_user_data(view);
     if (!c) return;
     c->fb_ms = now_ms();
     c->fb_hit = hit;
+    c->fb_lane = pitch >= 0 && pitch < 128 ? c->lane_of[pitch] : -1;
     int a = abs(timing_ms);
-    c->fb_text = !hit ? "MISS" : a < 60 ? "PERFECT!" : a < 130 ? "GOOD" : "OK";
+    c->fb_text = !hit ? "Miss" : a < 60 ? "Great!" : a < 130 ? "Good" : "OK";
 }
 
 static void delete_cb(lv_event_t *e)
@@ -148,16 +186,18 @@ static void delete_cb(lv_event_t *e)
 
 lv_obj_t *game_view_create(lv_obj_t *parent, int x, int y, int w, int h, const song_t *song, const practice_t *run)
 {
+    if (!song) return NULL;
     game_ctx_t *c = lv_malloc(sizeof(game_ctx_t));
     if (!c) return NULL;
     memset(c, 0, sizeof(*c));
     memset(c->lane_of, -1, sizeof(c->lane_of));
-    c->song = song;
-    c->run = run;
+    c->common.song = song;
+    c->common.run = run;
+    c->fb_lane = -1;
     // Lanes: distinct pitches to play, high on top; too many share lanes by range
     bool used[128] = {false};
     int lo = 127, hi = 0;
-    for (uint32_t i = 0; song && i < song->n_notes; i++) {
+    for (uint32_t i = 0; i < song->n_notes; i++) {
         if (run->notes[i].state == NOTE_SKIPPED) continue;
         int p = song->notes[i].pitch;
         used[p] = true;

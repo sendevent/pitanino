@@ -25,6 +25,7 @@
 #include "gui.h"
 #include "gui_internal.h"
 #include "theme.h"
+#include "widgets.h"
 
 static const char *TAG = "GUI";
 
@@ -32,6 +33,7 @@ static const char *TAG = "GUI";
 #define FRAME_MS        33
 #define LONG_PRESS_MS   600
 #define EVENT_QUEUE_LEN 128
+#define NO_KBD_MS       3000     // no keyboard this long: ask to plug it in
 
 // Mackie Control note numbers of the Keystation's buttons (DAW mode "Mackie", its
 // default). In "MIDI" or "HUI" mode they send other messages, which are logged.
@@ -79,7 +81,16 @@ static const gui_screen_t *const s_screens[SCR_COUNT] = {
     [SCR_PLAY] = &scr_play,
     [SCR_SUMMARY] = &scr_summary,
     [SCR_SETTINGS] = &scr_settings,
+    [SCR_ADD_SONGS] = &scr_add_songs,
 };
+
+// "Plug in the keyboard": over every screen (top layer) while no keyboard is there,
+// until it is plugged in or put aside (any button, a tap, or a note from the web page)
+static lv_obj_t *s_nokbd;
+static status_bar_t s_nokbd_bar;
+static lv_obj_t *s_nokbd_spin;
+static bool s_nokbd_dismissed;
+static uint32_t s_kbd_lost_ms;
 
 uint32_t gui_now_ms(void)
 {
@@ -137,7 +148,7 @@ void gui_library_changed(void)
         }
         g_gui.song_idx = idx;
     }
-    if (s_cur == SCR_SONGS || s_cur == SCR_HOME) gui_show(s_cur);
+    if (s_cur == SCR_SONGS || s_cur == SCR_HOME || s_cur == SCR_ADD_SONGS) gui_show(s_cur);
 }
 
 uint16_t *gui_screenshot(uint32_t timeout_ms)
@@ -165,7 +176,8 @@ static void take_screenshot(void)
 {
     s_shot_req = false;
     uint16_t *out = heap_caps_malloc(LCD_W * LCD_H * 2, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-    lv_draw_buf_t *snap = lv_snapshot_take(lv_screen_active(), LV_COLOR_FORMAT_RGB565);
+    // The keyboard overlay covers the whole screen from the top layer
+    lv_draw_buf_t *snap = lv_snapshot_take(s_nokbd ? lv_layer_top() : lv_screen_active(), LV_COLOR_FORMAT_RGB565);
     if (out && snap) {
         for (int y = 0; y < LCD_H && y < (int)snap->header.h; y++) {
             const uint16_t *row = (const uint16_t *)(snap->data + y * snap->header.stride);
@@ -225,9 +237,104 @@ static void keypad_cb(lv_indev_t *indev, lv_indev_data_t *data)
     }
 }
 
+// --------------------------------------------------------------------------- no keyboard
+
+static void nokbd_hide(void)
+{
+    if (!s_nokbd) return;
+    lv_obj_delete(s_nokbd);
+    s_nokbd = NULL;
+    s_nokbd_spin = NULL;
+    memset(&s_nokbd_bar, 0, sizeof(s_nokbd_bar));
+}
+
+static void nokbd_dismiss(void)
+{
+    nokbd_hide();
+    s_nokbd_dismissed = true;
+}
+
+static void nokbd_clicked(lv_event_t *e)
+{
+    nokbd_dismiss();
+}
+
+static void nokbd_step(lv_obj_t *p, int y, const char *n, const char *text)
+{
+    lv_obj_t *d = theme_rect(p, 52, y, 20, 20, COL_SURFACE2, LV_RADIUS_CIRCLE);
+    lv_obj_center(theme_label(d, FONT_12, COL_DIM, n));
+    lv_obj_set_pos(theme_label(p, FONT_14, COL_TEXT, text), 80, y + 1);
+}
+
+static void nokbd_show(void)
+{
+    lv_obj_t *o = theme_rect(lv_layer_top(), 0, 0, LCD_W, LCD_H, COL_BG, 0);
+    lv_obj_add_flag(o, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(o, nokbd_clicked, LV_EVENT_CLICKED, NULL);
+    s_nokbd = o;
+    status_bar_create(&s_nokbd_bar, o, "PYTANYANO", COL_SUN, "");
+    lv_obj_remove_flag(s_nokbd_bar.wifi, LV_OBJ_FLAG_CLICKABLE);
+    status_bar_show_keyboard(&s_nokbd_bar, true);
+
+    // Pyta's box, a cable, the keyboard
+    lv_obj_t *dev = theme_rect(o, 40, 32, 64, 46, COL_SURFACE2, 8);
+    lv_obj_t *scr = theme_rect(dev, 6, 6, 52, 34, COL_BAR, 4);
+    mascot_create(scr, 15, 6, 22);
+    theme_rect(o, 104, 51, 6, 8, COL_MUTE, 1);
+    for (int x = 114; x < 180; x += 8) theme_rect(o, x, 54, 5, 2, COL_MUTE, 0);
+    theme_rect(o, 182, 50, 10, 10, COL_SKY, 2);
+    lv_obj_t *kb = theme_rect(o, 196, 38, 92, 34, COL_SURFACE2, 6);
+    for (int i = 0; i < 7; i++) theme_rect(kb, 6 + i * 11, 6, 10, 22, COL_KEY_WHITE, 2);
+    static const int blacks[] = {0, 1, 3, 4, 5};
+    for (int i = 0; i < 5; i++) theme_rect(kb, 6 + (blacks[i] + 1) * 11 - 3, 6, 6, 13, COL_KEY_BLACK, 1);
+
+    bool other = g_state.usb_state == USB_STATE_NOT_MIDI;
+    lv_obj_t *t = theme_label(o, FONT_20, COL_TEXT, other ? "That is not a keyboard" : "Plug in the keyboard");
+    lv_obj_align(t, LV_ALIGN_TOP_MID, 0, 84);
+    nokbd_step(o, 114, "1", "USB cable into the  " LV_SYMBOL_USB "  port");
+    nokbd_step(o, 138, "2", "switch the keyboard on");
+    lv_obj_t *pill = theme_rect(o, 70, 162, 180, 22, COL_SURFACE, 11);
+    lv_obj_t *row = theme_box(pill);
+    lv_obj_set_size(row, LV_SIZE_CONTENT, 22);
+    lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(row, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(row, 6, 0);
+    s_nokbd_spin = theme_label(row, FONT_12, COL_SKY, LV_SYMBOL_REFRESH);
+    theme_label(row, FONT_12, COL_DIM, "looking for keys...");
+    lv_obj_center(row);
+    lv_obj_t *hint = theme_label(o, FONT_10, COL_MUTE, "tap or press a button to go on without keys");
+    lv_obj_align(hint, LV_ALIGN_TOP_MID, 0, 186);
+
+    keystrip_t ks;                       // a dimmed strip; nothing to update later
+    keystrip_create(&ks, o, 48);
+    lv_obj_set_y(ks.box, 198);
+    keystrip_set_dim(&ks, true);
+}
+
+static void nokbd_frame(uint32_t now)
+{
+    bool connected = g_state.usb_state == USB_STATE_CONNECTED;
+    if (connected) {
+        s_kbd_lost_ms = now;
+        s_nokbd_dismissed = false;
+        nokbd_hide();
+        return;
+    }
+    if (!s_nokbd && !s_nokbd_dismissed && now - s_kbd_lost_ms > NO_KBD_MS) nokbd_show();
+    if (s_nokbd) {
+        status_bar_update(&s_nokbd_bar);
+        // "Looking" blinks gently
+        lv_obj_set_style_text_opa(s_nokbd_spin, (now / 600) % 2 ? LV_OPA_COVER : LV_OPA_40, 0);
+    }
+}
+
 // A navigation key: the screen gets the first chance, then LVGL's focus handling
 static void nav_key(uint32_t key)
 {
+    if (s_nokbd) {
+        nokbd_dismiss();
+        return;
+    }
     if (s_cur < SCR_COUNT && s_screens[s_cur]->key && s_screens[s_cur]->key(key)) return;
     if (key == LV_KEY_ESC) {
         if (s_cur != SCR_HOME) gui_show(SCR_HOME);
@@ -338,6 +445,17 @@ void gui_start_mode(practice_mode_t mode)
     gui_show(SCR_PLAY);
 }
 
+void gui_open_wifi_settings(void)
+{
+    g_gui.open_wifi = true;
+    gui_show(SCR_SETTINGS);
+}
+
+scr_id_t gui_current(void)
+{
+    return s_cur;
+}
+
 void gui_set_instrument(int idx)
 {
     midi_post(0xC0, (uint8_t)idx, 0);
@@ -353,6 +471,7 @@ void gui_set_instrument(int idx)
 static void gui_task(void *arg)
 {
     uint32_t last_frame = 0;
+    s_kbd_lost_ms = gui_now_ms();
     gui_show(SCR_HOME);
     while (1) {
         uint32_t now = gui_now_ms();
@@ -365,6 +484,8 @@ static void gui_task(void *arg)
                 nav_key(e.key);
             } else if (e.cable == 1) {
                 transport_button(e.status, e.d1, e.d2);
+            } else if (s_nokbd && (e.status & 0xF0) == 0x90 && e.d2 > 0) {
+                nokbd_dismiss();                 // someone plays (web page keys): let them
             } else if (s_cur < SCR_COUNT && s_screens[s_cur]->midi) {
                 s_screens[s_cur]->midi(e.status, e.d1, e.d2, e.t_ms);
             }
@@ -372,6 +493,7 @@ static void gui_task(void *arg)
         poll_button(now);
         if (now - last_frame >= FRAME_MS) {
             last_frame = now;
+            nokbd_frame(now);
             if (s_cur < SCR_COUNT && s_screens[s_cur]->frame) s_screens[s_cur]->frame(now);
         }
         lv_timer_handler();

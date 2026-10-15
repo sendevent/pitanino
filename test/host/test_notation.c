@@ -186,6 +186,89 @@ static void test_extremes_are_safe(void)
     }
 }
 
+static void stem_note(song_t *s, uint32_t start, uint32_t dur, uint8_t pitch, uint8_t staff)
+{
+    song_note_t n = {.start = start, .dur = dur, .pitch = pitch, .vel = 80, .staff = staff,
+                     .accidental = SONG_ACC_NONE};
+    TEST_ASSERT_TRUE(song_add_note(s, &n));
+}
+
+static void test_stems_and_beams(void)
+{
+    song_t s;
+    song_init(&s);
+    const uint32_t E = SONG_PPQ / 2;
+    // Beat 1: two eighths low (stems up, beamed); beat 2: a quarter high (stem down);
+    // beat 3: an eighth, then a chord of eighths (none beamed); beat 4: two eighths
+    // high (beamed, stems down)
+    stem_note(&s, 0, E, 60, STAFF_TREBLE);           // C4: below the staff
+    stem_note(&s, E, E, 62, STAFF_TREBLE);
+    stem_note(&s, 2 * E, 2 * E, 79, STAFF_TREBLE);   // G5
+    stem_note(&s, 4 * E, E, 64, STAFF_TREBLE);
+    stem_note(&s, 5 * E, E, 67, STAFF_TREBLE);       // chord G4 + C5
+    stem_note(&s, 5 * E, E, 72, STAFF_TREBLE);
+    stem_note(&s, 6 * E, E, 77, STAFF_TREBLE);       // F5, E5
+    stem_note(&s, 7 * E, E, 76, STAFF_TREBLE);
+    stem_note(&s, 8 * E, E, 48, STAFF_BASS);         // left hand: its own staff
+    stem_note(&s, 9 * E, E, 50, STAFF_BASS);
+    song_finish(&s);
+    notation_stem_t st[10];
+    notation_stems(&s, true, st);
+    // Beat 1
+    TEST_ASSERT_TRUE(st[0].beamed);
+    TEST_ASSERT_EQUAL_UINT32(1, st[0].beam_next);
+    TEST_ASSERT_TRUE(st[0].up && st[1].up);
+    TEST_ASSERT_EQUAL_INT8(st[0].end_step, st[1].end_step);           // horizontal beam
+    TEST_ASSERT_EQUAL_INT8(st[1].step + 6, st[1].end_step);           // above the higher note
+    TEST_ASSERT_EQUAL_UINT32(NOTATION_NO_BEAM, st[1].beam_next);
+    // Quarter
+    TEST_ASSERT_FALSE(st[2].beamed);
+    TEST_ASSERT_FALSE(st[2].up);
+    TEST_ASSERT_EQUAL_INT8(st[2].step - 6, st[2].end_step);
+    // The eighth before a chord and the chord: flags
+    TEST_ASSERT_FALSE(st[3].beamed);
+    TEST_ASSERT_FALSE(st[4].beamed);
+    TEST_ASSERT_FALSE(st[5].beamed);
+    // Beat 4: high, stems down, beam below the lower note
+    TEST_ASSERT_TRUE(st[6].beamed && st[7].beamed);
+    TEST_ASSERT_FALSE(st[6].up);
+    TEST_ASSERT_EQUAL_INT8(st[7].step - 6, st[6].end_step);
+    // Lower staff
+    TEST_ASSERT_EQUAL_UINT8(1, st[8].staff);
+    TEST_ASSERT_EQUAL_UINT32(9, st[8].beam_next);
+    // One staff: everything on the upper one
+    notation_stems(&s, false, st);
+    TEST_ASSERT_EQUAL_UINT8(0, st[8].staff);
+    song_free(&s);
+}
+
+static void test_beams_split_by_beat_and_gaps(void)
+{
+    song_t s;
+    song_init(&s);
+    const uint32_t E = SONG_PPQ / 2;
+    // Four eighths in a row: two beams of two (beats). Then an eighth, a gap, an eighth.
+    for (int i = 0; i < 4; i++) stem_note(&s, (uint32_t)i * E, E, 67, STAFF_TREBLE);
+    stem_note(&s, 8 * E, E, 67, STAFF_TREBLE);
+    stem_note(&s, 9 * E + E / 2, E / 2, 67, STAFF_TREBLE);   // not right after: no beam
+    song_finish(&s);
+    notation_stem_t st[6];
+    notation_stems(&s, false, st);
+    TEST_ASSERT_EQUAL_UINT32(1, st[0].beam_next);
+    TEST_ASSERT_EQUAL_UINT32(NOTATION_NO_BEAM, st[1].beam_next);
+    TEST_ASSERT_EQUAL_UINT32(3, st[2].beam_next);
+    TEST_ASSERT_FALSE(st[4].beamed);
+    TEST_ASSERT_FALSE(st[5].beamed);
+    // 6/8: three eighths per beam
+    s.ts_num = 6;
+    s.ts_den = 8;
+    notation_stems(&s, false, st);
+    TEST_ASSERT_EQUAL_UINT32(1, st[0].beam_next);
+    TEST_ASSERT_EQUAL_UINT32(2, st[1].beam_next);
+    TEST_ASSERT_EQUAL_UINT32(NOTATION_NO_BEAM, st[2].beam_next);
+    song_free(&s);
+}
+
 void run_notation_tests(void)
 {
     RUN_TEST(test_treble_positions);
@@ -199,4 +282,6 @@ void run_notation_tests(void)
     RUN_TEST(test_lengths);
     RUN_TEST(test_names);
     RUN_TEST(test_extremes_are_safe);
+    RUN_TEST(test_stems_and_beams);
+    RUN_TEST(test_beams_split_by_beat_and_gaps);
 }

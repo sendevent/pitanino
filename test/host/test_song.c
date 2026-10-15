@@ -66,8 +66,40 @@ static void test_timing(void)
     song_free(&s);
 }
 
+static void add_staff(song_t *s, uint32_t start, uint32_t dur, uint8_t pitch, uint8_t staff)
+{
+    song_note_t n = {.start = start, .dur = dur, .pitch = pitch, .vel = 80, .staff = staff,
+                     .accidental = SONG_ACC_NONE};
+    TEST_ASSERT_TRUE(song_add_note(s, &n));
+}
+
+static void test_level(void)
+{
+    song_t s;
+    song_init(&s);
+    TEST_ASSERT_EQUAL_INT(1, song_level(&s));                  // empty
+    for (int i = 0; i < 12; i++) add_staff(&s, (uint32_t)i * 480, 480, (uint8_t)(64 - i % 3 * 2), STAFF_TREBLE);
+    song_finish(&s);
+    TEST_ASSERT_EQUAL_INT(1, song_level(&s));                  // Hot Cross Buns-like
+    add_staff(&s, 0, 960, 48, STAFF_BASS);                           // a left hand
+    song_finish(&s);
+    TEST_ASSERT_EQUAL_INT(2, song_level(&s));
+    for (int i = 0; i < 8; i++) add_staff(&s, 6000 + (uint32_t)i * 120, 120, (uint8_t)(70 + i), STAFF_TREBLE);
+    song_finish(&s);
+    TEST_ASSERT_EQUAL_INT(3, song_level(&s));                  // + wide range + sixteenths
+    song_free(&s);
+
+    song_init(&s);
+    for (int i = 0; i < 4; i++) add_staff(&s, (uint32_t)i * 480, 480, 60, STAFF_TREBLE);
+    s.tempo_us = 400000;                                       // 150 bpm
+    song_finish(&s);
+    TEST_ASSERT_EQUAL_INT(2, song_level(&s));
+    song_free(&s);
+}
+
 void run_song_tests(void)
 {
+    RUN_TEST(test_level);
     RUN_TEST(test_defaults);
     RUN_TEST(test_sorted_and_length);
     RUN_TEST(test_grows_and_caps);

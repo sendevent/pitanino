@@ -48,6 +48,7 @@ CONFIG_LV_FONT_MONTSERRAT_24=y
 CONFIG_LV_FONT_MONTSERRAT_28=y
 CONFIG_LV_FONT_DEFAULT_MONTSERRAT_12=y
 CONFIG_LV_USE_SNAPSHOT=y
+CONFIG_LV_USE_QRCODE=y
 CONFIG_LV_DRAW_SW_SUPPORT_A8=y
 
 # Two web servers (page + updates), the log server and a browser need more than 10 sockets

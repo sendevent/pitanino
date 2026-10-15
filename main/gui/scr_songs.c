@@ -1,4 +1,5 @@
-// Song list: built-in demo songs and uploaded ones, with the best result per song.
+// Song list: built-in demo songs and uploaded ones, with level, best result and
+// medals for the chosen mode. The footer leads to "Add songs".
 
 #include <stdio.h>
 #include <string.h>
@@ -8,6 +9,10 @@
 #include "gui_internal.h"
 #include "theme.h"
 #include "widgets.h"
+
+static lv_obj_t *s_list;
+static lv_obj_t *s_mode_label;
+static practice_mode_t s_mode;       // results shown for this mode
 
 static void back_clicked(lv_event_t *e)
 {
@@ -21,86 +26,141 @@ static void song_clicked(lv_event_t *e)
     gui_show(g_gui.after_songs == SCR_PLAY ? SCR_PLAY : SCR_HOME);
 }
 
-static void create(lv_obj_t *scr)
+static void add_clicked(lv_event_t *e)
 {
-    // Header: back + title + which mode the song is for
-    lv_obj_t *hdr = theme_box(scr);
-    lv_obj_set_size(hdr, 320, 28);
-    lv_obj_set_style_bg_color(hdr, COL_BAR, 0);
-    lv_obj_set_style_bg_opa(hdr, LV_OPA_COVER, 0);
-    lv_obj_t *back = theme_button(hdr, COL_BAR);
-    lv_obj_set_size(back, 36, 26);
-    lv_obj_set_pos(back, 2, 1);
-    lv_obj_center(theme_label(back, FONT_L, COL_TEXT, LV_SYMBOL_LEFT));
-    lv_obj_add_event_cb(back, back_clicked, LV_EVENT_CLICKED, NULL);
-    lv_obj_t *t = theme_label(hdr, FONT_L, COL_TEXT, "Songs");
-    lv_obj_align(t, LV_ALIGN_LEFT_MID, 44, 0);
-    if (g_gui.after_songs == SCR_PLAY) {
-        char buf[32];
-        snprintf(buf, sizeof(buf), "for %s", practice_mode_name(g_gui.mode));
-        lv_obj_t *m = theme_label(hdr, FONT_S, theme_mode_color(g_gui.mode), buf);
-        lv_obj_align(m, LV_ALIGN_RIGHT_MID, -8, 0);
-    }
+    gui_show(SCR_ADD_SONGS);
+}
 
-    // Scrolling list
-    lv_obj_t *list = theme_box(scr);
-    lv_obj_add_flag(list, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_set_pos(list, 0, 30);
-    lv_obj_set_size(list, 320, 192);
-    lv_obj_set_style_pad_hor(list, 8, 0);
-    lv_obj_set_style_pad_ver(list, 2, 0);
-    lv_obj_set_flex_flow(list, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_style_pad_row(list, 4, 0);
-    lv_obj_set_scrollbar_mode(list, LV_SCROLLBAR_MODE_ACTIVE);
+// The best result in the mode shown
+static int best_of(const library_song_t *e)
+{
+    return s_mode < 4 ? e->best[s_mode] : -1;
+}
 
+static void fill_list(void)
+{
+    lv_obj_clean(s_list);
     lv_obj_t *focus = NULL;
     for (int i = 0; i < library_count(); i++) {
         const library_song_t *e = library_get(i);
-        lv_obj_t *row = theme_button(list, i == g_gui.song_idx ? COL_CARD_HI : COL_CARD);
-        lv_obj_set_size(row, LV_PCT(100), 34);
-        lv_obj_set_style_radius(row, 8, 0);
-        lv_obj_set_style_pad_hor(row, 10, 0);
+        lv_obj_t *row = theme_button(s_list, COL_SURFACE);
+        lv_obj_set_size(row, 304, 40);
+        lv_obj_set_style_outline_pad(row, 1, LV_STATE_FOCUSED);
         lv_obj_add_flag(row, LV_OBJ_FLAG_SCROLL_ON_FOCUS);
-        lv_obj_t *title = theme_label(row, FONT_M, COL_TEXT, e->title);
-        lv_obj_set_width(title, 220);
+
+        static const uint32_t level_col[4] = {0, 0x2EC4A6, 0xFFC23D, 0xFF7A59};
+        int lv = e->level >= 1 && e->level <= 3 ? e->level : 1;
+        lv_obj_t *badge = theme_rect(row, 8, 8, 24, 24, COL_SURFACE2, 6);
+        char num[4];
+        snprintf(num, sizeof(num), "%d", lv);
+        lv_obj_center(theme_label(badge, FONT_14, lv_color_hex(level_col[lv]), num));
+
+        lv_obj_t *title = theme_label(row, FONT_14, COL_TEXT, e->title);
+        lv_obj_set_width(title, 200);
         lv_label_set_long_mode(title, LV_LABEL_LONG_DOT);
-        lv_obj_align(title, LV_ALIGN_TOP_LEFT, 0, 3);
+        lv_obj_set_pos(title, 42, 4);
         char meta[48];
-        snprintf(meta, sizeof(meta), "%s  %d/%d  " LV_SYMBOL_BELL " %d%s", e->two_hands ? "both hands" : "one hand",
-                 e->ts_num, e->ts_den, e->bpm, e->builtin ? "" : "  (uploaded)");
-        lv_obj_t *ml = theme_label(row, FONT_S, COL_DIM, meta);
-        lv_obj_align(ml, LV_ALIGN_BOTTOM_LEFT, 0, -3);
-        int best = -1;   // the chosen mode's best; from Free play, the best of the song modes
-        if (g_gui.mode == PRACTICE_FREE) {
-            for (int m = 1; m < 4; m++) if (e->best[m] > best) best = e->best[m];
-        } else if (g_gui.mode < 4) {
-            best = e->best[g_gui.mode];
+        snprintf(meta, sizeof(meta), "%s   %d/%d   " LV_SYMBOL_BELL " %d%s", e->two_hands ? "both hands" : "right hand",
+                 e->ts_num, e->ts_den, e->bpm, e->builtin ? "" : "   uploaded");
+        lv_obj_set_pos(theme_label(row, FONT_10, COL_DIM, meta), 42, 23);
+
+        int best = best_of(e);
+        if (best >= 0) {
+            char b[8];
+            snprintf(b, sizeof(b), "%d%%", best);
+            lv_obj_t *bl = theme_label(row, FONT_12, COL_TEAL, b);
+            lv_obj_align(bl, LV_ALIGN_TOP_RIGHT, -10, 5);
+            lv_obj_t *md = medals_create(row, history_medals(best));
+            lv_obj_align(md, LV_ALIGN_BOTTOM_RIGHT, -10, -7);
+        } else {
+            lv_obj_t *nb = chip_create(row, "new", FONT_12, COL_SUN, COL_BG, 18);
+            lv_obj_align(nb, LV_ALIGN_RIGHT_MID, -8, 0);
         }
-        char badge[16];
-        if (best >= 0) snprintf(badge, sizeof(badge), "%d%%", best);
-        else strcpy(badge, "new");
-        lv_obj_t *bl = theme_label(row, FONT_S, best >= 0 ? COL_TEAL : COL_AMBER, badge);
-        lv_obj_align(bl, LV_ALIGN_RIGHT_MID, 0, 0);
         lv_obj_add_event_cb(row, song_clicked, LV_EVENT_CLICKED, (void *)(intptr_t)i);
         if (i == g_gui.song_idx || !focus) focus = row;
     }
     if (focus) lv_group_focus_obj(focus);
+}
 
-    // Footer: how to add songs
-    lv_obj_t *ft = theme_box(scr);
-    lv_obj_set_pos(ft, 0, 222);
-    lv_obj_set_size(ft, 320, 18);
-    lv_obj_set_style_bg_color(ft, COL_BAR, 0);
-    lv_obj_set_style_bg_opa(ft, LV_OPA_COVER, 0);
-    char foot[64];
-    if (g_state.wifi_state == WIFI_STATE_UP) {
-        snprintf(foot, sizeof(foot), "%d songs  -  add more at http://%s", library_count(), g_state.wifi_ip);
-    } else {
-        snprintf(foot, sizeof(foot), "%d songs  -  " LV_SYMBOL_LEFT LV_SYMBOL_RIGHT " move, " LV_SYMBOL_PLAY " pick",
-                 library_count());
-    }
-    lv_obj_t *fl = theme_label(ft, FONT_S, COL_FAINT, foot);
-    lv_obj_align(fl, LV_ALIGN_LEFT_MID, 8, 0);
+static void mode_text(void)
+{
+    char buf[24];
+    snprintf(buf, sizeof(buf), "for %s " LV_SYMBOL_DOWN, practice_mode_name(s_mode));
+    lv_label_set_text(s_mode_label, buf);
+    lv_obj_set_style_text_color(s_mode_label, theme_mode_color(s_mode), 0);
+    lv_obj_set_style_border_color(lv_obj_get_parent(s_mode_label), theme_mode_color(s_mode), 0);
+}
+
+// The chip cycles the mode the results are shown for (and, on the way to playing,
+// the mode that will start)
+static void mode_clicked(lv_event_t *e)
+{
+    s_mode = (practice_mode_t)((s_mode % 3) + 1);           // Follow -> Train -> Game -> Follow
+    if (g_gui.after_songs == SCR_PLAY) g_gui.mode = s_mode;
+    mode_text();
+    fill_list();
+    lv_group_focus_obj(lv_event_get_target(e));
+}
+
+static void create(lv_obj_t *scr)
+{
+    lv_obj_t *back;
+    lv_obj_t *hdr = header_create(scr, "Songs", back_clicked, &back);
+    s_mode = g_gui.mode == PRACTICE_FREE ? PRACTICE_FOLLOW : g_gui.mode;
+    lv_obj_t *chip = theme_button(hdr, COL_BAR);
+    lv_obj_set_size(chip, LV_SIZE_CONTENT, 20);
+    lv_obj_set_style_radius(chip, 10, 0);
+    lv_obj_set_style_border_width(chip, 1, 0);
+    lv_obj_set_style_pad_hor(chip, 8, 0);
+    lv_obj_align(chip, LV_ALIGN_RIGHT_MID, -6, 0);
+    s_mode_label = theme_label(chip, FONT_12, COL_SKY, "");
+    lv_obj_center(s_mode_label);
+    lv_obj_add_event_cb(chip, mode_clicked, LV_EVENT_CLICKED, NULL);
+    mode_text();
+
+    // Scrolling list
+    s_list = theme_box(scr);
+    lv_obj_add_flag(s_list, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_pos(s_list, 0, HEADER_H + 2);
+    lv_obj_set_size(s_list, 320, 212 - HEADER_H - 2);
+    lv_obj_set_style_pad_left(s_list, 8, 0);
+    lv_obj_set_style_pad_ver(s_list, 4, 0);
+    lv_obj_set_flex_flow(s_list, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_pad_row(s_list, 4, 0);
+    lv_obj_set_scrollbar_mode(s_list, LV_SCROLLBAR_MODE_ACTIVE);
+    lv_obj_set_style_width(s_list, 3, LV_PART_SCROLLBAR);
+    lv_obj_set_style_bg_color(s_list, COL_SCROLL, LV_PART_SCROLLBAR);
+    lv_obj_set_style_bg_opa(s_list, LV_OPA_COVER, LV_PART_SCROLLBAR);
+    lv_obj_set_style_radius(s_list, 2, LV_PART_SCROLLBAR);
+    lv_obj_set_style_pad_right(s_list, 2, LV_PART_SCROLLBAR);
+    fill_list();
+
+    // Footer: how to add songs (opens the Add songs screen)
+    lv_obj_t *ft = theme_button(scr, COL_BAR);
+    lv_obj_set_style_radius(ft, 0, 0);
+    lv_obj_set_style_outline_pad(ft, -2, LV_STATE_FOCUSED);
+    lv_obj_set_pos(ft, 0, 214);
+    lv_obj_set_size(ft, 320, 26);
+    lv_obj_add_event_cb(ft, add_clicked, LV_EVENT_CLICKED, NULL);
+    lv_obj_t *row = theme_box(ft);
+    lv_obj_set_size(row, LV_SIZE_CONTENT, 26);
+    lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(row, 6, 0);
+    lv_obj_set_pos(row, 8, 0);
+    theme_label(row, FONT_14, COL_SKY, LV_SYMBOL_UPLOAD);
+    theme_label(row, FONT_12, COL_TEXT, "Add songs:");
+    bool up = g_state.wifi_state == WIFI_STATE_UP;
+    theme_label(row, FONT_12, up ? COL_SKY : COL_DIM, up ? g_state.wifi_ip : "Wi-Fi off");
+    char cnt[24];
+    snprintf(cnt, sizeof(cnt), "%d songs  ", library_count());
+    lv_obj_t *cr = theme_box(ft);
+    lv_obj_set_size(cr, LV_SIZE_CONTENT, 26);
+    lv_obj_set_flex_flow(cr, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(cr, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    theme_label(cr, FONT_10, COL_DIM, cnt);
+    theme_label(cr, FONT_12, wifi_color(), LV_SYMBOL_WIFI);
+    lv_obj_align(cr, LV_ALIGN_RIGHT_MID, -8, 0);
 }
 
 const gui_screen_t scr_songs = {.create = create};

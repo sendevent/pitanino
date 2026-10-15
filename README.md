@@ -23,11 +23,19 @@ All four end with a summary and are kept in a history, so progress shows per son
 |---|---|
 | **Free play** | Just play (paper score on the stand). Counts notes, pace, loudness range. |
 | **Follow** | The score scrolls on screen (one or two staves). By default it waits at each note until it is played; the next keys are hinted on the key strip. |
-| **Train** | Notes as bars as long as they should be held; a held key fills its bar, orange when held too long. |
-| **Game** | Notes fly towards a runner; hit them in time for points and combos, 5 lives. |
+| **Train** | Notes as bars as long as they should be held; a held key fills its bar and a chip says "keep holding" / "let go!"; played bars turn teal (right), yellow (too short) or coral (too long). |
+| **Game** | Note pills fly towards Pyta the mascot; catch them in time for points and combos, 5 lives. |
 
-Settings: tempo (50-120 %), which hand to practise (the other hand can play along),
-wait for notes, count-in, instrument, Wi-Fi.
+Song modes start with a count-in that shows the first note. The summary shows the
+right-notes ring, the last runs, early / on time / late and short / ok / long counts,
+the tempo played and the best streak; songs earn up to three medals (60 / 80 / 95 %).
+With network time, Home shows the days practised this week.
+
+Settings: tempo (40-150 %), which hand to practise (the other hand can play along),
+wait for notes, notes as score or roll, count-in, sound, Wi-Fi. The player's name
+for the greetings is set on the web page.
+
+The UI follows the Claude Design redesign: [docs/UI_SPEC.md](docs/UI_SPEC.md).
 
 ## Firmware
 
@@ -38,9 +46,9 @@ wait for notes, count-in, instrument, Wi-Fi.
 | `main/usb_midi_host.c` | USB host: finds the MIDIStreaming interface, streams bulk IN, recovers from errors |
 | `main/synth.c`, `piano.c` | 24-voice synth: sampled grand piano from flash plus FM/additive instruments, limiter |
 | `main/audio_out.c` | Audio task on core 1: MIDI queue → synth → I2S 44.1 kHz; volume pot |
-| `main/gui/` | LVGL user interface: home, songs, play (score / roll / game views), summary, settings |
+| `main/gui/` | LVGL user interface: home, songs, add songs (QR code), play (score / roll / game views, count-in), summary, settings, "plug in the keyboard" |
 | `main/library.c` | Built-in songs (`assets/songs`, compiled in), uploaded songs and history (LittleFS), settings (NVS) |
-| `main/web.c` | Web page and API on port 80: songs, Wi-Fi, live screenshot, remote keys |
+| `main/web.c` | Web page and API on port 80: songs, player name, Wi-Fi, live screenshot, remote keys |
 | `main/net_log.c` | Wi-Fi start (brownout-safe), log server, firmware upload over Wi-Fi |
 | `main/lcd.c`, `touch.c` | ILI9341 and XPT2046 drivers |
 | `tools/piano/convert.py` | Builds the piano sample bank from Salamander / any SFZ, with preview WAVs |
@@ -116,8 +124,8 @@ keyboard plugs into the board's native "USB" port, powered via the bridged
 ## Status
 
 - [x] USB-MIDI host (Keystation 49 MK3 fix), synth, sampled grand piano, I2S, volume
-- [x] Practice engine, ABC/MIDI songs, history: 100 host unit tests
-- [x] LVGL UI with all four modes and summaries, checked on the spare board (screenshots over Wi-Fi)
+- [x] Practice engine, ABC/MIDI songs, history, beaming: 106 host unit tests
+- [x] LVGL UI (Claude Design redesign) with all four modes and summaries, checked on the spare board (screenshots over Wi-Fi)
 - [x] Web page: songs upload/delete, Wi-Fi, remote screen and keys
 - [ ] Main board: flash new layout + piano bank, play-test with the keyboard
 - [ ] Touch: T_DO wiring fix (driver is ready)

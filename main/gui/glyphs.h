@@ -3,12 +3,12 @@
 
 #include "lvgl.h"
 
-extern const lv_image_dsc_t glyph_treble;   // 24x57
-extern const lv_image_dsc_t glyph_bass;   // 25x28
-extern const lv_image_dsc_t glyph_sharp;   // 15x22
-extern const lv_image_dsc_t glyph_flat;   // 13x20
-extern const lv_image_dsc_t glyph_natural;   // 13x22
-extern const lv_image_dsc_t glyph_double_sharp;   // 14x11
-extern const lv_image_dsc_t glyph_double_flat;   // 14x19
-extern const lv_image_dsc_t glyph_rest_quarter;   // 11x24
-extern const lv_image_dsc_t glyph_rest_eighth;   // 9x16
+extern const lv_image_dsc_t glyph_treble;   // 18x42
+extern const lv_image_dsc_t glyph_bass;   // 19x22
+extern const lv_image_dsc_t glyph_sharp;   // 11x16
+extern const lv_image_dsc_t glyph_flat;   // 10x15
+extern const lv_image_dsc_t glyph_natural;   // 10x16
+extern const lv_image_dsc_t glyph_double_sharp;   // 11x9
+extern const lv_image_dsc_t glyph_double_flat;   // 10x15
+extern const lv_image_dsc_t glyph_rest_quarter;   // 9x19
+extern const lv_image_dsc_t glyph_rest_eighth;   // 7x13

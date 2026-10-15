@@ -69,6 +69,8 @@ static void test_timed_perfect_run(void)
     TEST_ASSERT_EQUAL_UINT32(0, p.stats.wrong);
     TEST_ASSERT_EQUAL_UINT32(4, p.stats.dur_good);
     TEST_ASSERT_EQUAL_UINT32(4, p.stats.best_streak);
+    TEST_ASSERT_EQUAL_UINT32(4, p.stats.on_time);
+    TEST_ASSERT_EQUAL_UINT32(0, p.stats.early + p.stats.late);
     practice_summary_t r = practice_summarize(&p);
     TEST_ASSERT_FLOAT_WITHIN(0.01f, 100.0f, r.accuracy_pct);
     TEST_ASSERT_FLOAT_WITHIN(0.01f, 0.0f, r.timing_mean_abs_ms);
@@ -95,6 +97,9 @@ static void test_timing_early_late_and_window(void)
     TEST_ASSERT_EQUAL_INT16(-100, p.notes[0].timing_ms);
     TEST_ASSERT_EQUAL_INT16(150, p.notes[1].timing_ms);
     TEST_ASSERT_EQUAL(NOTE_MISSED, p.notes[2].state);
+    TEST_ASSERT_EQUAL_UINT32(1, p.stats.early);
+    TEST_ASSERT_EQUAL_UINT32(1, p.stats.late);
+    TEST_ASSERT_EQUAL_UINT32(0, p.stats.on_time);
     practice_summary_t r = practice_summarize(&p);
     TEST_ASSERT_FLOAT_WITHIN(0.01f, 125.0f, r.timing_mean_abs_ms);
     TEST_ASSERT_FLOAT_WITHIN(0.01f, 25.0f, r.timing_bias_ms);
@@ -137,6 +142,10 @@ static void test_durations_short_long(void)
     TEST_ASSERT_EQUAL_UINT32(1, p.stats.dur_long);
     TEST_ASSERT_FLOAT_WITHIN(0.01f, 0.3f, practice_fill(&p, 0));
     TEST_ASSERT_FLOAT_WITHIN(0.01f, 1.8f, practice_fill(&p, 2));
+    TEST_ASSERT_EQUAL_INT(-1, practice_length_verdict(&p, 0));
+    TEST_ASSERT_EQUAL_INT(0, practice_length_verdict(&p, 1));
+    TEST_ASSERT_EQUAL_INT(1, practice_length_verdict(&p, 2));
+    TEST_ASSERT_EQUAL_INT(-1, practice_length_verdict(&p, 9));    // out of range is safe
     practice_free(&p);
     song_free(&s_song);
 }
@@ -152,6 +161,11 @@ static void test_fill_while_held(void)
     practice_tick(&p, 1500);
     TEST_ASSERT_FLOAT_WITHIN(0.01f, 0.5f, practice_fill(&p, 0));
     TEST_ASSERT_EQUAL(NOTE_HELD, p.notes[0].state);
+    TEST_ASSERT_EQUAL_INT(-1, practice_length_verdict(&p, 0));    // keep holding
+    practice_tick(&p, 1000 + 750);                                // within 30% of 1000 ms
+    TEST_ASSERT_EQUAL_INT(0, practice_length_verdict(&p, 0));     // can let go now
+    practice_tick(&p, 1000 + 1400);
+    TEST_ASSERT_EQUAL_INT(1, practice_length_verdict(&p, 0));     // held too long already
     TEST_ASSERT_EQUAL_FLOAT(0.0f, practice_fill(&p, 5));     // out of range is safe
     practice_free(&p);
     song_free(&s_song);

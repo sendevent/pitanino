@@ -77,6 +77,8 @@ song_err_t song_parse(const uint8_t *data, size_t len, song_t *out, song_status_
 uint32_t song_ticks_per_bar(const song_t *s);
 uint32_t song_ticks_to_ms(const song_t *s, uint32_t ticks, float tempo_scale);
 float song_bpm(const song_t *s);
+// Rough difficulty for the song list: 1 easy .. 3 hard (range, hands, rhythm, length, tempo)
+int song_level(const song_t *s);
 const char *song_err_name(song_err_t e);
 
 #ifdef __cplusplus

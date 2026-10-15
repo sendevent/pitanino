@@ -3,8 +3,11 @@
 // file handling is in main/library.c), unit-tested on the host.
 //
 // Line format, ';'-separated, newline-terminated:
-//   seq;mode;song;accuracy;timing_ms;duration_pct;tempo_bpm;keys;elapsed_s;best_streak;score
-// Numbers that do not apply are -1. `song` never contains ';' or newlines.
+//   seq;mode;song;accuracy;timing_ms;duration_pct;tempo_bpm;keys;elapsed_s;best_streak;score;
+//   time;early;on_time;late;short;good;long
+// Numbers that do not apply are -1. `song` never contains ';' or newlines. `time` is
+// Unix seconds (0: the clock was not set). Lines from older firmware end after `score`:
+// the later fields then read as 0.
 #pragma once
 
 #include <stdbool.h>
@@ -18,7 +21,7 @@ extern "C" {
 #endif
 
 #define HISTORY_SONG_LEN 40
-#define HISTORY_LINE_MAX 160
+#define HISTORY_LINE_MAX 200
 
 typedef struct {
     uint32_t seq;                      // run number on this device
@@ -32,6 +35,9 @@ typedef struct {
     uint32_t elapsed_s;
     uint32_t best_streak;
     uint32_t score;
+    uint32_t time;                     // Unix seconds when the run ended, 0 unknown
+    uint16_t early, on_time, late;     // timed hits (practice_stats_t)
+    uint16_t dur_short, dur_good, dur_long;
 } history_rec_t;
 
 // Fill a record from a finished run
@@ -41,6 +47,17 @@ void history_from_run(history_rec_t *r, uint32_t seq, const char *song, const pr
 size_t history_format(char *buf, size_t len, const history_rec_t *r);
 // Parses one line (with or without the newline); false on malformed input
 bool history_parse(const char *line, size_t len, history_rec_t *r);
+
+// Medals for a best accuracy: 0 (never played / below 60%) .. 3 (95% and more)
+int history_medals(int best_accuracy);
+
+// Days since 1970-01-01 of a calendar date (proleptic Gregorian, month 1..12)
+int32_t history_day_number(int year, int month, int day);
+// Monday-first weekday of a day number: 0 = Monday .. 6 = Sunday
+int history_weekday(int32_t day);
+// Bit d (0 = Monday) set for every day of `today`'s week that has a run. `days` are
+// the runs' local day numbers; days outside that week are ignored.
+uint8_t history_week_mask(const int32_t *days, int n, int32_t today);
 
 #ifdef __cplusplus
 }

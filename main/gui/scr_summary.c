@@ -1,5 +1,5 @@
-// Summary after every run: the main result in a ring, progress over the last runs,
-// and the details that matter for the mode.
+// Summary after every run: the main result in a ring, a cheer, progress over the last
+// runs, timing and note-length breakdowns, tempo and streak. Again / Next song / Home.
 
 #include <stdio.h>
 #include <string.h>
@@ -29,20 +29,72 @@ static void home_clicked(lv_event_t *e)
     gui_show(SCR_HOME);
 }
 
-static lv_obj_t *button(lv_obj_t *parent, const char *text, lv_color_t bg, lv_color_t fg, int w, lv_event_cb_t cb)
+static lv_obj_t *button(lv_obj_t *parent, int x, int w, const char *text, lv_color_t bg, lv_color_t fg,
+                        const lv_font_t *font, lv_event_cb_t cb)
 {
     lv_obj_t *b = theme_button(parent, bg);
-    lv_obj_set_size(b, w, 30);
-    lv_obj_set_style_radius(b, 15, 0);
-    lv_obj_center(theme_label(b, FONT_M, fg, text));
+    lv_obj_set_pos(b, x, 192);
+    lv_obj_set_size(b, w, 38);
+    lv_obj_set_style_radius(b, 19, 0);
+    lv_obj_center(theme_label(b, font, fg, text));
     lv_obj_add_event_cb(b, cb, LV_EVENT_CLICKED, NULL);
     return b;
 }
 
-static void tile(lv_obj_t *grid, int col, int row, const char *value, const char *caption)
+// Label "timing" with coloured counts on the right, and a stacked bar under it
+static void stacked(lv_obj_t *scr, int y, const char *title, const char *const names[3], const uint32_t n[3],
+                    const lv_color_t col[3], const char *note)
 {
-    lv_obj_t *t = stat_tile(grid, value, caption, NULL);
-    lv_obj_set_grid_cell(t, LV_GRID_ALIGN_STRETCH, col, 1, LV_GRID_ALIGN_STRETCH, row, 1);
+    const int x = 8, w = 196;
+    lv_obj_set_pos(theme_label(scr, FONT_10, COL_DIM, title), x, y);
+    uint32_t total = n[0] + n[1] + n[2];
+    if (note) {
+        // Nothing to count (it waited for each note): say why
+        lv_obj_t *l = theme_label(scr, FONT_10, COL_MUTE, note);
+        lv_obj_set_pos(l, x, y);
+        lv_obj_update_layout(l);
+        lv_obj_set_x(l, x + w - lv_obj_get_width(l));
+        theme_rect(scr, x, y + 15, w, 10, COL_SURFACE2, 5);
+        return;
+    }
+    lv_obj_t *row = theme_box(scr);
+    lv_obj_set_size(row, LV_SIZE_CONTENT, 14);
+    lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
+    lv_obj_set_style_pad_column(row, 6, 0);
+    for (int i = 0; i < 3; i++) {
+        char buf[20];
+        snprintf(buf, sizeof(buf), "%s %lu", names[i], (unsigned long)n[i]);
+        theme_label(row, FONT_10, col[i], buf);
+    }
+    lv_obj_update_layout(row);
+    lv_obj_set_pos(row, x + w - lv_obj_get_width(row), y);
+    lv_obj_t *track = theme_rect(scr, x, y + 15, w, 10, COL_SURFACE2, 5);
+    if (!total) return;
+    // Segments from the left; the track's rounded ends clip them
+    lv_obj_set_style_clip_corner(track, true, 0);
+    int px = 0;
+    for (int i = 0; i < 3; i++) {
+        int sw = i == 2 ? w - px : (int)((uint64_t)w * n[i] / total);
+        if (n[i] && sw < 3) sw = 3;
+        if (sw > w - px) sw = w - px;
+        if (sw > 0 && n[i]) theme_rect(track, px, 0, sw, 10, col[i], 0);
+        px += sw;
+    }
+}
+
+static lv_obj_t *small_tile(lv_obj_t *scr, int y, const char *icon, const char *value, const char *unit)
+{
+    lv_obj_t *t = theme_rect(scr, 212, y, 100, 30, COL_SURFACE, 8);
+    lv_obj_t *row = theme_box(t);
+    lv_obj_set_size(row, LV_SIZE_CONTENT, 30);
+    lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(row, 5, 0);
+    lv_obj_set_pos(row, 8, 0);
+    if (icon) theme_label(row, FONT_12, COL_DIM, icon);
+    theme_label(row, FONT_16, COL_TEXT, value);
+    theme_label(row, FONT_10, COL_DIM, unit);
+    return t;
 }
 
 static void create(lv_obj_t *scr)
@@ -50,7 +102,10 @@ static void create(lv_obj_t *scr)
     const history_rec_t *r = &g_gui.last;
     const practice_t *run = &g_gui.run;
     practice_mode_t mode = (practice_mode_t)r->mode;
-    const library_song_t *song = mode == PRACTICE_FREE ? NULL : library_get(g_gui.song_idx);
+    bool free_play = mode == PRACTICE_FREE;
+    const library_song_t *song = free_play ? NULL : library_get(g_gui.song_idx);
+    const practice_stats_t *st = &run->stats;
+    practice_summary_t sum = practice_summarize(run);
     char buf[64];
 
     status_bar_t bar;
@@ -59,130 +114,133 @@ static void create(lv_obj_t *scr)
     for (char *p = mode_name; *p; p++) {
         if (*p >= 'a' && *p <= 'z') *p -= 32;
     }
-    snprintf(buf, sizeof(buf), "%s - %s", song ? song->title : "Free play",
-             run->stopped && mode != PRACTICE_FREE ? "stopped" : "done");
-    status_bar_create(&bar, scr, mode_name, theme_mode_color(mode), buf);
+    snprintf(buf, sizeof(buf), "%s - %s", song ? song->title : "", run->stopped && !free_play ? "stopped" : "done");
+    status_bar_create(&bar, scr, mode_name, theme_mode_color(mode), free_play ? "done" : buf);
     snprintf(buf, sizeof(buf), "%lu:%02lu", (unsigned long)(r->elapsed_s / 60), (unsigned long)(r->elapsed_s % 60));
     status_bar_set_info(&bar, buf);
-    status_bar_update(&bar);
 
-    // Ring: accuracy for songs, notes per minute for free play
+    // Ring: right notes for songs, notes per minute for free play
     lv_obj_t *arc = lv_arc_create(scr);
     lv_obj_set_pos(arc, 10, 26);
-    lv_obj_set_size(arc, 74, 74);
+    lv_obj_set_size(arc, 76, 76);
     lv_arc_set_bg_angles(arc, 0, 360);
     lv_arc_set_rotation(arc, 270);
     lv_obj_remove_style(arc, NULL, LV_PART_KNOB);
     lv_obj_remove_flag(arc, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_set_style_arc_color(arc, COL_TRACK, LV_PART_MAIN);
-    lv_obj_set_style_arc_color(arc, theme_mode_color(mode), LV_PART_INDICATOR);
-    lv_obj_set_style_arc_width(arc, 8, LV_PART_MAIN);
-    lv_obj_set_style_arc_width(arc, 8, LV_PART_INDICATOR);
-    practice_summary_t sum = practice_summarize(run);
-    int value = mode == PRACTICE_FREE ? (int)(sum.notes_per_min + 0.5f) : (r->accuracy < 0 ? 0 : r->accuracy);
+    lv_obj_set_style_arc_color(arc, COL_SURFACE2, LV_PART_MAIN);
+    lv_obj_set_style_arc_color(arc, COL_TEAL, LV_PART_INDICATOR);
+    lv_obj_set_style_arc_width(arc, 7, LV_PART_MAIN);
+    lv_obj_set_style_arc_width(arc, 7, LV_PART_INDICATOR);
+    int value = free_play ? (int)(sum.notes_per_min + 0.5f) : (r->accuracy < 0 ? 0 : r->accuracy);
     lv_arc_set_range(arc, 0, 100);
     lv_arc_set_value(arc, value > 100 ? 100 : value);
-    snprintf(buf, sizeof(buf), mode == PRACTICE_FREE ? "%d" : "%d%%", value);
-    lv_obj_t *v = theme_label(arc, FONT_H2, COL_TEXT, buf);
-    lv_obj_align(v, LV_ALIGN_CENTER, 0, -4);
-    lv_obj_t *vc = theme_label(arc, FONT_S, COL_DIM, mode == PRACTICE_FREE ? "per min" : "right notes");
-    lv_obj_align(vc, LV_ALIGN_CENTER, 0, 13);
+    snprintf(buf, sizeof(buf), free_play ? "%d" : "%d%%", value);
+    lv_obj_t *v = theme_label(arc, FONT_20, COL_TEXT, buf);
+    lv_obj_align(v, LV_ALIGN_CENTER, 0, -5);
+    lv_obj_t *vc = theme_label(arc, FONT_10, COL_DIM, free_play ? "per min" : "right notes");
+    lv_obj_align(vc, LV_ALIGN_CENTER, 0, 12);
 
-    // Headline + progress bars of the last runs
-    const char *headline = "Well played!";
-    if (mode != PRACTICE_FREE) {
-        if (r->accuracy >= 0 && g_gui.prev_best >= 0 && r->accuracy > g_gui.prev_best) headline = "New best!";
-        else if (g_gui.prev_best < 0) headline = "First try done!";
-        else if (r->accuracy >= 90) headline = "Excellent!";
-        else if (r->accuracy < 50) headline = "Keep practising!";
+    // Cheer and how it compares
+    const char *name = library_settings()->name;
+    const char *cheer = "Well played";
+    const char *sub = NULL;
+    bool best_now = false;
+    if (!free_play) {
+        int acc = r->accuracy;
+        cheer = acc >= 95 ? "Excellent" : acc >= 80 ? "Super" : acc >= 60 ? "Well done" : acc >= 35 ? "Nice try"
+                                                                                                  : "Keep going";
+        if (acc >= 0 && (g_gui.prev_best < 0 || acc > g_gui.prev_best)) {
+            best_now = true;
+            sub = g_gui.prev_best < 0 ? "first time on this song" : "your best on this song";
+        }
+        if (!sub && g_gui.prev_best >= 0) {
+            snprintf(buf, sizeof(buf), "best so far: %d%%", g_gui.prev_best);
+            sub = buf;
+        }
     }
-    lv_obj_t *h = theme_label(scr, FONT_XL, COL_AMBER, headline);
-    lv_obj_set_pos(h, 96, 28);
-    if (mode != PRACTICE_FREE && g_gui.prev_best >= 0 && r->accuracy >= 0) {
-        int d = r->accuracy - g_gui.prev_best;
-        snprintf(buf, sizeof(buf), d > 0 ? "+%d%% over your best" : d == 0 ? "same as your best" : "best so far: %d%%",
-                 d > 0 ? d : g_gui.prev_best);
-        lv_obj_set_pos(theme_label(scr, FONT_S, COL_DIM, buf), 96, 48);
+    mascot_create(scr, 96, 26, 26);
+    char cheer_buf[48];
+    if (name[0]) snprintf(cheer_buf, sizeof(cheer_buf), "%s, %s!", cheer, name);
+    else snprintf(cheer_buf, sizeof(cheer_buf), "%s!", cheer);
+    lv_obj_t *h = theme_label(scr, FONT_20, COL_SUN, cheer_buf);
+    lv_obj_set_pos(h, 128, 26);
+    lv_obj_set_width(h, 186);
+    lv_label_set_long_mode(h, LV_LABEL_LONG_DOT);
+    if (sub) {
+        char line[80];
+        snprintf(line, sizeof(line), "%s%s", best_now ? LV_SYMBOL_OK " " : "", sub);
+        lv_obj_set_pos(theme_label(scr, FONT_12, best_now ? COL_TEAL : COL_DIM, line), 98, 54);
     }
+
+    // Last runs of this song and mode
     history_rec_t hist[HISTORY_BARS];
     int n = library_history_recent(song ? song->name : "", mode, hist, HISTORY_BARS);
-    for (int i = 0; i < n; i++) {
-        int metric = mode == PRACTICE_FREE ? (int)(hist[i].elapsed_s ? hist[i].keys * 60 / hist[i].elapsed_s : 0)
-                                           : (hist[i].accuracy < 0 ? 0 : hist[i].accuracy);
-        if (metric > 100) metric = 100;
-        int bh = 2 + metric * 26 / 100;
-        lv_obj_t *b = theme_box(scr);
-        lv_obj_set_pos(b, 96 + i * 13, 92 - bh);
-        lv_obj_set_size(b, 10, bh);
-        lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
-        lv_obj_set_style_radius(b, 2, 0);
-        lv_obj_set_style_bg_color(b, i == n - 1 ? theme_mode_color(mode) : lv_color_hex(0x3A4278), 0);
-    }
     if (n > 1) {
         snprintf(buf, sizeof(buf), "last %d runs", n);
-        lv_obj_set_pos(theme_label(scr, FONT_S, COL_DIM, buf), 96 + n * 13 + 4, 80);
+        lv_obj_set_pos(theme_label(scr, FONT_10, COL_DIM, buf), 98, 74);
+    }
+    if (n > 0) theme_rect(scr, 98, 104, 144, 1, COL_LINE, 0);
+    for (int i = 0; i < n; i++) {
+        int metric = free_play ? (int)(hist[i].elapsed_s ? hist[i].keys * 60 / hist[i].elapsed_s : 0)
+                               : (hist[i].accuracy < 0 ? 0 : hist[i].accuracy);
+        if (metric > 100) metric = 100;
+        int bh = 2 + metric * 26 / 100;
+        theme_rect(scr, 160 + i * 14, 104 - bh, 10, bh, i == n - 1 ? COL_TEAL : COL_LINE, 2);
     }
 
-    // Detail tiles (2 rows of 3)
-    lv_obj_t *grid = theme_box(scr);
-    lv_obj_set_pos(grid, 10, 104);
-    lv_obj_set_size(grid, 300, 76);
-    lv_obj_set_layout(grid, LV_LAYOUT_GRID);
-    static const int32_t cols[] = {LV_GRID_FR(1), LV_GRID_FR(1), LV_GRID_FR(1), LV_GRID_TEMPLATE_LAST};
-    static const int32_t rows[] = {LV_GRID_FR(1), LV_GRID_FR(1), LV_GRID_TEMPLATE_LAST};
-    lv_obj_set_grid_dsc_array(grid, cols, rows);
-    lv_obj_set_style_pad_column(grid, 6, 0);
-    lv_obj_set_style_pad_row(grid, 6, 0);
-    const practice_stats_t *st = &run->stats;
-    char a[24], b[24], c[24], d[24], e2[24], f[24];
-    if (mode == PRACTICE_FREE) {
-        snprintf(a, sizeof(a), "%lu", (unsigned long)st->keys);
-        snprintf(b, sizeof(b), "%lu:%02lu", (unsigned long)(r->elapsed_s / 60), (unsigned long)(r->elapsed_s % 60));
-        snprintf(c, sizeof(c), "%d", (int)(sum.vel_mean + 0.5f));
-        snprintf(d, sizeof(d), "%d-%d", st->keys ? st->vel_min : 0, st->vel_max);
-        snprintf(e2, sizeof(e2), "%d", (int)(sum.notes_per_min + 0.5f));
-        snprintf(f, sizeof(f), "%s", "");
-        tile(grid, 0, 0, a, "notes");
-        tile(grid, 1, 0, b, "playing time");
-        tile(grid, 2, 0, e2, "notes / min");
-        tile(grid, 0, 1, c, "avg loudness");
-        tile(grid, 1, 1, d, "softest-loudest");
-        tile(grid, 2, 1, synth_patch_name(g_state.instrument), "instrument");
+    // Right column: score (game), notes hit (others)
+    if (mode == PRACTICE_GAME) {
+        lv_obj_t *sl = theme_label(scr, FONT_10, COL_DIM, "score");
+        lv_obj_align(sl, LV_ALIGN_TOP_RIGHT, -8, 70);
+        snprintf(buf, sizeof(buf), "%lu", (unsigned long)st->score);
+        lv_obj_t *sv = theme_label(scr, FONT_20, COL_TEXT, buf);
+        lv_obj_align(sv, LV_ALIGN_TOP_RIGHT, -8, 82);
+    } else if (!free_play) {
+        lv_obj_t *sl = theme_label(scr, FONT_10, COL_DIM, "notes");
+        lv_obj_align(sl, LV_ALIGN_TOP_RIGHT, -8, 70);
+        snprintf(buf, sizeof(buf), "%lu/%lu", (unsigned long)st->hit, (unsigned long)st->expected);
+        lv_obj_t *sv = theme_label(scr, FONT_20, COL_TEXT, buf);
+        lv_obj_align(sv, LV_ALIGN_TOP_RIGHT, -8, 82);
+    }
+    if (!free_play && r->accuracy >= 0) {
+        lv_obj_t *md = medals_create(scr, history_medals(r->accuracy));
+        lv_obj_align(md, LV_ALIGN_TOP_RIGHT, -8, 106);
+    }
+
+    if (free_play) {
+        // Free play: how much, how loud
+        snprintf(buf, sizeof(buf), "%lu", (unsigned long)st->keys);
+        stat_tile(scr, 8, 116, 96, 48, buf, "notes", NULL);
+        snprintf(buf, sizeof(buf), "%d-%d", st->keys ? st->vel_min : 0, st->vel_max);
+        stat_tile(scr, 110, 116, 96, 48, buf, "soft - loud", NULL);
+        lv_obj_t *sv;
+        stat_tile(scr, 212, 116, 100, 48, synth_patch_name(g_state.instrument), "sound", &sv);
+        lv_obj_set_style_text_font(sv, FONT_14, 0);
+        lv_obj_set_width(sv, 86);
+        lv_label_set_long_mode(sv, LV_LABEL_LONG_DOT);
     } else {
-        snprintf(a, sizeof(a), "%lu/%lu", (unsigned long)st->hit, (unsigned long)st->expected);
-        if (r->duration_pct >= 0) snprintf(b, sizeof(b), "%d%%", r->duration_pct);
-        else strcpy(b, "-");
-        if (r->tempo_bpm >= 0) snprintf(c, sizeof(c), LV_SYMBOL_BELL "%d", r->tempo_bpm);
-        else strcpy(c, "-");
-        snprintf(d, sizeof(d), "%lu", (unsigned long)st->wrong);
-        snprintf(e2, sizeof(e2), "%lu", (unsigned long)st->best_streak);
-        tile(grid, 0, 0, a, "notes hit");
-        tile(grid, 1, 0, b, "right length");
-        tile(grid, 2, 0, c, "your tempo");
-        tile(grid, 0, 1, d, "wrong keys");
-        tile(grid, 1, 1, e2, "best streak");
-        if (mode == PRACTICE_GAME) {
-            snprintf(f, sizeof(f), "%lu", (unsigned long)st->score);
-            tile(grid, 2, 1, f, "score");
-        } else if (r->timing_ms >= 0) {
-            int bias = (int)sum.timing_bias_ms;
-            snprintf(f, sizeof(f), "%+dms", bias);
-            tile(grid, 2, 1, f, bias > 30 ? "a bit late" : bias < -30 ? "a bit early" : "on time");
-        } else {
-            snprintf(f, sizeof(f), "%lu", (unsigned long)st->missed);
-            tile(grid, 2, 1, f, "missed");
-        }
+        static const char *const tnames[3] = {"early", "on", "late"};
+        static const char *const lnames[3] = {"short", "ok", "long"};
+        const lv_color_t tcol[3] = {COL_SKY, COL_TEAL, COL_CORAL};
+        const lv_color_t lcol[3] = {COL_SUN, COL_TEAL, COL_CORAL};
+        uint32_t tn[3] = {st->early, st->on_time, st->late};
+        uint32_t ln[3] = {st->dur_short, st->dur_good, st->dur_long};
+        stacked(scr, 116, "timing", tnames, tn, tcol, run->cfg.wait_for_notes ? "it waited for you" : NULL);
+        stacked(scr, 152, "note length", lnames, ln, lcol, NULL);
+        // Tempo played (of the written one) and the best streak
+        char tv[12], tu[16];
+        int written = song ? (int)(song->bpm * run->cfg.tempo_scale + 0.5f) : 0;
+        snprintf(tv, sizeof(tv), "%d", r->tempo_bpm >= 0 ? r->tempo_bpm : 0);
+        snprintf(tu, sizeof(tu), "of %d", written);
+        small_tile(scr, 116, LV_SYMBOL_BELL, tv, tu);
+        snprintf(tv, sizeof(tv), "%lu", (unsigned long)st->best_streak);
+        small_tile(scr, 152, NULL, tv, "best streak");
     }
 
     // Buttons
-    lv_obj_t *btns = theme_box(scr);
-    lv_obj_set_pos(btns, 10, 200);
-    lv_obj_set_size(btns, 300, 32);
-    lv_obj_set_flex_flow(btns, LV_FLEX_FLOW_ROW);
-    lv_obj_set_style_pad_column(btns, 8, 0);
-    lv_obj_t *again = button(btns, "Again", COL_TEAL, COL_BG, 110, again_clicked);
-    if (mode != PRACTICE_FREE) button(btns, "Next song", COL_CARD, COL_TEXT, 120, next_clicked);
-    button(btns, LV_SYMBOL_HOME, COL_CARD, COL_TEXT, 50, home_clicked);
+    lv_obj_t *again = button(scr, 8, 116, LV_SYMBOL_REFRESH "  Again", COL_TEAL, COL_BG, FONT_16, again_clicked);
+    if (!free_play) button(scr, 134, 124, "Next song  " LV_SYMBOL_NEXT, COL_SURFACE2, COL_TEXT, FONT_14, next_clicked);
+    button(scr, 268, 44, LV_SYMBOL_HOME, COL_SURFACE2, COL_TEXT, FONT_16, home_clicked);
     lv_group_focus_obj(again);
 }
 

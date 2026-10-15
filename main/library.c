@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <time.h>
 #include "esp_heap_caps.h"
 #include "esp_littlefs.h"
 #include "esp_log.h"
@@ -23,7 +24,9 @@ static const char *TAG = "LIBRARY";
 #define HISTORY_MAX    (48 * 1024)        // trimmed to the newer half beyond this
 #define SONG_FILE_MAX  (256 * 1024)
 #define NVS_NS         "pytanyano"
-#define SETTINGS_VER   2              // bump when app_settings_t changes
+#define RECENT_TIMES   32             // days with runs kept for the week view (newest)
+#define CLOCK_VALID    1700000000u    // Unix time later than this: the clock was set
+#define SETTINGS_VER   3              // bump when app_settings_t changes
 
 // Generated from assets/songs by main/CMakeLists.txt
 typedef struct {
@@ -39,6 +42,25 @@ static int s_count;
 static bool s_fs_ok;
 static app_settings_t s_settings;
 static uint32_t s_hist_seq;
+static uint32_t s_recent_times[RECENT_TIMES];   // ring of the newest runs' end times
+static int s_recent_n;
+
+static int32_t local_day(time_t t);
+
+// One entry per day (the newest run of it), so a busy week keeps all its days
+static void remember_time(uint32_t t)
+{
+    if (t < CLOCK_VALID) return;
+    if (s_recent_n > 0) {
+        uint32_t *last = &s_recent_times[(s_recent_n - 1) % RECENT_TIMES];
+        if (local_day((time_t)*last) == local_day((time_t)t)) {
+            *last = t;
+            return;
+        }
+    }
+    s_recent_times[s_recent_n % RECENT_TIMES] = t;
+    s_recent_n++;
+}
 
 static const app_settings_t s_default_settings = {
     .tempo_pct = 100,
@@ -96,6 +118,7 @@ static void describe(library_song_t *e, const song_t *s)
     e->ts_den = s->ts_den;
     e->bpm = (uint16_t)(song_bpm(s) + 0.5f);
     e->n_notes = (uint16_t)s->n_notes;
+    e->level = (uint8_t)song_level(s);
     e->two_hands = false;
     for (uint32_t i = 0; i < s->n_notes; i++) {
         if (s->notes[i].staff == STAFF_BASS) e->two_hands = true;
@@ -140,6 +163,7 @@ static void apply_history_bests(void)
         history_rec_t r;
         if (history_parse(buf + i, j - i, &r)) {
             if (r.seq > s_hist_seq) s_hist_seq = r.seq;
+            remember_time(r.time);
             int idx = library_find(r.song);
             if (idx >= 0 && r.mode < 4 && r.accuracy > s_songs[idx].best[r.mode]) s_songs[idx].best[r.mode] = r.accuracy;
         }
@@ -151,6 +175,7 @@ static void apply_history_bests(void)
 static void scan(void)
 {
     s_count = 0;
+    s_recent_n = 0;
     for (int i = 0; i < g_builtin_song_count; i++) {
         add_entry(g_builtin_songs[i].name, true, g_builtin_songs[i].data, g_builtin_songs[i].len);
     }
@@ -189,6 +214,7 @@ static void load_settings(void)
         nvs_get_blob(h, "settings", &tmp, &len) == ESP_OK && len == sizeof(tmp)) {
         tmp.wifi_ssid[sizeof(tmp.wifi_ssid) - 1] = '\0';
         tmp.wifi_pass[sizeof(tmp.wifi_pass) - 1] = '\0';
+        tmp.name[sizeof(tmp.name) - 1] = '\0';
         if (tmp.tempo_pct < 40 || tmp.tempo_pct > 150) tmp.tempo_pct = 100;
         if ((tmp.hands & PRACTICE_HANDS_BOTH) == 0) tmp.hands = PRACTICE_HANDS_BOTH;
         if (tmp.view > 2) tmp.view = 0;
@@ -199,6 +225,8 @@ static void load_settings(void)
     if (nvs_get_str(h, "wifi_ssid", s_settings.wifi_ssid, &n) != ESP_OK) s_settings.wifi_ssid[0] = '\0';
     n = sizeof(s_settings.wifi_pass);
     if (nvs_get_str(h, "wifi_pass", s_settings.wifi_pass, &n) != ESP_OK) s_settings.wifi_pass[0] = '\0';
+    n = sizeof(s_settings.name);
+    if (nvs_get_str(h, "name", s_settings.name, &n) != ESP_OK) s_settings.name[0] = '\0';
     nvs_close(h);
 }
 
@@ -217,6 +245,7 @@ esp_err_t library_settings_save(const app_settings_t *s)
     if (err == ESP_OK) err = nvs_set_blob(h, "settings", s, sizeof(*s));
     if (err == ESP_OK) err = nvs_set_str(h, "wifi_ssid", s->wifi_ssid);
     if (err == ESP_OK) err = nvs_set_str(h, "wifi_pass", s->wifi_pass);
+    if (err == ESP_OK) err = nvs_set_str(h, "name", s->name);
     if (err == ESP_OK) err = nvs_commit(h);
     nvs_close(h);
     return err;
@@ -250,6 +279,34 @@ esp_err_t library_init(void)
 }
 
 bool library_storage_ok(void) { return s_fs_ok; }
+
+bool library_storage_info(size_t *total, size_t *used)
+{
+    *total = *used = 0;
+    return s_fs_ok && esp_littlefs_info("storage", total, used) == ESP_OK;
+}
+
+static int32_t local_day(time_t t)
+{
+    struct tm tm;
+    localtime_r(&t, &tm);
+    return history_day_number(tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday);
+}
+
+uint32_t library_run_count(void)
+{
+    return s_hist_seq;
+}
+
+int library_week_mask(void)
+{
+    time_t now = time(NULL);
+    if (now < (time_t)CLOCK_VALID) return -1;
+    int n = s_recent_n < RECENT_TIMES ? s_recent_n : RECENT_TIMES;
+    int32_t days[RECENT_TIMES];
+    for (int i = 0; i < n; i++) days[i] = local_day((time_t)s_recent_times[i]);
+    return history_week_mask(days, n, local_day(now));
+}
 int library_count(void) { return s_count; }
 
 const library_song_t *library_get(int idx)
@@ -375,6 +432,9 @@ static void trim_history(void)
 esp_err_t library_history_add(history_rec_t *rec)
 {
     rec->seq = ++s_hist_seq;
+    time_t now = time(NULL);
+    rec->time = now >= (time_t)CLOCK_VALID ? (uint32_t)now : 0;
+    remember_time(rec->time);
     int idx = library_find(rec->song);
     if (idx >= 0 && rec->mode < 4 && rec->accuracy > s_songs[idx].best[rec->mode]) {
         s_songs[idx].best[rec->mode] = rec->accuracy;

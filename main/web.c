@@ -213,15 +213,26 @@ static esp_err_t songs_delete(httpd_req_t *req)
 
 // --------------------------------------------------------------------------- state, keys, notes
 
+static void name_get_job(void *arg)
+{
+    strlcpy(arg, library_settings()->name, sizeof(library_settings()->name));
+}
+
 static esp_err_t state_get(httpd_req_t *req)
 {
-    char dev[96], json[320];
+    char dev[96], name[40], json[380];
     json_str(dev, sizeof(dev), g_state.usb_state == USB_STATE_CONNECTED ? g_state.device_name : "");
+    // Settings belong to the GUI task: copy the name there (heap: a late job must not
+    // write into this stack frame)
+    char *raw = calloc(1, sizeof(library_settings()->name));
+    if (raw && !gui_run(name_get_job, raw, CALL_TIMEOUT)) raw = NULL;   // leaked on timeout
+    json_str(name, sizeof(name), raw ? raw : "");
+    free(raw);
     snprintf(json, sizeof(json),
              "{\"keyboard\":\"%s\",\"instrument\":\"%s\",\"volume\":%d,\"slider\":%d,\"cpu\":%d,\"voices\":%d,"
-             "\"wifi\":\"%s\",\"free_heap\":%u}",
+             "\"wifi\":\"%s\",\"name\":\"%s\",\"free_heap\":%u}",
              dev, synth_patch_name(g_state.instrument), g_state.volume_pct, g_state.slider_pct, g_state.cpu_pct,
-             g_state.active_voices, g_state.wifi_ip, (unsigned)esp_get_free_heap_size());
+             g_state.active_voices, g_state.wifi_ip, name, (unsigned)esp_get_free_heap_size());
     return send_json(req, json);
 }
 
@@ -310,6 +321,46 @@ static esp_err_t wifi_post(httpd_req_t *req)
     return send_json(req, "{\"ok\":true,\"note\":\"restart the instrument to use the new network\"}");
 }
 
+// --------------------------------------------------------------------------- player name
+
+static void name_job(void *arg)
+{
+    app_settings_t s = *library_settings();
+    strlcpy(s.name, arg, sizeof(s.name));
+    library_settings_save(&s);
+    gui_library_changed();             // redraws the home screen's greeting
+}
+
+static esp_err_t name_post(httpd_req_t *req)
+{
+    if (!from_our_page(req)) return ESP_FAIL;
+    char body[sizeof(library_settings()->name)] = {0};
+    size_t got = 0;
+    if (req->content_len >= sizeof(body)) got = SIZE_MAX;
+    while (got < req->content_len) {
+        int n = httpd_req_recv(req, body + got, req->content_len - got);
+        if (n == HTTPD_SOCK_ERR_TIMEOUT) continue;
+        if (n <= 0) {
+            got = SIZE_MAX;
+            break;
+        }
+        got += n;
+    }
+    // The screen font has Latin letters only: refuse what it cannot show
+    bool ok = got != SIZE_MAX;
+    for (size_t i = 0; ok && body[i]; i++) ok = body[i] >= 0x20 && body[i] < 0x7F;
+    if (!ok) {
+        httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "name: up to 16 Latin letters");
+        return ESP_FAIL;
+    }
+    // On the heap: after a timeout the GUI task may still run the job later (then it leaks)
+    char *copy = strdup(body);
+    if (!copy) return httpd_resp_send_500(req);
+    if (!gui_run(name_job, copy, CALL_TIMEOUT)) return httpd_resp_send_500(req);
+    free(copy);
+    return send_json(req, "{\"ok\":true}");
+}
+
 // --------------------------------------------------------------------------- screenshot
 
 static esp_err_t screenshot_get(httpd_req_t *req)
@@ -379,6 +430,7 @@ void web_start(void)
         {.uri = "/api/key", .method = HTTP_POST, .handler = key_post},
         {.uri = "/api/note", .method = HTTP_POST, .handler = note_post},
         {.uri = "/api/wifi", .method = HTTP_POST, .handler = wifi_post},
+        {.uri = "/api/name", .method = HTTP_POST, .handler = name_post},
         {.uri = "/screenshot.bmp", .method = HTTP_GET, .handler = screenshot_get},
     };
     for (size_t i = 0; i < sizeof(uris) / sizeof(uris[0]); i++) httpd_register_uri_handler(server, &uris[i]);

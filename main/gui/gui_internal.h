@@ -15,6 +15,7 @@ typedef enum {
     SCR_PLAY,
     SCR_SUMMARY,
     SCR_SETTINGS,
+    SCR_ADD_SONGS,
     SCR_COUNT,
 } scr_id_t;
 
@@ -37,11 +38,12 @@ typedef struct {
     history_rec_t last;           // the finished run as stored in the history
     int16_t prev_best;            // best accuracy before this run, -1 none
     scr_id_t after_songs;         // where the song list goes after a pick
+    bool open_wifi;               // settings: open the Wi-Fi editor right away
 } gui_ctx_t;
 
 extern gui_ctx_t g_gui;
 
-extern const gui_screen_t scr_home, scr_songs, scr_play, scr_summary, scr_settings;
+extern const gui_screen_t scr_home, scr_songs, scr_play, scr_summary, scr_settings, scr_add_songs;
 
 void gui_show(scr_id_t id);
 uint32_t gui_now_ms(void);
@@ -51,3 +53,7 @@ bool gui_select_song(int idx);
 void gui_start_mode(practice_mode_t mode);
 // Instrument selection (also persisted)
 void gui_set_instrument(int idx);
+// Settings with the Wi-Fi editor open (the status bar's Wi-Fi icon)
+void gui_open_wifi_settings(void);
+// The screen shown now
+scr_id_t gui_current(void);

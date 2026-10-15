@@ -72,6 +72,21 @@ bool notation_key_has(int8_t key_fifths, uint8_t letter);
 // in printing order; returns how many (0..7). Sharps if fifths > 0, flats if < 0.
 int notation_key_signature(int8_t key_fifths, uint8_t staff, int8_t *steps_out);
 
+// Stems and beams for drawing a song: eighths and sixteenths that follow each other
+// within one beat on the same staff are beamed (horizontal beam); chords are not.
+#define NOTATION_NO_BEAM 0xFFFFFFFFu
+typedef struct {
+    int8_t step;                 // head position (notation_place)
+    uint8_t staff;               // 0 upper, 1 lower staff (lower only with two_staves)
+    bool up;                     // stem up (on the right of the head)
+    int8_t end_step;             // where the stem ends (half-spaces, like step)
+    uint32_t beam_next;          // index of the next note in the beam group, or NOTATION_NO_BEAM
+    bool beamed;                 // part of a beam group (no flags)
+} notation_stem_t;
+
+// out: one per song note. two_staves: bass-staff notes go on the lower staff.
+void notation_stems(const song_t *s, bool two_staves, notation_stem_t *out);
+
 // Note name for display, e.g. "C4", "F#5", "Bb3" (spelled like notation_place);
 // out_len >= 6 always fits
 void notation_name(uint8_t pitch, int8_t key_fifths, char *out, int out_len);

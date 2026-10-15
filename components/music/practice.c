@@ -118,6 +118,15 @@ static void break_streak(practice_t *p)
     p->stats.combo = 0;
 }
 
+static int verdict(uint32_t held, uint32_t want)
+{
+    uint32_t tol = (uint32_t)(want * DUR_TOLERANCE);
+    if (tol < DUR_TOLERANCE_MS) tol = DUR_TOLERANCE_MS;
+    if ((uint64_t)held + tol < want) return -1;
+    if (held > (uint64_t)want + tol) return 1;
+    return 0;
+}
+
 // A key that belonged to written note `idx` went up: judge how long it was held
 static void release(practice_t *p, uint32_t idx)
 {
@@ -126,13 +135,11 @@ static void release(practice_t *p, uint32_t idx)
     n->state = NOTE_DONE;
 
     practice_stats_t *st = &p->stats;
-    uint32_t want = written_ms(p, idx);
-    uint32_t tol = (uint32_t)(want * DUR_TOLERANCE);
-    if (tol < DUR_TOLERANCE_MS) tol = DUR_TOLERANCE_MS;
+    int v = verdict(n->held_ms, written_ms(p, idx));
     st->dur_checked++;
-    if ((uint64_t)n->held_ms + tol < want) {
+    if (v < 0) {
         st->dur_short++;
-    } else if (n->held_ms > (uint64_t)want + tol) {
+    } else if (v > 0) {
         st->dur_long++;
     } else {
         st->dur_good++;
@@ -301,6 +308,9 @@ void practice_note_on(practice_t *p, uint8_t pitch, uint8_t vel, uint32_t now_ra
         st->timed_hits++;
         st->timing_sum_ms += diff;
         st->timing_abs_sum_ms += (uint64_t)(diff < 0 ? -diff : diff);
+        if (diff < -PRACTICE_ON_TIME_MS) st->early++;
+        else if (diff > PRACTICE_ON_TIME_MS) st->late++;
+        else st->on_time++;
     }
     if (p->cfg.mode == PRACTICE_GAME) {
         int64_t ad = n->timing_ms < 0 ? -n->timing_ms : n->timing_ms;
@@ -344,6 +354,15 @@ float practice_fill(const practice_t *p, uint32_t i)
     if (n->state != NOTE_HELD && n->state != NOTE_DONE) return 0.0f;
     uint32_t held = n->state == NOTE_HELD ? p->now_ms - n->press_ms : n->held_ms;
     return (float)held / (float)written_ms(p, i);
+}
+
+int practice_length_verdict(const practice_t *p, uint32_t i)
+{
+    if (!p->song || !p->notes || i >= p->song->n_notes) return -1;
+    const practice_note_t *n = &p->notes[i];
+    if (n->state != NOTE_HELD && n->state != NOTE_DONE) return -1;
+    uint32_t held = n->state == NOTE_HELD ? p->now_ms - n->press_ms : n->held_ms;
+    return verdict(held, written_ms(p, i));
 }
 
 practice_summary_t practice_summarize(const practice_t *p)

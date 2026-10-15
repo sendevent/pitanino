@@ -1,6 +1,7 @@
-// Play screen for every mode. Free play shows the instrument and live numbers; Follow
-// a scrolling score; Train the roll with filling bars; Game the runner. All modes run
-// the practice engine, so every run ends in a summary and the history.
+// Play screen for every mode. Free play shows the instrument, live numbers and the
+// last notes; Follow a scrolling score; Train the roll with filling bars; Game the
+// runner. Song modes start with a count-in. All modes run the practice engine, so
+// every run ends in a summary and the history.
 //
 // Keys: BOOT short / arrows = instrument, BOOT long / Play / Stop / tap the top bar = end.
 
@@ -18,19 +19,36 @@
 #include "views.h"
 #include "widgets.h"
 
-#define AUTO_VEL 64
+#define AUTO_VEL     64
+#define LAST_NOTES   9
+#define VIEW_Y       STATUS_H
+#define VIEW_H       (STRIP_Y - STATUS_H)
 
 static const char *TAG = "PLAY";
 
 static status_bar_t s_bar;
-static lv_obj_t *s_view;
+static bottom_bar_t s_bottom;
 static keystrip_t s_keys;
-static lv_obj_t *s_bottom;
-static lv_obj_t *s_countdown;
-static lv_obj_t *s_free_instr, *s_free_time, *s_free_notes, *s_free_rate, *s_free_dyn;
+static lv_obj_t *s_view;
 static uint8_t *s_auto;              // accompaniment: 0 not started, 1 sounding, 2 done
 static uint32_t s_seen_missed;
 static bool s_ending;
+static bool s_down[128];             // the player's keys (not the accompaniment)
+
+// Free play
+static lv_obj_t *s_instr_name, *s_instr_count, *s_time, *s_notes, *s_rate, *s_vel_lo, *s_vel_hi, *s_vel_bar;
+static lv_obj_t *s_chip[LAST_NOTES], *s_chip_label[LAST_NOTES];
+static uint8_t s_last[LAST_NOTES];
+static int s_n_last;
+static bool s_last_dirty;
+
+// Count-in
+static lv_obj_t *s_countin;
+static lv_obj_t *s_disc[6], *s_disc_num[6];
+static int s_beats;
+static int32_t s_lead_ticks;
+static int s_shown_beat;
+static int s_countin_bars;
 
 static practice_t *run(void) { return &g_gui.run; }
 
@@ -76,9 +94,11 @@ static void start_run(void)
     const library_song_t *e = library_get(g_gui.song_idx);
     cfg.hands = (e && e->two_hands) ? set->hands : PRACTICE_HANDS_BOTH;
     if (song) {
-        // Count in one bar (at the chosen tempo), or a short pause
+        // Count in whole bars at the chosen tempo (two when one is very short), or a short pause
         uint32_t bar_ms = song_ticks_to_ms(song, song_ticks_per_bar(song), cfg.tempo_scale);
-        cfg.lead_in_ms = set->count_in ? (bar_ms < 1500 ? 1500 : bar_ms > 4000 ? 4000 : bar_ms) : 800;
+        s_countin_bars = bar_ms < 1500 ? 2 : 1;
+        uint32_t lead = bar_ms * s_countin_bars;
+        cfg.lead_in_ms = set->count_in ? (uint16_t)(lead > 60000 ? 60000 : lead) : 800;
     }
     if (g_gui.run_valid) practice_free(run());
     if (!practice_start(run(), song, &cfg, gui_now_ms())) {
@@ -99,25 +119,54 @@ static void bar_clicked(lv_event_t *e)
     end_run();
 }
 
+static void instrument_step(int d)
+{
+    int n = synth_patch_count();
+    gui_set_instrument((g_state.instrument + n + d) % n);
+}
+
+static void prev_clicked(lv_event_t *e)
+{
+    instrument_step(-1);
+}
+
+static void next_clicked(lv_event_t *e)
+{
+    instrument_step(1);
+}
+
 static void midi(uint8_t status, uint8_t d1, uint8_t d2, uint32_t t)
 {
     if (s_ending || practice_finished(run())) return;
     uint8_t type = status & 0xF0;
+    d1 &= 0x7F;
     if (type == 0x90 && d2 > 0) {
+        s_down[d1] = true;
         uint32_t hits = run()->stats.hit;
         practice_note_on(run(), d1, d2, t);
         if (s_view && run()->cfg.mode == PRACTICE_GAME) {
-            uint32_t idx = run()->held_note[d1 & 0x7F];
-            if (run()->stats.hit > hits && idx) game_view_feedback(s_view, true, run()->notes[idx - 1].timing_ms);
+            uint32_t idx = run()->held_note[d1];
+            if (run()->stats.hit > hits && idx) game_view_feedback(s_view, true, run()->notes[idx - 1].timing_ms, d1);
+        }
+        if (run()->cfg.mode == PRACTICE_FREE) {
+            if (s_n_last == LAST_NOTES) memmove(s_last, s_last + 1, LAST_NOTES - 1);
+            else s_n_last++;
+            s_last[s_n_last - 1] = d1;
+            s_last_dirty = true;
+            // Keep the played key on the strip: move the window by octaves
+            if (d1 < s_keys.low || d1 >= s_keys.low + 36) {
+                int low = d1 - d1 % 12 - 12;
+                keystrip_set_low(&s_keys, (uint8_t)(low < 0 ? 0 : low > 96 ? 96 : low));
+            }
         }
     } else if (type == 0x80 || type == 0x90) {
+        s_down[d1] = false;
         practice_note_off(run(), d1, t);
     }
 }
 
 static bool key(uint32_t k)
 {
-    int n = synth_patch_count();
     switch (k) {
     case LV_KEY_ESC:
     case LV_KEY_ENTER:
@@ -125,11 +174,11 @@ static bool key(uint32_t k)
         break;
     case LV_KEY_NEXT:
     case LV_KEY_RIGHT:
-        gui_set_instrument((g_state.instrument + 1) % n);
+        instrument_step(1);
         break;
     case LV_KEY_PREV:
     case LV_KEY_LEFT:
-        gui_set_instrument((g_state.instrument + n - 1) % n);
+        instrument_step(-1);
         break;
     default:
         break;
@@ -139,27 +188,140 @@ static bool key(uint32_t k)
 
 // --------------------------------------------------------------------------- layout
 
-static void key_range(const song_t *s, uint8_t *low, int *whites)
+static void song_range(const song_t *s, int *lo, int *hi)
 {
-    int lo = 127, hi = 0;
+    *lo = 127;
+    *hi = 0;
     for (uint32_t i = 0; s && i < s->n_notes; i++) {
-        if (s->notes[i].pitch < lo) lo = s->notes[i].pitch;
-        if (s->notes[i].pitch > hi) hi = s->notes[i].pitch;
+        if (s->notes[i].pitch < *lo) *lo = s->notes[i].pitch;
+        if (s->notes[i].pitch > *hi) *hi = s->notes[i].pitch;
     }
-    if (lo > hi) {
-        lo = 48;
-        hi = 84;
+}
+
+static void create_free(lv_obj_t *scr)
+{
+    // Instrument picker (focused): arrows or BOOT change it
+    lv_obj_t *pick = theme_button(scr, COL_SURFACE);
+    lv_obj_set_pos(pick, 6, 24);
+    lv_obj_set_size(pick, 182, 46);
+    lv_obj_add_event_cb(pick, next_clicked, LV_EVENT_CLICKED, NULL);
+    lv_obj_t *l = theme_label(pick, FONT_16, COL_DIM, LV_SYMBOL_LEFT);
+    lv_obj_align(l, LV_ALIGN_LEFT_MID, 10, 0);
+    lv_obj_add_flag(l, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_ext_click_area(l, 10);
+    lv_obj_add_event_cb(l, prev_clicked, LV_EVENT_CLICKED, NULL);
+    lv_obj_t *r = theme_label(pick, FONT_16, COL_DIM, LV_SYMBOL_RIGHT);
+    lv_obj_align(r, LV_ALIGN_RIGHT_MID, -10, 0);
+    s_instr_count = theme_label(pick, FONT_10, COL_DIM, "");
+    lv_obj_align(s_instr_count, LV_ALIGN_TOP_MID, 0, 4);
+    s_instr_name = theme_label(pick, FONT_20, COL_TEXT, "");
+    lv_obj_set_width(s_instr_name, 130);
+    lv_obj_set_style_text_align(s_instr_name, LV_TEXT_ALIGN_CENTER, 0);
+    lv_label_set_long_mode(s_instr_name, LV_LABEL_LONG_DOT);
+    lv_obj_align(s_instr_name, LV_ALIGN_BOTTOM_MID, 0, -3);
+    lv_group_focus_obj(pick);
+
+    s_time = theme_label(scr, FONT_24, COL_TEXT, "0:00");
+    lv_obj_align(s_time, LV_ALIGN_TOP_RIGHT, -6, 24);
+    lv_obj_t *tl = theme_label(scr, FONT_10, COL_DIM, "playing time");
+    lv_obj_align(tl, LV_ALIGN_TOP_RIGHT, -6, 54);
+
+    // Tiles: notes, notes per minute, soft-loud range
+    stat_tile(scr, 6, 76, 99, 48, "0", "notes", &s_notes);
+    stat_tile(scr, 111, 76, 99, 48, "0", "notes / min", &s_rate);
+    lv_obj_t *t3 = theme_rect(scr, 216, 76, 98, 48, COL_SURFACE, 8);
+    s_vel_lo = theme_label(t3, FONT_10, COL_DIM, "");
+    lv_obj_set_pos(s_vel_lo, 8, 5);
+    s_vel_hi = theme_label(t3, FONT_10, COL_DIM, "");
+    lv_obj_align(s_vel_hi, LV_ALIGN_TOP_RIGHT, -8, 5);
+    theme_rect(t3, 8, 20, 82, 5, COL_LINE, 3);
+    s_vel_bar = theme_rect(t3, 8, 20, 0, 5, COL_TEAL, 3);
+    lv_obj_add_flag(s_vel_bar, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_t *cap = theme_label(t3, FONT_12, COL_DIM, "soft - loud");
+    lv_obj_align(cap, LV_ALIGN_BOTTOM_LEFT, 8, -4);
+
+    // Last notes, newest on the right
+    lv_obj_set_pos(theme_label(scr, FONT_10, COL_DIM, "last notes"), 8, 128);
+    for (int i = 0; i < LAST_NOTES; i++) {
+        lv_obj_t *c = theme_rect(scr, 9 + i * 34, 143, 30, 26, COL_SURFACE, 7);
+        lv_obj_set_style_outline_color(c, COL_TEXT, 0);
+        lv_obj_set_style_outline_pad(c, 1, 0);
+        lv_obj_set_style_outline_width(c, i == LAST_NOTES - 1 ? 2 : 0, 0);
+        s_chip[i] = c;
+        s_chip_label[i] = theme_label(c, FONT_12, COL_BG, "");
+        lv_obj_center(s_chip_label[i]);
     }
-    lo -= lo % 12;                       // from a C
-    if (hi - lo < 24) hi = lo + 24;      // at least two octaves
-    if (hi > 127) hi = 127;
-    int w = 0;
-    for (int n = lo; n <= hi + (11 - hi % 12); n++) {
-        int pc = n % 12;
-        if (!(pc == 1 || pc == 3 || pc == 6 || pc == 8 || pc == 10)) w++;
+    s_n_last = 0;
+    s_last_dirty = true;
+
+    keystrip_create(&s_keys, scr, 48);
+    bottom_bar_create(&s_bottom, scr);
+    for (int i = 0; i < 3; i++) lv_obj_set_style_text_font(s_bottom.l[i], FONT_10, 0);
+    for (int i = 0; i < 3; i++) lv_obj_set_style_text_color(s_bottom.l[i], COL_DIM, 0);
+    lv_obj_set_style_text_font(s_bottom.right, FONT_12, 0);
+    lv_obj_set_style_text_color(s_bottom.right, COL_TEXT, 0);
+    lv_label_set_text(s_bottom.right, "hold BOOT to finish");
+}
+
+static void create_countin(lv_obj_t *scr, const song_t *song)
+{
+    const app_settings_t *set = library_settings();
+    s_countin = theme_rect(scr, 0, VIEW_Y, 320, VIEW_H, COL_BG, 0);
+    lv_obj_t *row = theme_box(s_countin);
+    lv_obj_set_size(row, LV_SIZE_CONTENT, 30);
+    lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(row, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(row, 10, 0);
+    mascot_create(row, 0, 0, 26);
+    theme_label(row, FONT_20, COL_TEXT, "Get ready!");
+    lv_obj_align(row, LV_ALIGN_TOP_MID, 0, 6);
+
+    s_beats = song->ts_num < 2 ? 2 : song->ts_num > 6 ? 6 : song->ts_num;
+    int size = s_beats > 4 ? 40 : 48, gap = s_beats > 4 ? 10 : 14;
+    int x0 = (320 - (s_beats * size + (s_beats - 1) * gap)) / 2;
+    for (int i = 0; i < s_beats; i++) {
+        lv_obj_t *d = theme_rect(s_countin, x0 + i * (size + gap), 46 + (48 - size) / 2, size, size, COL_BG,
+                                 LV_RADIUS_CIRCLE);
+        lv_obj_set_style_outline_color(d, COL_SUN, 0);
+        lv_obj_set_style_outline_pad(d, 3, 0);
+        lv_obj_set_style_outline_width(d, 0, 0);
+        lv_obj_set_style_border_color(d, COL_LINE, 0);
+        char num[4];
+        snprintf(num, sizeof(num), "%d", i + 1);
+        s_disc_num[i] = theme_label(d, FONT_28, COL_MUTE, num);
+        lv_obj_center(s_disc_num[i]);
+        s_disc[i] = d;
     }
-    *low = (uint8_t)lo;
-    *whites = w > KEYSTRIP_MAX_WHITE ? KEYSTRIP_MAX_WHITE : w;
+    s_shown_beat = -2;
+
+    // First note and hand
+    char nm[8] = "";
+    for (uint32_t i = 0; i < song->n_notes; i++) {
+        if (run()->notes[i].state == NOTE_SKIPPED) continue;
+        notation_name(song->notes[i].pitch, song->key_fifths, nm, sizeof(nm));
+        nm[nm[1] == '#' || nm[1] == 'b' ? 2 : 1] = '\0';
+        break;
+    }
+    lv_obj_t *fr = theme_box(s_countin);
+    lv_obj_set_size(fr, LV_SIZE_CONTENT, 24);
+    lv_obj_set_flex_flow(fr, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(fr, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(fr, 8, 0);
+    theme_label(fr, FONT_14, COL_DIM, "first note");
+    if (nm[0]) chip_create(fr, nm, FONT_14, COL_SKY, COL_TEXT, 22);
+    const library_song_t *e = library_get(g_gui.song_idx);
+    uint8_t hands = run()->cfg.hands;
+    theme_label(fr, FONT_14, COL_TEXT, !(e && e->two_hands) ? "" : hands == PRACTICE_HAND_RIGHT ? "right hand" :
+                                       hands == PRACTICE_HAND_LEFT ? "left hand" : "both hands");
+    lv_obj_align(fr, LV_ALIGN_TOP_MID, 0, 108);
+
+    char info[64];
+    snprintf(info, sizeof(info), "%d/%d  -  tempo %d  -  back to stop", song->ts_num, song->ts_den,
+             (int)(song_bpm(song) * set->tempo_pct / 100.0f + 0.5f));
+    lv_obj_t *il = theme_label(s_countin, FONT_10, COL_DIM, info);
+    lv_obj_align(il, LV_ALIGN_TOP_MID, 0, 138);
+    s_lead_ticks = -practice_position(run());
+    if (s_lead_ticks <= 0) s_lead_ticks = 1;
 }
 
 static void create(lv_obj_t *scr)
@@ -169,7 +331,9 @@ static void create(lv_obj_t *scr)
     const song_t *song = run()->song;
     s_view = NULL;
     s_auto = NULL;
-    s_free_instr = NULL;
+    s_countin = NULL;
+    s_instr_name = NULL;
+    memset(s_down, 0, sizeof(s_down));
 
     char mode_name[16];
     snprintf(mode_name, sizeof(mode_name), "%s", practice_mode_name(mode));
@@ -177,61 +341,44 @@ static void create(lv_obj_t *scr)
         if (*p >= 'a' && *p <= 'z') *p -= 32;
     }
     status_bar_create(&s_bar, scr, mode_name, theme_mode_color(mode), song ? song->title : "");
+    lv_obj_remove_flag(s_bar.wifi, LV_OBJ_FLAG_CLICKABLE);    // a tap on the bar ends the run instead
     lv_obj_add_flag(s_bar.bar, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(s_bar.bar, bar_clicked, LV_EVENT_CLICKED, NULL);
 
-    uint8_t low;
-    int whites;
-    key_range(song, &low, &whites);
-
     if (mode == PRACTICE_FREE) {
-        lv_obj_t *cap = theme_label(scr, FONT_S, COL_DIM, "INSTRUMENT");
-        lv_obj_set_pos(cap, 12, 28);
-        s_free_instr = theme_label(scr, FONT_H1, COL_AMBER, synth_patch_name(g_state.instrument));
-        lv_obj_set_pos(s_free_instr, 12, 42);
-        s_free_time = theme_label(scr, FONT_H2, COL_TEXT, "0:00");
-        lv_obj_align(s_free_time, LV_ALIGN_TOP_RIGHT, -12, 30);
-        lv_obj_t *tl = theme_label(scr, FONT_S, COL_DIM, "playing time");
-        lv_obj_align(tl, LV_ALIGN_TOP_RIGHT, -12, 56);
-        lv_obj_t *row = theme_box(scr);
-        lv_obj_set_pos(row, 12, 80);
-        lv_obj_set_size(row, 296, 48);
-        lv_obj_set_layout(row, LV_LAYOUT_GRID);
-        static const int32_t cols[] = {LV_GRID_FR(1), LV_GRID_FR(1), LV_GRID_FR(1), LV_GRID_TEMPLATE_LAST};
-        static const int32_t rows[] = {LV_GRID_FR(1), LV_GRID_TEMPLATE_LAST};
-        lv_obj_set_grid_dsc_array(row, cols, rows);
-        lv_obj_set_style_pad_column(row, 6, 0);
-        lv_obj_t *t1 = stat_tile(row, "0", "notes", &s_free_notes);
-        lv_obj_t *t2 = stat_tile(row, "0", "notes / min", &s_free_rate);
-        lv_obj_t *t3 = stat_tile(row, "-", "dynamics", &s_free_dyn);
-        lv_obj_set_grid_cell(t1, LV_GRID_ALIGN_STRETCH, 0, 1, LV_GRID_ALIGN_STRETCH, 0, 1);
-        lv_obj_set_grid_cell(t2, LV_GRID_ALIGN_STRETCH, 1, 1, LV_GRID_ALIGN_STRETCH, 0, 1);
-        lv_obj_set_grid_cell(t3, LV_GRID_ALIGN_STRETCH, 2, 1, LV_GRID_ALIGN_STRETCH, 0, 1);
-        keystrip_create(&s_keys, scr, 6, 136, 308, 80, 48, 22);
-    } else {
-        int view_h = mode == PRACTICE_GAME ? 166 : 150;
-        // Follow and Train can show the notes as a score or as a roll (Settings)
-        int view = library_settings()->view;
-        bool score = view == 1 || (view == 0 && mode == PRACTICE_FOLLOW);
-        if (mode == PRACTICE_GAME) s_view = game_view_create(scr, 0, 20, 320, view_h, song, run());
-        else if (score) s_view = staff_view_create(scr, 0, 20, 320, view_h, song, run());
-        else s_view = roll_view_create(scr, 0, 20, 320, view_h, song, run());
-        keystrip_create(&s_keys, scr, 6, 22 + view_h, 308, 220 - (22 + view_h), low, whites);
-        if (song && song->n_notes) {
-            s_auto = lv_malloc(song->n_notes);
-            if (s_auto) memset(s_auto, 0, song->n_notes);
-        }
-        s_countdown = theme_label(scr, FONT_BIG, COL_BLUE_INK, "");
-        lv_obj_align(s_countdown, LV_ALIGN_TOP_MID, 30, 70);
+        create_free(scr);
+        return;
     }
 
-    s_bottom = theme_label(scr, FONT_S, COL_DIM, "");
-    lv_obj_set_pos(s_bottom, 0, 222);
-    lv_obj_set_size(s_bottom, 320, 18);
-    lv_obj_set_style_bg_color(s_bottom, COL_BAR, 0);
-    lv_obj_set_style_bg_opa(s_bottom, LV_OPA_COVER, 0);
-    lv_obj_set_style_pad_hor(s_bottom, 8, 0);
-    lv_obj_set_style_pad_top(s_bottom, 3, 0);
+    const app_settings_t *set = library_settings();
+    int view = set->view;
+    bool score = view == 1 || (view == 0 && mode == PRACTICE_FOLLOW);
+    if (mode == PRACTICE_GAME) s_view = game_view_create(scr, 0, VIEW_Y, 320, VIEW_H, song, run());
+    else if (score) s_view = staff_view_create(scr, 0, VIEW_Y, 320, VIEW_H, song, run());
+    else s_view = roll_view_create(scr, 0, VIEW_Y, 320, VIEW_H, song, run());
+    // The other hand plays along: say so
+    bool skipped = false;
+    for (uint32_t i = 0; song && i < song->n_notes && !skipped; i++) skipped = run()->notes[i].state == NOTE_SKIPPED;
+    if (skipped && set->autoplay_other_hand && mode != PRACTICE_GAME) {
+        view_set_legend(s_view, run()->cfg.hands == PRACTICE_HAND_RIGHT ? "left hand: auto" : "right hand: auto");
+    }
+
+    int lo, hi;
+    song_range(song, &lo, &hi);
+    keystrip_create(&s_keys, scr, keystrip_fit(lo, hi));
+    if (song && song->n_notes) {
+        s_auto = lv_malloc(song->n_notes);
+        if (s_auto) memset(s_auto, 0, song->n_notes);
+    }
+    bottom_bar_create(&s_bottom, scr);
+    if (mode == PRACTICE_GAME) {
+        status_bar_set_lives(&s_bar, run()->stats.lives);
+    } else if (song) {
+        char buf[16];
+        snprintf(buf, sizeof(buf), LV_SYMBOL_BELL " %d", (int)(song_bpm(song) * run()->cfg.tempo_scale + 0.5f));
+        status_bar_set_info(&s_bar, buf);
+    }
+    if (song && set->count_in && practice_position(run()) < 0) create_countin(scr, song);
 }
 
 // --------------------------------------------------------------------------- per frame
@@ -256,9 +403,101 @@ static void accompaniment(void)
     }
 }
 
-static void set_text(lv_obj_t *l, const char *t)
+static void update_keys(const practice_t *r)
 {
-    if (l && strcmp(lv_label_get_text(l), t) != 0) lv_label_set_text(l, t);
+    uint8_t st[128] = {0};
+    if (s_auto && r->song) {
+        for (uint32_t i = 0; i < r->song->n_notes; i++) {
+            if (s_auto[i] == 1) st[r->song->notes[i].pitch] = KEY_OTHER;
+        }
+    }
+    if (r->song) {
+        uint32_t idx[16];
+        int n = view_next_notes(r, idx, 16);
+        for (int k = 0; k < n; k++) st[r->song->notes[idx[k]].pitch] = KEY_NEXT;
+    }
+    for (int p = 0; p < 128; p++) {
+        if (!s_down[p]) continue;
+        st[p] = (r->cfg.mode == PRACTICE_FREE || r->held_note[p]) ? KEY_HELD : KEY_WRONG;
+    }
+    keystrip_update(&s_keys, st);
+}
+
+static void slider_text(char *buf, size_t len)
+{
+    if (g_state.slider_pct >= 0) {
+        snprintf(buf, len, "%s   " LV_SYMBOL_KEYBOARD " %d%%", synth_patch_name(g_state.instrument), g_state.slider_pct);
+    } else {
+        snprintf(buf, len, "%s", synth_patch_name(g_state.instrument));
+    }
+}
+
+static void frame_free(const practice_t *r)
+{
+    char buf[48];
+    const practice_stats_t *st = &r->stats;
+    uint32_t s = st->elapsed_ms / 1000;
+    snprintf(buf, sizeof(buf), "%lu:%02lu", (unsigned long)(s / 60), (unsigned long)(s % 60));
+    theme_set_text(s_time, buf);
+    theme_set_text(s_instr_name, synth_patch_name(g_state.instrument));
+    snprintf(buf, sizeof(buf), "sound %d of %d", g_state.instrument + 1, synth_patch_count());
+    theme_set_text(s_instr_count, buf);
+    snprintf(buf, sizeof(buf), "%lu", (unsigned long)st->keys);
+    theme_set_text(s_notes, buf);
+    practice_summary_t sum = practice_summarize(r);
+    snprintf(buf, sizeof(buf), "%d", (int)(sum.notes_per_min + 0.5f));
+    theme_set_text(s_rate, buf);
+    if (st->keys) {
+        snprintf(buf, sizeof(buf), "%d", st->vel_min);
+        theme_set_text(s_vel_lo, buf);
+        snprintf(buf, sizeof(buf), "%d", st->vel_max);
+        theme_set_text(s_vel_hi, buf);
+        int x1 = st->vel_min * 82 / 127, x2 = st->vel_max * 82 / 127;
+        if (x2 - x1 < 5) x2 = x1 + 5;
+        lv_obj_set_x(s_vel_bar, 8 + x1);
+        lv_obj_set_width(s_vel_bar, x2 - x1);
+        lv_obj_remove_flag(s_vel_bar, LV_OBJ_FLAG_HIDDEN);
+    }
+    if (s_last_dirty) {
+        s_last_dirty = false;
+        // Right-aligned: the newest chip is the last one
+        for (int i = 0; i < LAST_NOTES; i++) {
+            int k = i - (LAST_NOTES - s_n_last);
+            if (k >= 0) {
+                theme_set_color(s_chip[i], theme_note_color(s_last[k]));
+                theme_set_text(s_chip_label[i], theme_note_letter(s_last[k]));
+            } else {
+                theme_set_color(s_chip[i], COL_SURFACE);
+                theme_set_text(s_chip_label[i], "");
+            }
+        }
+    }
+    snprintf(buf, sizeof(buf), "voices %d", g_state.active_voices);
+    theme_set_text(s_bottom.l[0], buf);
+    snprintf(buf, sizeof(buf), "cpu %d%%", g_state.cpu_pct);
+    theme_set_text(s_bottom.l[1], buf);
+    if (g_state.slider_pct >= 0) snprintf(buf, sizeof(buf), LV_SYMBOL_KEYBOARD " %d%%", g_state.slider_pct);
+    else buf[0] = '\0';
+    theme_set_text(s_bottom.l[2], g_state.sustain ? "pedal" : buf);
+}
+
+static void frame_countin(int32_t pos)
+{
+    // The lead-in is whole bars: the disc of the beat within the bar
+    int32_t beat_ticks = (int32_t)(song_ticks_per_bar(run()->song) / (run()->song->ts_num ? run()->song->ts_num : 4));
+    if (beat_ticks <= 0) beat_ticks = SONG_PPQ;
+    int32_t elapsed = pos + s_lead_ticks;
+    int beat = elapsed < 0 ? 0 : (int)(elapsed / beat_ticks) % s_beats;
+    if (beat == s_shown_beat) return;
+    s_shown_beat = beat;
+    for (int i = 0; i < s_beats; i++) {
+        lv_obj_t *d = s_disc[i];
+        bool past = i < beat, cur = i == beat;
+        lv_obj_set_style_bg_color(d, past ? lv_color_hex(0x2B4A80) : cur ? COL_SKY : COL_BG, 0);
+        lv_obj_set_style_border_width(d, past || cur ? 0 : 2, 0);
+        lv_obj_set_style_outline_width(d, cur ? 3 : 0, 0);
+        lv_obj_set_style_text_color(s_disc_num[i], cur ? COL_BG : past ? COL_DIM : COL_MUTE, 0);
+    }
 }
 
 static void frame(uint32_t now)
@@ -271,96 +510,69 @@ static void frame(uint32_t now)
     }
     status_bar_update(&s_bar);
     accompaniment();
-    char buf[64];
-    const practice_stats_t *st = &r->stats;
-
-    // Hints on the key strip: what to play next
-    uint32_t hints[4] = {0};
-    if (r->song) {
-        uint32_t idx[16];
-        int n = view_next_notes(r, idx, 16);
-        for (int k = 0; k < n; k++) {
-            uint8_t p = r->song->notes[idx[k]].pitch;
-            hints[p >> 5] |= 1u << (p & 31);
-        }
-    }
-    uint32_t pressed[4];
-    for (int k = 0; k < 4; k++) pressed[k] = g_state.notes_down[k];
-    keystrip_update(&s_keys, pressed, hints);
-
+    update_keys(r);
     if (r->cfg.mode == PRACTICE_FREE) {
-        uint32_t s = st->elapsed_ms / 1000;
-        snprintf(buf, sizeof(buf), "%lu:%02lu", (unsigned long)(s / 60), (unsigned long)(s % 60));
-        set_text(s_free_time, buf);
-        set_text(s_free_instr, synth_patch_name(g_state.instrument));
-        snprintf(buf, sizeof(buf), "%lu", (unsigned long)st->keys);
-        set_text(s_free_notes, buf);
-        practice_summary_t sum = practice_summarize(r);
-        snprintf(buf, sizeof(buf), "%d", (int)(sum.notes_per_min + 0.5f));
-        set_text(s_free_rate, buf);
-        if (st->keys) {
-            snprintf(buf, sizeof(buf), "%d-%d", st->vel_min, st->vel_max);
-            set_text(s_free_dyn, buf);
-        }
-        snprintf(buf, sizeof(buf), "%s  voices %d  cpu %d%%   hold BOOT to finish",
-                 g_state.sustain ? "PEDAL" : "", g_state.active_voices, g_state.cpu_pct);
-        set_text(s_bottom, buf);
-        status_bar_set_info(&s_bar, synth_patch_name(g_state.instrument));
+        frame_free(r);
         return;
     }
 
-    view_update(s_view);
+    char buf[64];
+    const practice_stats_t *st = &r->stats;
     int32_t pos = practice_position(r);
+    if (s_countin) {
+        if (pos < 0) {
+            frame_countin(pos);
+            theme_set_text(s_bottom.l[0], s_countin_bars == 2 ? "count-in  -  2 bars" : "count-in  -  1 bar");
+            slider_text(buf, sizeof(buf));
+            theme_set_text(s_bottom.right, buf);
+            return;
+        }
+        lv_obj_delete(s_countin);
+        s_countin = NULL;
+    }
+    view_update(s_view);
     uint32_t bar_len = song_ticks_per_bar(r->song);
     uint32_t bars = bar_len ? (r->song->length + bar_len - 1) / bar_len : 0;
     uint32_t cur = pos > 0 && bar_len ? (uint32_t)pos / bar_len + 1 : 1;
     if (cur > bars) cur = bars;
 
-    // Count-in
-    if (s_countdown) {
-        if (pos < 0) {
-            int beats = (int)((-pos + SONG_PPQ - 1) / SONG_PPQ);
-            snprintf(buf, sizeof(buf), "%d", beats);
-            set_text(s_countdown, buf);
-        } else {
-            set_text(s_countdown, "");
-        }
-    }
-
     if (r->cfg.mode == PRACTICE_GAME) {
-        // Lives, score and combo multiplier in the top bar
-        snprintf(buf, sizeof(buf), "lives %d   %lu   x%lu", st->lives, (unsigned long)st->score,
-                 (unsigned long)(1 + st->combo / 10 > 4 ? 4 : 1 + st->combo / 10));
-        status_bar_set_info(&s_bar, buf);
-        if (st->missed > s_seen_missed) game_view_feedback(s_view, false, 0);
+        status_bar_set_lives(&s_bar, st->lives);
+        if (st->missed > s_seen_missed) game_view_feedback(s_view, false, 0, -1);
         s_seen_missed = st->missed;
-        snprintf(buf, sizeof(buf), "hits %lu   missed %lu   streak %lu", (unsigned long)st->hit,
-                 (unsigned long)st->missed, (unsigned long)st->streak);
+        snprintf(buf, sizeof(buf), "hits %lu", (unsigned long)st->hit);
+        theme_set_text(s_bottom.l[0], buf);
+        theme_set_text_color(s_bottom.l[0], COL_TEAL);
+        snprintf(buf, sizeof(buf), "missed %lu", (unsigned long)st->missed);
+        theme_set_text(s_bottom.l[1], buf);
+        theme_set_text_color(s_bottom.l[1], COL_RED);
+        snprintf(buf, sizeof(buf), "streak %lu", (unsigned long)st->streak);
+        theme_set_text(s_bottom.l[2], buf);
+        theme_set_text(s_bottom.right, synth_patch_name(g_state.instrument));
+    } else if (r->cfg.mode == PRACTICE_TRAIN) {
+        snprintf(buf, sizeof(buf), LV_SYMBOL_BULLET " short %lu", (unsigned long)st->dur_short);
+        theme_set_text(s_bottom.l[0], buf);
+        theme_set_text_color(s_bottom.l[0], COL_SUN);
+        snprintf(buf, sizeof(buf), LV_SYMBOL_BULLET " right %lu", (unsigned long)st->dur_good);
+        theme_set_text(s_bottom.l[1], buf);
+        theme_set_text_color(s_bottom.l[1], COL_TEAL);
+        snprintf(buf, sizeof(buf), LV_SYMBOL_BULLET " long %lu", (unsigned long)st->dur_long);
+        theme_set_text(s_bottom.l[2], buf);
+        theme_set_text_color(s_bottom.l[2], COL_CORAL);
+        snprintf(buf, sizeof(buf), "bar %lu/%lu", (unsigned long)cur, (unsigned long)bars);
+        theme_set_text(s_bottom.right, buf);
     } else {
-        snprintf(buf, sizeof(buf), "bar %lu/%lu  " LV_SYMBOL_BELL "%d", (unsigned long)cur, (unsigned long)bars,
-                 (int)(song_bpm(r->song) * r->cfg.tempo_scale + 0.5f));
-        status_bar_set_info(&s_bar, buf);
-        if (r->waiting) {
-            uint32_t idx[8];
-            int n = view_next_notes(r, idx, 8);
-            char names[40] = "";
-            for (int k = 0; k < n && strlen(names) < 30; k++) {
-                char nm[8];
-                notation_name(r->song->notes[idx[k]].pitch, r->song->key_fifths, nm, sizeof(nm));
-                strcat(names, nm);
-                strcat(names, " ");
-            }
-            snprintf(buf, sizeof(buf), "waiting for %s", names);
-        } else if (r->cfg.mode == PRACTICE_TRAIN) {
-            snprintf(buf, sizeof(buf), "length: %lu short  %lu right  %lu long   streak %lu",
-                     (unsigned long)st->dur_short, (unsigned long)st->dur_good, (unsigned long)st->dur_long,
-                     (unsigned long)st->streak);
-        } else {
-            snprintf(buf, sizeof(buf), "hits %lu/%lu   streak %lu   wrong %lu", (unsigned long)st->hit,
-                     (unsigned long)st->expected, (unsigned long)st->streak, (unsigned long)st->wrong);
-        }
+        snprintf(buf, sizeof(buf), "bar %lu/%lu", (unsigned long)cur, (unsigned long)bars);
+        theme_set_text(s_bottom.l[0], buf);
+        snprintf(buf, sizeof(buf), "right %lu", (unsigned long)st->hit);
+        theme_set_text(s_bottom.l[1], buf);
+        theme_set_text_color(s_bottom.l[1], COL_TEAL);
+        snprintf(buf, sizeof(buf), "missed %lu", (unsigned long)(st->missed + st->wrong));
+        theme_set_text(s_bottom.l[2], buf);
+        theme_set_text_color(s_bottom.l[2], COL_RED);
+        slider_text(buf, sizeof(buf));
+        theme_set_text(s_bottom.right, buf);
     }
-    set_text(s_bottom, buf);
 }
 
 static void leave(void)
@@ -369,7 +581,7 @@ static void leave(void)
     lv_free(s_auto);
     s_auto = NULL;
     s_view = NULL;
-    s_countdown = NULL;
+    s_countin = NULL;
 }
 
 const gui_screen_t scr_play = {.create = create, .frame = frame, .midi = midi, .key = key, .leave = leave};
