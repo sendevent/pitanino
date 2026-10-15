@@ -266,6 +266,33 @@ static void flush_wait_cb(lv_display_t *disp)
     lcd_wait();
 }
 
+// --------------------------------------------------------------------------- MIDI monitor
+
+#if MIDI_MONITOR
+// The last USB-MIDI packets that aren't keys, raw, bottom left over everything (a
+// diagnostic build: does the keyboard say anything when its OCTAVE buttons are pressed?)
+static void monitor_frame(void)
+{
+    static lv_obj_t *box;
+    static uint32_t shown = UINT32_MAX;
+    uint32_t n = g_state.mon_n;
+    if (box && n == shown) return;
+    shown = n;
+    if (!box) {
+        box = theme_rect(lv_layer_top(), 0, 150, 150, 58, COL_BG, 0);
+        lv_obj_set_pos(theme_label(box, FONT_12, COL_SUN, ""), 3, 1);
+    }
+    char buf[96] = "MIDI:", line[24];
+    for (uint32_t i = n > 4 ? n - 4 : 0; i < n; i++) {
+        uint32_t v = g_state.mon[i % 4];
+        snprintf(line, sizeof(line), "\n%02X %02X %02X %02X", (unsigned)(v >> 24), (unsigned)(v >> 16 & 0xFF),
+                 (unsigned)(v >> 8 & 0xFF), (unsigned)(v & 0xFF));
+        strlcat(buf, line, sizeof(buf));
+    }
+    lv_label_set_text(lv_obj_get_child(box, 0), buf);
+}
+#endif
+
 // --------------------------------------------------------------------------- speed readout
 
 // Frames drawn per second and the draw times, top left: a diagnostic while tuning
@@ -775,6 +802,9 @@ static void gui_task(void *arg)
 #endif
 #if GUI_PERF
             perf_frame(now);
+#endif
+#if MIDI_MONITOR
+            monitor_frame();
 #endif
             if (s_cur < SCR_COUNT && s_screens[s_cur]->frame) s_screens[s_cur]->frame(now);
         }

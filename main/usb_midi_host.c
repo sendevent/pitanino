@@ -67,6 +67,14 @@ static void all_notes_off(void)
 
 static void handle_packet(const uint8_t *p)
 {
+#if MIDI_MONITOR
+    // Everything but keys and active sensing, raw (SysEx too): what do the buttons send?
+    uint8_t cin = p[0] & 0x0F;
+    if (cin != 0x8 && cin != 0x9 && !(cin == 0xF && p[1] == 0xFE) && (p[0] | p[1] | p[2] | p[3])) {
+        g_state.mon[g_state.mon_n % 4] = (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3];
+        g_state.mon_n++;
+    }
+#endif
     // Channel voice messages only, checked and masked to 7 bits (usbmidi.c)
     um_msg_t m;
     if (!um_packet(p, &m)) return;

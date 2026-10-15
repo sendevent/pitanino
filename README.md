@@ -31,7 +31,7 @@ Picking a song in the list asks how to play it (Follow, Train or Game). The key 
 is the whole keyboard (49 keys, C2..C6, the same four groups of black keys). Songs
 and Beetles are played on the unshifted keyboard, both OCTAVE lights on (every built-in song fits: Für
 Elise uses E2..E5); a key only a shifted keyboard sends pauses the song or round with
-"Shifted: OCTAVE till both lights are on", and so does starting one after such a key
+"Shifted: press OCTAVE + and - together" (that resets the shift; both lights on), and so does starting one after such a key
 (Free play just follows the shift). Nothing asks to shift the keyboard mid-song. The
 right note in the wrong octave turns its key yellow and says where the note is ("hand
 to the right"). Song modes start with a count-in that shows the first note. The summary shows the

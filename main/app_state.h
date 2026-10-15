@@ -19,6 +19,11 @@ typedef enum {
     WIFI_STATE_SKIPPED,      // last reset was a brownout: Wi-Fi left off this boot
 } wifi_state_t;
 
+// A diagnostic: the last non-key USB-MIDI packets on screen (1 only in test builds)
+#ifndef MIDI_MONITOR
+#define MIDI_MONITOR 0
+#endif
+
 typedef struct {
     volatile uint32_t notes_down[4];  // bitmap of sounding keys (MIDI 0..127), set by synth
     volatile usb_state_t usb_state;
@@ -33,6 +38,10 @@ typedef struct {
     char wifi_ip[16];                 // written before wifi_state flips to UP
     char wifi_ssid[33];               // network being joined, written before Wi-Fi starts
     char device_name[40];             // USB product string, written before usb_state flips to CONNECTED
+#if MIDI_MONITOR
+    volatile uint32_t mon[4];         // the last USB-MIDI packets that aren't keys (raw, a diagnostic)
+    volatile uint32_t mon_n;
+#endif
 } app_state_t;
 
 extern app_state_t g_state;
