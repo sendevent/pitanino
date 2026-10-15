@@ -21,6 +21,7 @@
 #include "synth.h"
 #include "gui_internal.h"
 #include "theme.h"
+#include "uiutil.h"
 #include "views.h"
 #include "widgets.h"
 
@@ -56,7 +57,7 @@ static bool s_kbd_was_on;
 
 static void show_levels(void);
 static void start_round(int level);
-static void pause_round(bool unplugged);
+static void pause_round(const char *why);
 
 static lv_color_t verdict_color(bt_answer_t v)
 {
@@ -653,7 +654,13 @@ static void midi(uint8_t status, uint8_t d1, uint8_t d2, uint32_t t)
     }
     if (type != 0x90) return;
     s_down[d1] = true;
-    keystrip_saw_key(&s_keys, d1);                      // (the keyboard's OCTAVE shift shows)
+    if (keystrip_saw_key(&s_keys, d1) && s_state == ST_PLAY) {
+        // A key only a shifted keyboard sends (its OCTAVE buttons): every key is off
+        // under the hand. The levels fit the unshifted keyboard: put it back first
+        s_down[d1] = false;
+        pause_round(tr(S_KBD_SHIFTED));
+        return;
+    }
     s_wrong_key[d1] = s_warn_key[d1] = false;
     if (s_state != ST_PLAY || s_caught_ms) return;      // the caught beetle's moment: wait
     uint32_t now = gui_now_ms();
@@ -679,7 +686,7 @@ static void midi(uint8_t status, uint8_t d1, uint8_t d2, uint32_t t)
 
 static void bar_clicked(lv_event_t *e)
 {
-    pause_round(false);
+    pause_round(NULL);
 }
 
 static void build_play(void)
@@ -736,6 +743,7 @@ static void resume_round(void)
     if (s_caught_ms) s_caught_ms = 1;
     else bt_resume(&s_round, now);
     s_wrong_ms = 0;
+    keystrip_keyboard_reset(&s_keys);                   // (put back meanwhile; if not, it pauses again)
     lv_obj_invalidate(s_view);
 }
 
@@ -745,7 +753,8 @@ static void pause_clicked(lv_event_t *e)
     else show_levels();
 }
 
-static void pause_round(bool unplugged)
+// why: what to do about it (the keyboard unplugged or shifted), or NULL
+static void pause_round(const char *why)
 {
     // (the last beetle's moment: the round is over, its result comes in a moment)
     if (s_state != ST_PLAY || bt_done(&s_round)) return;
@@ -753,7 +762,7 @@ static void pause_round(bool unplugged)
     s_pause_ms = gui_now_ms();
     lv_obj_t *p = card(30, 54, 260, 112);
     lv_obj_align(theme_label(p, FONT_20, COL_TEXT, tr(S_PAUSED)), LV_ALIGN_TOP_MID, 0, 8);
-    s_pause_why = theme_label(p, FONT_12, COL_CORAL, unplugged ? tr(S_KBD_AWAY) : "");
+    s_pause_why = theme_label(p, FONT_12, COL_CORAL, why ? why : "");
     lv_obj_align(s_pause_why, LV_ALIGN_TOP_MID, 0, 36);
     lv_obj_t *res = card_button(p, 10, 60, 136, LV_SYMBOL_PLAY, tr(S_BT_RESUME), true, pause_clicked, 0);
     card_button(p, 152, 60, 94, LV_SYMBOL_LIST, tr(S_BT_LEVELS), true, pause_clicked, 1);
@@ -935,14 +944,18 @@ static void frame(uint32_t now)
         if (bt_tick(&s_round, now) == BT_LONG) note_done(BT_LONG, now, now - press);
         // The keyboard taken away mid-round: paused (the "plug in" notice comes over it)
         bool kbd_on = g_state.usb_state == USB_STATE_CONNECTED;
-        if (s_kbd_was_on && !kbd_on) pause_round(true);
+        if (s_kbd_was_on && !kbd_on) pause_round(tr(S_KBD_AWAY));
+        // Keys earlier showed the keyboard shifted: ask to put it back first
+        if (s_state == ST_PLAY && s_keys.low != UU_KEYBOARD_LO) pause_round(tr(S_KBD_SHIFTED));
         s_kbd_was_on = kbd_on;
         update_bars(now);
         // Moving parts (the caught beetle's moment, the shake, the beats): only on a change
         view_refresh(now);
     } else if (s_state == ST_PAUSE) {
         s_kbd_was_on = g_state.usb_state == USB_STATE_CONNECTED;
-        if (s_pause_why && s_kbd_was_on) theme_set_text(s_pause_why, "");
+        if (s_pause_why && s_kbd_was_on && strcmp(lv_label_get_text(s_pause_why), tr(S_KBD_AWAY)) == 0) {
+            theme_set_text(s_pause_why, "");                // plugged in again
+        }
     }
     if (s_keys.box) update_keys(now);
 }
@@ -950,12 +963,12 @@ static void frame(uint32_t now)
 static bool key(uint32_t k)
 {
     if (k == GUI_KEY_PLAY) {                            // the keyboard's Play: pause / go on
-        if (s_state == ST_PLAY) pause_round(false);
+        if (s_state == ST_PLAY) pause_round(NULL);
         else if (s_state == ST_PAUSE) resume_round();
         return true;
     }
     if (s_state == ST_PLAY && (k == LV_KEY_ESC || k == LV_KEY_ENTER)) {
-        pause_round(false);                             // (as while playing a song)
+        pause_round(NULL);                             // (as while playing a song)
         return true;
     }
     if (k != LV_KEY_ESC) return false;

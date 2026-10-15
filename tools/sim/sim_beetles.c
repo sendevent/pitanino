@@ -119,6 +119,12 @@ void sim_beetles(const char *tag)
     SHOT("17_pause");
     key(LV_KEY_ESC);
 
+    round_at(2);
+    press(100);                                         // a key only a shifted keyboard sends
+    SHOT("17b_pause_shifted");
+    key(LV_KEY_ESC);
+    keystrip_keyboard_reset(&s_keys);
+
     round_at(3);
     catch_n(BT_ROUND);
     wait(100);

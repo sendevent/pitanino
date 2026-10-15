@@ -17,6 +17,7 @@
 #include "notation.h"
 #include "gui_internal.h"
 #include "theme.h"
+#include "uiutil.h"
 #include "views.h"
 #include "widgets.h"
 
@@ -41,7 +42,6 @@ static lv_obj_t *s_hint_toast;       // "key hints on/off" after a tap on the st
 static uint32_t s_hint_toast_ms;
 static lv_obj_t *s_oct_toast;        // "1 octave too high: press OCTAVE -"
 static uint32_t s_oct_toast_ms;
-static int s_oct_off, s_oct_count;   // octave offset of the last wrong-octave presses in a row
 static uint32_t s_seen_lives, s_seen_speedups;
 
 // Free play
@@ -73,8 +73,9 @@ static void auto_off(uint8_t pitch)
 }
 
 static lv_obj_t *s_pause_panel, *s_pause_why, *s_hint_icon;
+static bool s_ask_shift;             // the keyboard looked shifted at the start: say so first
 static bool s_kbd_was_on;            // the keyboard was there last frame (unplugging pauses)
-static void pause_run(bool unplugged);
+static void pause_run(const char *why);
 
 // --------------------------------------------------------------------------- run lifecycle
 
@@ -171,7 +172,7 @@ static void start_run(void)
 
 static void bar_clicked(lv_event_t *e)
 {
-    pause_run(false);
+    pause_run(NULL);
 }
 
 // --------------------------------------------------------------------------- pause
@@ -195,6 +196,9 @@ static void resume_run(void)
     lv_obj_delete(s_pause_panel);
     s_pause_panel = s_pause_why = NULL;
     gui_modal_end();
+    // Songs are played on the unshifted keyboard: if it was found shifted, it has been
+    // put back meanwhile (if not, the next key beyond it pauses again)
+    if (run()->cfg.mode != PRACTICE_FREE) keystrip_keyboard_reset(&s_keys);
     practice_resume(run(), gui_now_ms());
 }
 
@@ -209,8 +213,9 @@ static void finish_clicked(lv_event_t *e)
 }
 
 // A panel over the play area: Go on (focused) or Finish. Stop, the status bar, the
-// pause icon and the center button come here; so does unplugging the keyboard.
-static void pause_run(bool unplugged)
+// pause icon and the center button come here; so do unplugging the keyboard and a
+// shifted keyboard (why: what to do about it, or NULL).
+static void pause_run(const char *why)
 {
     if (s_pause_panel || s_ending) return;
     practice_pause(run(), gui_now_ms());
@@ -224,7 +229,7 @@ static void pause_run(bool unplugged)
     char t[48];
     snprintf(t, sizeof(t), LV_SYMBOL_PAUSE "  %s", tr(S_PAUSED));
     lv_obj_align(theme_label(p, FONT_20, COL_TEXT, t), LV_ALIGN_TOP_MID, 0, 12);
-    s_pause_why = theme_label(p, FONT_12, COL_CORAL, unplugged ? tr(S_KBD_AWAY) : "");
+    s_pause_why = theme_label(p, FONT_12, COL_CORAL, why ? why : "");
     lv_obj_align(s_pause_why, LV_ALIGN_TOP_MID, 0, 42);
     lv_obj_t *go = theme_button(p, COL_TEAL);
     lv_obj_set_pos(go, 14, 72);
@@ -246,7 +251,7 @@ static void pause_run(bool unplugged)
 
 static void pause_icon_clicked(lv_event_t *e)
 {
-    pause_run(false);
+    pause_run(NULL);
 }
 
 static void set_hints(bool on)
@@ -301,15 +306,6 @@ static void toast(const char *text, lv_color_t bg)
     s_oct_toast_ms = gui_now_ms();
 }
 
-// The right note in the wrong octave. The key strip is the keyboard: when the note is
-// on it, the hand is in the wrong place (say where the note is); when it is beyond the
-// keyboard's keys, the keyboard has to be shifted with its OCTAVE buttons (the keyboard
-// doesn't report its shift: the strip follows the keys that show it). The OCTAVE advice
-// once it happened twice in a row with the same offset: one stray key is a slip, and
-// shifting the keyboard then would make every following note wrong. pitch was just
-// pressed.
-#define OCTAVE_ADVICE_AFTER 2
-
 // The next note with the name of pitch in another octave: the offset in octaves
 // (pressed minus wanted), 0 none
 static int octave_off(const practice_t *r, uint8_t pitch)
@@ -323,32 +319,25 @@ static int octave_off(const practice_t *r, uint8_t pitch)
     return 0;
 }
 
+// The right note in the wrong octave: the key strip is the keyboard, say where the
+// note is ("hand to the right"). Never "press OCTAVE": shifting the keyboard in the
+// middle of a song moves every key under the hands (a song that needs keys beyond the
+// keyboard just says so). pitch was just pressed.
 static void octave_advice(uint8_t pitch)
 {
     const practice_t *r = run();
-    if (!s_oct_toast || !r->song) return;
-    if (r->held_note[pitch]) {                 // a right key: the keyboard is fine
-        s_oct_count = 0;
-        return;
-    }
+    if (!s_oct_toast || !r->song || r->held_note[pitch]) return;
     int oct = octave_off(r, pitch);
-    if (!oct) {
-        s_oct_count = 0;                       // another wrong note: no pattern
-        return;
-    }
-    s_oct_count = oct == s_oct_off ? s_oct_count + 1 : 1;
-    s_oct_off = oct;
+    if (!oct) return;
     char name[16], buf[128];
     long n = oct < 0 ? -oct : oct;
     int want = pitch - oct * 12;
+    theme_note_name((uint8_t)want, r->song->key_fifths, true, false, name, sizeof(name));
     if (want < s_keys.low || want >= s_keys.low + KEYSTRIP_KEYS) {
-        if (s_oct_count < OCTAVE_ADVICE_AFTER) return;
-        theme_note_name(pitch, r->song->key_fifths, true, false, name, sizeof(name));
-        snprintf(buf, sizeof(buf), trn(oct > 0 ? S_OCTAVE_HIGH : S_OCTAVE_LOW, n), name, n);
+        snprintf(buf, sizeof(buf), tr(S_OCT_BEYOND), name);
         toast(buf, COL_CORAL);
         return;
     }
-    theme_note_name((uint8_t)want, r->song->key_fifths, true, false, name, sizeof(name));
     snprintf(buf, sizeof(buf), trn(oct > 0 ? S_OCT_LOWER : S_OCT_HIGHER, n), name, n);
     toast(buf, COL_SUN);
 }
@@ -371,7 +360,14 @@ static void midi(uint8_t status, uint8_t d1, uint8_t d2, uint32_t t)
         s_down[d1] = true;
         s_down_ms[d1] = t;
         uint32_t hits = run()->stats.hit;
-        keystrip_saw_key(&s_keys, d1);          // (a key beyond the strip: the keyboard was shifted)
+        // A key the keyboard only sends when shifted (its OCTAVE buttons): every key is
+        // off under the hands. Songs fit the unshifted keyboard: put it back first
+        if (run()->cfg.mode != PRACTICE_FREE && keystrip_saw_key(&s_keys, d1)) {
+            s_down[d1] = false;
+            pause_run(tr(S_KBD_SHIFTED));
+            return;
+        }
+        if (run()->cfg.mode == PRACTICE_FREE) keystrip_saw_key(&s_keys, d1);   // (follows it)
         practice_note_on(run(), d1, d2, t);
         if (run()->cfg.mode != PRACTICE_FREE) octave_advice(d1);
         if (s_view && run()->cfg.mode == PRACTICE_GAME) {
@@ -397,7 +393,7 @@ static bool key(uint32_t k)
 {
     if (k == GUI_KEY_PLAY) {                    // the keyboard's Play: pause / go on
         if (s_pause_panel) resume_run();
-        else pause_run(false);
+        else pause_run(NULL);
         return true;
     }
     if (s_pause_panel) {
@@ -413,7 +409,7 @@ static bool key(uint32_t k)
     switch (k) {
     case LV_KEY_ESC:
     case LV_KEY_ENTER:
-        pause_run(false);
+        pause_run(NULL);
         break;
     case LV_KEY_UP:
     case LV_KEY_DOWN:
@@ -591,7 +587,6 @@ static void create(lv_obj_t *scr)
     s_pause_panel = s_pause_why = s_hint_icon = NULL;
     s_kbd_was_on = g_state.usb_state == USB_STATE_CONNECTED;
     memset(s_auto_pitch, 0, sizeof(s_auto_pitch));
-    s_oct_count = 0;
     s_hints = false;
     memset(s_down, 0, sizeof(s_down));
 
@@ -651,6 +646,8 @@ static void create(lv_obj_t *scr)
         status_bar_set_info(&s_bar, buf);
     }
     if (song && set->count_in && practice_position(run()) < 0) create_countin(scr, song);
+    // Keys earlier showed the keyboard shifted: ask to put it back before the song
+    s_ask_shift = song && s_keys.low != UU_KEYBOARD_LO;
 }
 
 // --------------------------------------------------------------------------- per frame
@@ -807,10 +804,16 @@ static void frame(uint32_t now)
     // Keyboard taken away mid-song: pause (the "plug in" notice covers the screen). Only
     // the change counts: playing without a keyboard (web test keys) must still work.
     bool kbd_on = g_state.usb_state == USB_STATE_CONNECTED;
-    if (s_kbd_was_on && !kbd_on && !s_pause_panel && !s_ending && !practice_finished(r)) pause_run(true);
+    if (s_ask_shift) {
+        s_ask_shift = false;
+        pause_run(tr(S_KBD_SHIFTED));
+    }
+    if (s_kbd_was_on && !kbd_on && !s_pause_panel && !s_ending && !practice_finished(r)) pause_run(tr(S_KBD_AWAY));
     s_kbd_was_on = kbd_on;
     if (s_pause_panel) {
-        if (s_pause_why && kbd_on) theme_set_text(s_pause_why, "");
+        if (s_pause_why && kbd_on && strcmp(lv_label_get_text(s_pause_why), tr(S_KBD_AWAY)) == 0) {
+            theme_set_text(s_pause_why, "");             // plugged in again
+        }
         status_bar_update(&s_bar);
         update_keys(r);                         // keys let go during the pause show up
         hide_toasts(now);

@@ -144,14 +144,6 @@ X(S_FB_MISS, "Miss", "Мимо", "Promašaj")
 X(S_FB_GREAT, "Great!", "Отлично!", "Odlično!")
 X(S_FB_GOOD, "Good", "Хорошо", "Dobro")
 X(S_FB_OK, "OK", "Неплохо", "Može")
-X(S_OCTAVE_HIGH, "%s is %ld octave too high: press OCTAVE -|%s is %ld octaves too high: press OCTAVE -",
-  "%s на %ld октаву выше: нажми OCTAVE -|%s на %ld октавы выше: нажми OCTAVE -|%s на %ld октав выше: нажми OCTAVE -",
-  "%s je %ld oktavu previsoko: pritisni OCTAVE -|%s je %ld oktave previsoko: pritisni OCTAVE -|"
-  "%s je %ld oktava previsoko: pritisni OCTAVE -")
-X(S_OCTAVE_LOW, "%s is %ld octave too low: press OCTAVE +|%s is %ld octaves too low: press OCTAVE +",
-  "%s на %ld октаву ниже: нажми OCTAVE +|%s на %ld октавы ниже: нажми OCTAVE +|%s на %ld октав ниже: нажми OCTAVE +",
-  "%s je %ld oktavu prenisko: pritisni OCTAVE +|%s je %ld oktave prenisko: pritisni OCTAVE +|"
-  "%s je %ld oktava prenisko: pritisni OCTAVE +")
 X(S_LAST_LIFE, "Last life!", "Последняя жизнь!", "Posljednji život!")
 X(S_FASTER, "Faster! Tempo %d%%", "Быстрее! Темп %d%%", "Brže! Tempo %d%%")
 X(S_HINTS_ON, "key hints on", "подсказки вкл.", "pomoć uklj.")
@@ -264,6 +256,9 @@ X(S_SIGN_RECORD, "New record! Who played?", "Новый рекорд! Кто и�
 X(S_NAME_HINT, "white keys are letters", "белые клавиши - буквы", "bijele tipke su slova")
 X(S_NAME_DONE_HINT, "center button: done   back: skip", "центр. кнопка: готово   назад: пропуск",
   "srednje dugme: gotovo   nazad: preskoči")
+X(S_OCT_BEYOND, "%s is beyond the keyboard's keys", "%s — за краем клавиатуры", "%s je van tipki klavijature")
+X(S_KBD_SHIFTED, "Keyboard shifted: OCTAVE lights off", "Клавиатура сдвинута: погаси OCTAVE",
+  "Klavijatura pomjerena: ugasi OCTAVE")
 X(S_OCT_HIGHER, "%s is %ld octave higher: hand to the right|%s is %ld octaves higher: hand to the right",
   "%s на %ld октаву выше: руку правее|%s на %ld октавы выше: руку правее|%s на %ld октав выше: руку правее",
   "%s je %ld oktavu više: ruku desno|%s je %ld oktave više: ruku desno|%s je %ld oktava više: ruku desno")
