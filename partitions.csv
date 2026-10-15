@@ -4,5 +4,7 @@ otadata,  data, ota,     0xf000,   0x2000
 phy_init, data, phy,     0x11000,  0x1000
 ota_0,    app,  ota_0,   0x20000,  0x200000
 ota_1,    app,  ota_1,   0x220000, 0x200000
-# Sampled grand piano bank (tools/piano/convert.py), ~11.9 MB
-piano,    data, 0x40,    0x420000, 0xBE0000
+# Sampled grand piano bank (tools/piano/convert.py): 10 MiB, the Salamander bank is 9.8 MiB
+piano,    data, 0x40,    0x420000, 0xA00000
+# Uploaded songs and practice history (LittleFS)
+storage,  data, littlefs, 0xE20000, 0x1E0000

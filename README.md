@@ -1,48 +1,74 @@
 # Pytanyano
 
-A standalone keyboard instrument for a kid: plug a USB-MIDI keyboard into the
-ESP32-S3, and it plays through its own speakers and shows what is happening on
-the screen. No phone or laptop needed.
+A home music trainer for a kid: plug a USB-MIDI keyboard into the ESP32-S3, and it
+plays through its own speakers (sampled grand piano and more), shows the notes on a
+touch screen, and offers four ways to practise. No phone or laptop needed.
 
 ```
 USB-MIDI keyboard ──USB──▶ ESP32-S3 (USB host) ──I2S──▶ 2× MAX98357A ──▶ speakers L/R
                                 │
-                                ├─SPI──▶ ILI9341 status screen
-                                └─ADC──◀ volume potentiometer
+                                ├─SPI──▶ ILI9341 touch screen (LVGL)
+                                ├─ADC──◀ volume potentiometer
+                                └─Wi-Fi─▶ web page: songs, settings, remote screen
 ```
 
 Works with any class-compliant USB-MIDI keyboard. Current target: M-Audio
-Keystation 49 (the Keystation 61 MK3 is under repair, see `docs/kb/`).
+Keystation 49 MK3 (the Keystation 61 MK3 is under repair, see `docs/kb/`).
 
-## Firmware (`main/`)
+## Modes
 
-| File | Role |
+All four end with a summary and are kept in a history, so progress shows per song.
+
+| Mode | What it does |
 |---|---|
-| `usb_midi_host.c` | USB host: finds the Audio/MIDIStreaming interface, streams bulk IN, unpacks USB-MIDI packets |
-| `synth.c` | 16-voice synth, 6 instruments (Piano, Organ, Bells, Flute, Chip, Strings), ADSR, sustain pedal, pitch bend, mod-wheel vibrato, limiter |
-| `audio_out.c` | Audio task on core 1: MIDI queue → synth → I2S 44.1 kHz stereo; reads the volume pot |
-| `lcd.c`, `font5x7.h` | Small ILI9341 driver (landscape, DMA chunks, scaled text) |
-| `ui.c` | Status screen and BOOT-button handling |
-| `config.h` | Pin map and tuning constants |
-| `net_log.c` | Debug only: log over Wi-Fi and Wi-Fi firmware updates (off unless an SSID is set) |
+| **Free play** | Just play (paper score on the stand). Counts notes, pace, loudness range. |
+| **Follow** | The score scrolls on screen (one or two staves). By default it waits at each note until it is played; the next keys are hinted on the key strip. |
+| **Train** | Notes as bars as long as they should be held; a held key fills its bar, orange when held too long. |
+| **Game** | Notes fly towards a runner; hit them in time for points and combos, 5 lives. |
 
-Plain ESP-IDF **v5.5.1** (with a patched copy of its USB host component in `components/usb/`), no Arduino.
-The earlier Arduino/TFT_eSPI hardware-test firmware is kept in `legacy/`.
+Settings: tempo (50-120 %), which hand to practise (the other hand can play along),
+wait for notes, count-in, instrument, Wi-Fi.
+
+## Firmware
+
+| Path | Role |
+|---|---|
+| `components/music/` | Platform-independent core, unit-tested on the PC: song model, **ABC** and **MIDI** parsers, practice engine, notation helpers, history lines |
+| `components/usb/` | Patched copy of the ESP-IDF USB host stack (Keystation enumeration fix) |
+| `main/usb_midi_host.c` | USB host: finds the MIDIStreaming interface, streams bulk IN, recovers from errors |
+| `main/synth.c`, `piano.c` | 24-voice synth: sampled grand piano from flash plus FM/additive instruments, limiter |
+| `main/audio_out.c` | Audio task on core 1: MIDI queue → synth → I2S 44.1 kHz; volume pot |
+| `main/gui/` | LVGL user interface: home, songs, play (score / roll / game views), summary, settings |
+| `main/library.c` | Built-in songs (`assets/songs`, compiled in), uploaded songs and history (LittleFS), settings (NVS) |
+| `main/web.c` | Web page and API on port 80: songs, Wi-Fi, live screenshot, remote keys |
+| `main/net_log.c` | Wi-Fi start (brownout-safe), log server, firmware upload over Wi-Fi |
+| `main/lcd.c`, `touch.c` | ILI9341 and XPT2046 drivers |
+| `tools/piano/convert.py` | Builds the piano sample bank from Salamander / any SFZ, with preview WAVs |
+| `tools/gen_glyphs.py` | Music symbols (Noto Music) as bitmaps for the score |
+
+Plain ESP-IDF **v5.5.1** with managed components LVGL 9.2 and LittleFS. The earlier
+Arduino test firmware is kept in `legacy/`.
 
 ## Controls
 
-- **Keys**: play. The 49 on-screen keys light up in the instrument's colour.
-- **BOOT button** on the DevKitC: next instrument.
-- **Volume pot** (GPIO4): master volume, bottom of travel = silence.
-- Keyboard **volume slider** (CC7), **sustain pedal** (CC64), **pitch wheel**, **mod wheel** (vibrato) all work.
-- MIDI **Program Change** selects the instrument too (on the Keystation: Advanced → PROGRAM, then octave +/−).
-- Any **MIDI channel** is accepted (the Keystation's channel is easy to change by accident in Advanced mode).
-- Advanced → RESET (Reset All Controllers) clears pitch bend, mod wheel and sustain.
-- The Keystation's transport and arrow buttons arrive on a second virtual port (USB-MIDI cable 1) and are ignored for now.
-- If the keyboard's settings get scrambled: power it off, hold octave **+** and **−**, power on, release (factory reset).
-- `<<` / `>>` on screen: keys are being played outside the drawn C2–C6 range (octave buttons).
+- **Touch** the screen (when the touch wiring works), or:
+- **BOOT button**: short press = next item, long press = select. While playing:
+  short = next instrument, long = finish (to the summary).
+- **Keystation buttons** (DAW mode "Mackie", the default): arrows = move,
+  Play/Record = select, Stop = back / finish. Other button messages are logged.
+- **Web page** (`http://<ip>/` when Wi-Fi is up): remote buttons, test keys, live screen.
+- **Volume pot**: master volume. The keyboard's **volume slider** (CC7) also scales it;
+  both are shown. Sustain pedal, pitch wheel, mod wheel (vibrato) and Program Change work;
+  any MIDI channel is accepted.
+- Keyboard settings scrambled? Power it off, hold octave **+** and **−**, power on, release.
 
-On power-up you should hear a short C-E-G-C chime. That confirms the audio path before any keyboard is connected.
+On power-up you hear a short C-E-G-C chime: the audio path works before any keyboard is connected.
+
+## Songs
+
+Eight demo songs are built in (`assets/songs`). More can be uploaded on the web page as
+**ABC** text or **MIDI** files; see [docs/SONG_FORMAT.md](docs/SONG_FORMAT.md), including
+a prompt for getting ABC from an LLM.
 
 ## Wiring
 
@@ -50,25 +76,36 @@ On power-up you should hear a short C-E-G-C chime. That confirms the audio path 
 |---|---|
 | TFT MOSI / MISO / SCLK | 11 / 13 / 12 |
 | TFT CS / DC / RST | 10 / 9 / 14 |
-| Touch CS (held high, unused for now) | 8 |
+| Touch CS / IRQ (XPT2046, T_DO shares MISO) | 8 / 7 |
 | Volume pot wiper | 4 |
 | I2S BCLK / LRCLK / DIN | 16 / 17 / 18 |
 | Keyboard USB D- / D+ | 19 / 20 |
 
-## Build and flash
+## Build, test and flash
 
 ```bash
 . ~/esp/esp-idf/export.sh
-idf.py build
+./build.sh test                 # host unit tests (components/music), ASan/UBSan
+./build.sh build                # main board (sdkconfig)
+./build.sh build spare          # test bench board (sdkconfig.spare: Wi-Fi, PSRAM)
 ```
 
-Flashing: see `docs/wiring.md` → Flashing (through the native "USB" port in
-download mode, adapter off). The console is on UART0, but the "COM" port stops
-working with the `USB-OTG` jumper bridged; for logs use the Wi-Fi debug log on
-a board with a healthy supply (`docs/wiring.md` → Debugging over Wi-Fi).
+Wi-Fi credentials and the firmware-upload token live in `sdkconfig.secrets`
+(git-ignored); the network can also be set on the device (Settings or web page).
 
-`components/usb/` is a patched copy of the ESP-IDF v5.5.1 USB host stack, needed
-for the Keystation 49 MK3 to enumerate (see `components/usb/PYTANYANO.md`).
+**Main board** (COM port unusable with `USB-OTG` bridged): adapter **off**, keyboard
+unplugged, laptop in the native "USB" port, hold BOOT + tap RST, then
+
+```bash
+./build.sh flash-usb main --with-piano    # app + partition table + piano bank (first time)
+./build.sh flash-usb main                 # app only (later)
+```
+
+Unplug the laptop before switching the adapter on. With Wi-Fi working, later updates:
+`./build.sh ota <ip>` (the board shows its IP top right).
+
+The piano bank (`assets/out/piano.bin`) is rebuilt with
+`/usr/bin/python3 tools/piano/convert.py --src assets/src/salamander/... --out assets/out/piano.bin`.
 
 ## Power
 
@@ -78,15 +115,20 @@ keyboard plugs into the board's native "USB" port, powered via the bridged
 
 ## Status
 
-- [x] USB-MIDI host, synth, I2S output, screen, volume pot: written and builds cleanly
-- [x] Synth tested on the PC: levels, limiter, sustain pedal, voice count, CPU headroom
-- [x] Keystation 49 MK3 enumerates and sends notes (spare board, 2026-10-15)
-- [ ] Full test on the main board (sound from keys)
-- [ ] Touch-screen instrument picker (XPT2046 T_DO wiring was unreliable)
-- [ ] Sample-based piano, reverb, record/playback, kid-friendly games
+- [x] USB-MIDI host (Keystation 49 MK3 fix), synth, sampled grand piano, I2S, volume
+- [x] Practice engine, ABC/MIDI songs, history: 100 host unit tests
+- [x] LVGL UI with all four modes and summaries, checked on the spare board (screenshots over Wi-Fi)
+- [x] Web page: songs upload/delete, Wi-Fi, remote screen and keys
+- [ ] Main board: flash new layout + piano bank, play-test with the keyboard
+- [ ] Touch: T_DO wiring fix (driver is ready)
+- [ ] Main board Wi-Fi: display VCC to 5V (see docs/wiring.md)
+- [ ] Phone app: photo of sheet music -> ABC -> upload
 
 ## Docs
 
-`docs/kb/`: project knowledge base exported from earlier ChatGPT sessions
+- [docs/SONG_FORMAT.md](docs/SONG_FORMAT.md): ABC and MIDI songs
+- [docs/wiring.md](docs/wiring.md): wiring, power findings, flashing
+- [docs/ROADMAP.md](docs/ROADMAP.md): plans
+- `docs/kb/`: project knowledge base exported from earlier ChatGPT sessions
 (hardware decisions and the Keystation 61 repair log). Measurements there are
 reliable; the circuit interpretations are not verified.

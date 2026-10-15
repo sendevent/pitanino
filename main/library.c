@@ -1,0 +1,425 @@
+// Songs, practice history and settings (see library.h).
+
+#include <dirent.h>
+#include <errno.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include "esp_heap_caps.h"
+#include "esp_littlefs.h"
+#include "esp_log.h"
+#include "nvs.h"
+#include "nvs_flash.h"
+
+#include "library.h"
+#include "practice.h"
+
+static const char *TAG = "LIBRARY";
+
+#define FS_BASE        "/fs"
+#define SONG_DIR       FS_BASE "/songs"
+#define HISTORY_FILE   FS_BASE "/history.txt"
+#define HISTORY_MAX    (48 * 1024)        // trimmed to the newer half beyond this
+#define SONG_FILE_MAX  (256 * 1024)
+#define NVS_NS         "pytanyano"
+#define SETTINGS_VER   2              // bump when app_settings_t changes
+
+// Generated from assets/songs by main/CMakeLists.txt
+typedef struct {
+    const char *name;
+    const uint8_t *data;
+    size_t len;
+} builtin_song_t;
+extern const builtin_song_t g_builtin_songs[];
+extern const int g_builtin_song_count;
+
+static library_song_t s_songs[LIBRARY_MAX_SONGS];
+static int s_count;
+static bool s_fs_ok;
+static app_settings_t s_settings;
+static uint32_t s_hist_seq;
+
+static const app_settings_t s_default_settings = {
+    .tempo_pct = 100,
+    .hands = PRACTICE_HANDS_BOTH,
+    .wait_for_notes = true,
+    .count_in = true,
+    .autoplay_other_hand = true,
+    .instrument = 0,
+};
+
+// --------------------------------------------------------------------------- files
+
+static uint8_t *read_file(const char *path, size_t *len_out)
+{
+    FILE *f = fopen(path, "rb");
+    if (!f) return NULL;
+    fseek(f, 0, SEEK_END);
+    long len = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    uint8_t *buf = NULL;
+    if (len >= 0 && len <= SONG_FILE_MAX + HISTORY_MAX) {
+        buf = heap_caps_malloc(len ? len : 1, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+        if (!buf) buf = malloc(len ? len : 1);
+        if (buf && fread(buf, 1, len, f) != (size_t)len) {
+            free(buf);
+            buf = NULL;
+        }
+    }
+    fclose(f);
+    if (buf) *len_out = (size_t)len;
+    return buf;
+}
+
+// Song file names: letters, digits, '-', '_', '.', ending in .abc or .mid
+static bool valid_name(const char *name)
+{
+    size_t n = strlen(name);
+    if (n < 5 || n >= LIBRARY_NAME_LEN || name[0] == '.') return false;
+    for (size_t i = 0; i < n; i++) {
+        char c = name[i];
+        bool ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' ||
+                  c == '_' || c == '.';
+        if (!ok) return false;
+    }
+    const char *ext = name + n - 4;
+    return strcasecmp(ext, ".abc") == 0 || strcasecmp(ext, ".mid") == 0;
+}
+
+// --------------------------------------------------------------------------- index
+
+static void describe(library_song_t *e, const song_t *s)
+{
+    strlcpy(e->title, s->title[0] ? s->title : e->name, sizeof(e->title));
+    e->ts_num = s->ts_num;
+    e->ts_den = s->ts_den;
+    e->bpm = (uint16_t)(song_bpm(s) + 0.5f);
+    e->n_notes = (uint16_t)s->n_notes;
+    e->two_hands = false;
+    for (uint32_t i = 0; i < s->n_notes; i++) {
+        if (s->notes[i].staff == STAFF_BASS) e->two_hands = true;
+    }
+}
+
+static void add_entry(const char *name, bool builtin, const uint8_t *data, size_t len)
+{
+    if (s_count >= LIBRARY_MAX_SONGS) return;
+    library_song_t *e = &s_songs[s_count];
+    memset(e, 0, sizeof(*e));
+    strlcpy(e->name, name, sizeof(e->name));
+    e->builtin = builtin;
+    for (int m = 0; m < 4; m++) e->best[m] = -1;
+    song_t s;
+    song_status_t st;
+    if (song_parse(data, len, &s, &st) != SONG_OK) {
+        ESP_LOGW(TAG, "%s: %s (line %d) - skipped", name, st.msg, st.line);
+        return;
+    }
+    describe(e, &s);
+    song_free(&s);
+    s_count++;
+}
+
+static int cmp_entry(const void *a, const void *b)
+{
+    const library_song_t *x = a, *y = b;
+    if (x->builtin != y->builtin) return x->builtin ? -1 : 1;   // demo songs first
+    return strcmp(x->name, y->name);
+}
+
+static void apply_history_bests(void)
+{
+    size_t len;
+    char *buf = (char *)read_file(HISTORY_FILE, &len);
+    if (!buf) return;
+    size_t i = 0;
+    while (i < len) {
+        size_t j = i;
+        while (j < len && buf[j] != '\n') j++;
+        history_rec_t r;
+        if (history_parse(buf + i, j - i, &r)) {
+            if (r.seq > s_hist_seq) s_hist_seq = r.seq;
+            int idx = library_find(r.song);
+            if (idx >= 0 && r.mode < 4 && r.accuracy > s_songs[idx].best[r.mode]) s_songs[idx].best[r.mode] = r.accuracy;
+        }
+        i = j + 1;
+    }
+    free(buf);
+}
+
+static void scan(void)
+{
+    s_count = 0;
+    for (int i = 0; i < g_builtin_song_count; i++) {
+        add_entry(g_builtin_songs[i].name, true, g_builtin_songs[i].data, g_builtin_songs[i].len);
+    }
+    if (s_fs_ok) {
+        DIR *d = opendir(SONG_DIR);
+        struct dirent *de;
+        while (d && (de = readdir(d)) != NULL) {
+            if (!valid_name(de->d_name)) continue;
+            char path[sizeof(SONG_DIR) + 260];
+            snprintf(path, sizeof(path), SONG_DIR "/%s", de->d_name);
+            size_t len;
+            uint8_t *data = read_file(path, &len);
+            if (data) {
+                add_entry(de->d_name, false, data, len);
+                free(data);
+            }
+        }
+        if (d) closedir(d);
+    }
+    qsort(s_songs, s_count, sizeof(s_songs[0]), cmp_entry);
+    apply_history_bests();
+    ESP_LOGI(TAG, "%d songs (%d built in)", s_count, g_builtin_song_count);
+}
+
+// --------------------------------------------------------------------------- settings
+
+static void load_settings(void)
+{
+    s_settings = s_default_settings;
+    nvs_handle_t h;
+    if (nvs_open(NVS_NS, NVS_READONLY, &h) != ESP_OK) return;
+    uint8_t ver = 0;
+    app_settings_t tmp;
+    size_t len = sizeof(tmp);
+    if (nvs_get_u8(h, "set_ver", &ver) == ESP_OK && ver == SETTINGS_VER &&
+        nvs_get_blob(h, "settings", &tmp, &len) == ESP_OK && len == sizeof(tmp)) {
+        tmp.wifi_ssid[sizeof(tmp.wifi_ssid) - 1] = '\0';
+        tmp.wifi_pass[sizeof(tmp.wifi_pass) - 1] = '\0';
+        if (tmp.tempo_pct < 40 || tmp.tempo_pct > 150) tmp.tempo_pct = 100;
+        if ((tmp.hands & PRACTICE_HANDS_BOTH) == 0) tmp.hands = PRACTICE_HANDS_BOTH;
+        if (tmp.view > 2) tmp.view = 0;
+        s_settings = tmp;
+    }
+    // Wi-Fi credentials have their own keys, so a settings layout change keeps them
+    size_t n = sizeof(s_settings.wifi_ssid);
+    if (nvs_get_str(h, "wifi_ssid", s_settings.wifi_ssid, &n) != ESP_OK) s_settings.wifi_ssid[0] = '\0';
+    n = sizeof(s_settings.wifi_pass);
+    if (nvs_get_str(h, "wifi_pass", s_settings.wifi_pass, &n) != ESP_OK) s_settings.wifi_pass[0] = '\0';
+    nvs_close(h);
+}
+
+const app_settings_t *library_settings(void)
+{
+    return &s_settings;
+}
+
+esp_err_t library_settings_save(const app_settings_t *s)
+{
+    s_settings = *s;
+    nvs_handle_t h;
+    esp_err_t err = nvs_open(NVS_NS, NVS_READWRITE, &h);
+    if (err != ESP_OK) return err;
+    err = nvs_set_u8(h, "set_ver", SETTINGS_VER);
+    if (err == ESP_OK) err = nvs_set_blob(h, "settings", s, sizeof(*s));
+    if (err == ESP_OK) err = nvs_set_str(h, "wifi_ssid", s->wifi_ssid);
+    if (err == ESP_OK) err = nvs_set_str(h, "wifi_pass", s->wifi_pass);
+    if (err == ESP_OK) err = nvs_commit(h);
+    nvs_close(h);
+    return err;
+}
+
+// --------------------------------------------------------------------------- public
+
+esp_err_t library_init(void)
+{
+    esp_err_t err = nvs_flash_init();
+    if (err == ESP_ERR_NVS_NO_FREE_PAGES || err == ESP_ERR_NVS_NEW_VERSION_FOUND) {
+        nvs_flash_erase();
+        nvs_flash_init();
+    }
+    load_settings();
+
+    esp_vfs_littlefs_conf_t conf = {
+        .base_path = FS_BASE,
+        .partition_label = "storage",
+        .format_if_mount_failed = true,
+    };
+    err = esp_vfs_littlefs_register(&conf);
+    if (err == ESP_OK) {
+        mkdir(SONG_DIR, 0775);
+        s_fs_ok = true;
+    } else {
+        ESP_LOGE(TAG, "storage not available (%s): only built-in songs", esp_err_to_name(err));
+    }
+    scan();
+    return ESP_OK;
+}
+
+bool library_storage_ok(void) { return s_fs_ok; }
+int library_count(void) { return s_count; }
+
+const library_song_t *library_get(int idx)
+{
+    return idx >= 0 && idx < s_count ? &s_songs[idx] : NULL;
+}
+
+int library_find(const char *name)
+{
+    for (int i = 0; i < s_count; i++) {
+        if (strcmp(s_songs[i].name, name) == 0) return i;
+    }
+    return -1;
+}
+
+song_err_t library_load(int idx, song_t *out, song_status_t *st)
+{
+    const library_song_t *e = library_get(idx);
+    if (!e) return SONG_ERR_FORMAT;
+    if (e->builtin) {
+        for (int i = 0; i < g_builtin_song_count; i++) {
+            if (strcmp(g_builtin_songs[i].name, e->name) == 0) {
+                return song_parse(g_builtin_songs[i].data, g_builtin_songs[i].len, out, st);
+            }
+        }
+        return SONG_ERR_FORMAT;
+    }
+    char path[80];
+    snprintf(path, sizeof(path), SONG_DIR "/%s", e->name);
+    size_t len;
+    uint8_t *data = read_file(path, &len);
+    if (!data) return SONG_ERR_FORMAT;
+    song_err_t r = song_parse(data, len, out, st);
+    free(data);
+    return r;
+}
+
+song_err_t library_save(const char *name, const uint8_t *data, size_t len, song_status_t *st)
+{
+    if (st) memset(st, 0, sizeof(*st));
+    if (!s_fs_ok || !valid_name(name) || len > SONG_FILE_MAX) {
+        if (st) {
+            st->code = SONG_ERR_FORMAT;
+            strlcpy(st->msg, !s_fs_ok ? "no storage" : len > SONG_FILE_MAX ? "file too big" : "bad file name",
+                    sizeof(st->msg));
+        }
+        return SONG_ERR_FORMAT;
+    }
+    // A built-in song keeps its name; and only songs that will be listed are stored
+    int existing = library_find(name);
+    const char *refuse = NULL;
+    if (existing >= 0 && s_songs[existing].builtin) refuse = "a built-in song has this name";
+    else if (existing < 0 && s_count >= LIBRARY_MAX_SONGS) refuse = "song list is full, delete one first";
+    if (refuse) {
+        if (st) {
+            st->code = SONG_ERR_TOO_BIG;
+            strlcpy(st->msg, refuse, sizeof(st->msg));
+        }
+        return SONG_ERR_TOO_BIG;
+    }
+    song_t s;
+    song_err_t err = song_parse(data, len, &s, st);
+    if (err != SONG_OK) return err;
+    song_free(&s);
+
+    // Write to a temporary file first, so a power cut never leaves half a song
+    char path[80], tmp[84];
+    snprintf(path, sizeof(path), SONG_DIR "/%s", name);
+    snprintf(tmp, sizeof(tmp), "%s.tmp", path);
+    FILE *f = fopen(tmp, "wb");
+    bool ok = f && fwrite(data, 1, len, f) == len;
+    if (f) ok = (fclose(f) == 0) && ok;
+    if (ok) {
+        remove(path);
+        ok = rename(tmp, path) == 0;
+    }
+    if (!ok) {
+        remove(tmp);
+        if (st) {
+            st->code = SONG_ERR_NOMEM;
+            strlcpy(st->msg, "storage full or write error", sizeof(st->msg));
+        }
+        return SONG_ERR_NOMEM;
+    }
+    ESP_LOGI(TAG, "saved %s (%u bytes)", name, (unsigned)len);
+    scan();
+    return SONG_OK;
+}
+
+esp_err_t library_delete(const char *name)
+{
+    if (!s_fs_ok || !valid_name(name)) return ESP_ERR_INVALID_ARG;
+    char path[80];
+    snprintf(path, sizeof(path), SONG_DIR "/%s", name);
+    if (remove(path) != 0) return ESP_ERR_NOT_FOUND;
+    scan();
+    return ESP_OK;
+}
+
+// Keep the history file bounded: drop the older half when it grows too large
+static void trim_history(void)
+{
+    struct stat sb;
+    if (stat(HISTORY_FILE, &sb) != 0 || sb.st_size < HISTORY_MAX) return;
+    size_t len;
+    char *buf = (char *)read_file(HISTORY_FILE, &len);
+    if (!buf) return;
+    size_t cut = len / 2;
+    while (cut < len && buf[cut] != '\n') cut++;
+    if (cut < len) cut++;
+    FILE *f = fopen(HISTORY_FILE ".tmp", "wb");
+    if (f) {
+        bool ok = fwrite(buf + cut, 1, len - cut, f) == len - cut;
+        ok = (fclose(f) == 0) && ok;
+        if (ok) {
+            remove(HISTORY_FILE);
+            rename(HISTORY_FILE ".tmp", HISTORY_FILE);
+        }
+    }
+    free(buf);
+}
+
+esp_err_t library_history_add(history_rec_t *rec)
+{
+    rec->seq = ++s_hist_seq;
+    int idx = library_find(rec->song);
+    if (idx >= 0 && rec->mode < 4 && rec->accuracy > s_songs[idx].best[rec->mode]) {
+        s_songs[idx].best[rec->mode] = rec->accuracy;
+    }
+    if (!s_fs_ok) return ESP_ERR_INVALID_STATE;
+    char line[HISTORY_LINE_MAX];
+    size_t n = history_format(line, sizeof(line), rec);
+    if (n == 0) return ESP_ERR_INVALID_SIZE;
+    trim_history();
+    FILE *f = fopen(HISTORY_FILE, "ab");
+    if (!f) return ESP_FAIL;
+    bool ok = fwrite(line, 1, n, f) == n;
+    ok = (fclose(f) == 0) && ok;
+    return ok ? ESP_OK : ESP_FAIL;
+}
+
+int library_history_recent(const char *song, int mode, history_rec_t *out, int max)
+{
+    if (max <= 0) return 0;
+    size_t len;
+    char *buf = (char *)read_file(HISTORY_FILE, &len);
+    if (!buf) return 0;
+    int count = 0;
+    size_t i = 0;
+    while (i < len) {
+        size_t j = i;
+        while (j < len && buf[j] != '\n') j++;
+        history_rec_t r;
+        if (history_parse(buf + i, j - i, &r) && (!song || strcmp(r.song, song) == 0) && (mode < 0 || r.mode == mode)) {
+            // Ring of the newest `max`, put in order below
+            out[count % max] = r;
+            count++;
+        }
+        i = j + 1;
+    }
+    free(buf);
+    int n = count < max ? count : max;
+    if (count > max) {
+        // rotate so the oldest of the kept runs comes first
+        history_rec_t *tmp = malloc(sizeof(history_rec_t) * max);
+        if (tmp) {
+            for (int k = 0; k < max; k++) tmp[k] = out[(count + k) % max];
+            memcpy(out, tmp, sizeof(history_rec_t) * max);
+            free(tmp);
+        }
+    }
+    return n;
+}

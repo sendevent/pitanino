@@ -19,8 +19,7 @@ __pycache__/
 # ESP-IDF Component Manager
 managed_components/
 
-dependencies.lock
-*.lock
+# dependencies.lock is committed: it pins the managed component versions
 
 
 

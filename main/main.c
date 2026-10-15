@@ -1,6 +1,6 @@
 // Pytanyano: standalone keyboard instrument.
 // USB-MIDI keyboard -> ESP32-S3 (USB host) -> synth -> I2S -> MAX98357A amps -> speakers,
-// with an ILI9341 status screen. No phone or computer needed.
+// with an ILI9341 touch screen for the practice modes. No phone or computer needed.
 
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -13,7 +13,8 @@
 #include "app_state.h"
 #include "audio_out.h"
 #include "usb_midi_host.h"
-#include "ui.h"
+#include "library.h"
+#include "gui.h"
 #include "net_log.h"
 #include "bench.h"
 
@@ -35,12 +36,13 @@ static void play_startup_chime(void)
 
 void app_main(void)
 {
-    net_log_start();            // debug log over Wi-Fi, if configured
+    library_init();             // settings (NVS), songs, history; first: Wi-Fi reads its settings
+    net_log_start();            // Wi-Fi log, web page and updates, if a network is configured
     ESP_LOGI(TAG, "Pytanyano starting");
     g_midi_queue = xQueueCreate(256, sizeof(midi_msg_t));
 
     ESP_ERROR_CHECK(audio_out_start());
-    ui_start();                 // display failure is not fatal
+    gui_start();                // display failure is not fatal
     play_startup_chime();
     usb_midi_host_start();      // nor is USB failure: the screen will say so
 #if CONFIG_PYT_SAMPLE_BENCH

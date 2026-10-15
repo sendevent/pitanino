@@ -1,0 +1,64 @@
+// Songs, practice history and settings on the device.
+//
+// Songs come from two places: built-in demo songs compiled into the firmware
+// (assets/songs, read-only) and songs uploaded later, stored in the "storage"
+// LittleFS partition under /fs/songs. History lines (components/music history.h)
+// are appended to /fs/history.txt. Settings live in NVS.
+//
+// Not thread-safe: call from the GUI task only (the web server hands uploads to it).
+#pragma once
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+#include "esp_err.h"
+
+#include "song.h"
+#include "history.h"
+
+#define LIBRARY_MAX_SONGS 64
+#define LIBRARY_NAME_LEN  40
+
+typedef struct {
+    char name[LIBRARY_NAME_LEN];       // file name, e.g. "ode_to_joy.abc"
+    char title[SONG_TITLE_LEN];
+    bool builtin;
+    bool two_hands;                    // has notes on the bass staff
+    uint8_t ts_num, ts_den;
+    uint16_t bpm;
+    uint16_t n_notes;
+    int16_t best[4];                   // best accuracy per practice mode, -1 = never played
+} library_song_t;
+
+typedef struct {
+    uint8_t tempo_pct;                 // 40..150, % of the written tempo
+    uint8_t hands;                     // PRACTICE_HAND_* mask
+    bool wait_for_notes;               // Follow/Train
+    bool count_in;                     // one bar of lead-in before the first note
+    bool autoplay_other_hand;          // play the hand that is not practised
+    uint8_t instrument;
+    uint8_t view;                      // Follow/Train: 0 auto (score / roll), 1 score, 2 roll
+    char wifi_ssid[33];
+    char wifi_pass[65];
+} app_settings_t;
+
+esp_err_t library_init(void);
+bool library_storage_ok(void);         // false: songs can't be saved (only built-in ones)
+
+int library_count(void);
+const library_song_t *library_get(int idx);
+int library_find(const char *name);    // index or -1
+song_err_t library_load(int idx, song_t *out, song_status_t *st);
+
+// Uploaded songs: validated by parsing before they are stored
+song_err_t library_save(const char *name, const uint8_t *data, size_t len, song_status_t *st);
+esp_err_t library_delete(const char *name);
+
+// History
+esp_err_t library_history_add(history_rec_t *rec);   // fills rec->seq
+// Last `max` runs of a song (NULL = any) in a mode (-1 = any), oldest first
+int library_history_recent(const char *song, int mode, history_rec_t *out, int max);
+
+// Settings
+const app_settings_t *library_settings(void);
+esp_err_t library_settings_save(const app_settings_t *s);

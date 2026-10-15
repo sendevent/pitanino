@@ -1,0 +1,53 @@
+// Shared between the GUI modules (gui.c and the screens). GUI task only.
+#pragma once
+
+#include <stdbool.h>
+#include <stdint.h>
+#include "lvgl.h"
+
+#include "song.h"
+#include "practice.h"
+#include "history.h"
+
+typedef enum {
+    SCR_HOME = 0,
+    SCR_SONGS,
+    SCR_PLAY,
+    SCR_SUMMARY,
+    SCR_SETTINGS,
+    SCR_COUNT,
+} scr_id_t;
+
+typedef struct {
+    void (*create)(lv_obj_t *scr);                                   // build widgets
+    void (*frame)(uint32_t now_ms);                                  // ~30 times a second
+    void (*midi)(uint8_t status, uint8_t d1, uint8_t d2, uint32_t t); // keyboard keys
+    bool (*key)(uint32_t key);                                       // navigation; true = handled
+    void (*leave)(void);                                             // before the screen goes away
+} gui_screen_t;
+
+typedef struct {
+    int song_idx;                 // library index of the chosen song, -1 none
+    char song_name[40];           // its file name (indices move when songs are added)
+    song_t song;                  // loaded song (song_loaded)
+    bool song_loaded;
+    practice_mode_t mode;         // mode chosen on the home screen
+    practice_t run;               // current or last run
+    bool run_valid;               // run holds a finished run (summary) or an active one
+    history_rec_t last;           // the finished run as stored in the history
+    int16_t prev_best;            // best accuracy before this run, -1 none
+    scr_id_t after_songs;         // where the song list goes after a pick
+} gui_ctx_t;
+
+extern gui_ctx_t g_gui;
+
+extern const gui_screen_t scr_home, scr_songs, scr_play, scr_summary, scr_settings;
+
+void gui_show(scr_id_t id);
+uint32_t gui_now_ms(void);
+// Choose and load a song (library index); false if it cannot be read
+bool gui_select_song(int idx);
+// Start the chosen mode (going through the song list first if a song is needed)
+void gui_start_mode(practice_mode_t mode);
+// Instrument selection (also persisted)
+void gui_set_instrument(int idx);

@@ -26,6 +26,7 @@ import math
 import os
 import re
 import struct
+import subprocess
 import sys
 
 import numpy as np
@@ -33,7 +34,6 @@ from scipy.io import wavfile
 from scipy.signal import resample_poly
 
 NOTE_BASE = {"C": 0, "C#": 1, "D": 2, "D#": 3, "E": 4, "F": 5, "F#": 6, "G": 7, "G#": 8, "A": 9, "A#": 10, "B": 11}
-SAMPLE_RE = re.compile(r"^([A-G]#?)(-?\d)v(\d+)\.wav$")
 
 
 def midi_note(name, octave):
@@ -42,45 +42,131 @@ def midi_note(name, octave):
 
 # --------------------------------------------------------------------------- source
 
-def find_samples(src):
-    """Return {(note, layer): path} for every sampled note/velocity layer."""
-    found = {}
-    for root, _, files in os.walk(src):
-        for f in files:
-            m = SAMPLE_RE.match(f)
-            if m:
-                found[(midi_note(m.group(1), int(m.group(2))), int(m.group(3)))] = os.path.join(root, f)
-    return found
+class Source:
+    """A multisampled piano: sampled root notes, velocity layers (ascending), and the
+    recording for each (note, layer). Subclasses fill `paths`, `vel` and `gain_db`."""
+
+    def __init__(self):
+        self.paths = {}       # (note, layer) -> file
+        self.vel = {}         # layer -> (lovel, hivel)
+        self.gain_db = {}     # (note, layer) -> region volume in dB
+
+    @property
+    def notes(self):
+        return sorted({n for n, _ in self.paths})
+
+    @property
+    def layers(self):
+        return sorted({l for _, l in self.paths})
+
+    def layer_for(self, vel):
+        for l in self.layers:
+            if self.vel.get(l, (0, 127))[1] >= vel:
+                return l
+        return self.layers[-1]
+
+    def load(self, note, layer, rate=None, mono=True):
+        """Float samples (mono or stereo [n, 2]) at `rate` (None: native), volume applied."""
+        x, sr = read_audio(self.paths[(note, layer)])
+        x = x * 10 ** (self.gain_db.get((note, layer), 0.0) / 20)
+        if mono:
+            x = x.mean(axis=1)
+        if rate and sr != rate:
+            g = math.gcd(sr, rate)
+            x = resample_poly(x, rate // g, sr // g, axis=0)
+        return x, (rate or sr)
 
 
-def velocity_ranges(src):
-    """Velocity range of each layer from the SFZ files: {layer: (lovel, hivel)}."""
-    ranges = {}
-    for root, _, files in os.walk(src):
-        for f in files:
-            if not f.endswith(".sfz"):
+class SalamanderSource(Source):
+    """Salamander Grand Piano V3: files named like A0v1.wav, velocity ranges in its SFZ."""
+    SAMPLE_RE = re.compile(r"^([A-G]#?)(-?\d)v(\d+)\.wav$")
+    
+    def __init__(self, src):
+        super().__init__()
+        for root, _, files in os.walk(src):
+            for f in files:
+                m = self.SAMPLE_RE.match(f)
+                if m:
+                    self.paths[(midi_note(m.group(1), int(m.group(2))), int(m.group(3)))] = os.path.join(root, f)
+                elif f.endswith(".sfz"):
+                    self._read_ranges(os.path.join(root, f))
+        if not self.paths:
+            sys.exit(f"no Salamander samples found under {src}")
+
+    def _read_ranges(self, path):
+        text = open(path, errors="replace").read()
+        for region in re.split(r"<region>", text)[1:]:
+            sm = re.search(r"sample=\S*?([A-G]#?-?\d)v(\d+)\.wav", region)
+            lo = re.search(r"lovel=(\d+)", region)
+            hi = re.search(r"hivel=(\d+)", region)
+            if sm and lo and hi:
+                self.vel.setdefault(int(sm.group(2)), (int(lo.group(1)), int(hi.group(1))))
+
+
+def sfz_key(v):
+    """SFZ key: a MIDI number or a name like c#4 / eb3 (c4 = 60)."""
+    if re.fullmatch(r"-?\d+", v):
+        return int(v)
+    m = re.fullmatch(r"([a-gA-G])([#b]?)(-?\d+)", v)
+    if not m:
+        raise ValueError(f"bad SFZ key {v!r}")
+    n = NOTE_BASE[m.group(1).upper()] + (1 if m.group(2) == "#" else -1 if m.group(2) == "b" else 0)
+    return n + (int(m.group(3)) + 1) * 12
+
+
+class SfzSource(Source):
+    """Generic SFZ (e.g. Piano in 162): uses the pedal-up regions, first round robin."""
+
+    def __init__(self, sfz):
+        super().__init__()
+        base = os.path.dirname(os.path.abspath(sfz))
+        text = re.sub(r"//[^\n]*", "", open(sfz, errors="replace").read())
+        ranges = set()
+        regions = []
+        for block in re.split(r"<region>", text)[1:]:
+            block = re.split(r"<group>|<global>|<master>|<control>", block)[0]
+            kv = dict(re.findall(r"(\w+)=(.+?)(?=\s+\w+=|\s*$)", block, re.M))
+            if "sample" not in kv:
                 continue
-            text = open(os.path.join(root, f), errors="replace").read()
-            for region in re.split(r"<region>", text)[1:]:
-                sm = re.search(r"sample=\S*?([A-G]#?-?\d)v(\d+)\.wav", region)
-                lo = re.search(r"lovel=(\d+)", region)
-                hi = re.search(r"hivel=(\d+)", region)
-                if sm and lo and hi:
-                    layer = int(sm.group(2))
-                    ranges.setdefault(layer, (int(lo.group(1)), int(hi.group(1))))
-    return ranges
+            if "locc64" in kv and int(kv["locc64"]) >= 64:      # pedal-down recordings
+                continue
+            if float(kv.get("lorand", "0")) > 0:                 # later round robins
+                continue
+            key = sfz_key(kv.get("pitch_keycenter", kv.get("key", kv.get("lokey", "60"))))
+            lo, hi = int(kv.get("lovel", 1)), int(kv.get("hivel", 127))
+            if (lo, hi) == (1, 127):                             # not a velocity layer (e.g. noises)
+                continue
+            path = os.path.join(base, kv["sample"].strip().replace("\\", os.sep))
+            regions.append((key, lo, hi, path, float(kv.get("volume", 0))))
+            ranges.add((lo, hi))
+        order = sorted(ranges)
+        for key, lo, hi, path, vol in regions:
+            layer = order.index((lo, hi)) + 1
+            self.vel[layer] = (lo, hi)
+            self.paths[(key, layer)] = path
+            self.gain_db[(key, layer)] = vol
+        if not self.paths:
+            sys.exit(f"no usable regions in {sfz}")
 
 
-def load_mono(path, rate):
-    sr, x = wavfile.read(path)
-    x = x.astype(np.float64)
-    if x.ndim == 2:
-        x = x.mean(axis=1)
-    x /= 32768.0
-    if sr != rate:
-        g = math.gcd(sr, rate)
-        x = resample_poly(x, rate // g, sr // g)
-    return x
+def read_audio(path):
+    """(float samples [n, channels], rate). WAV via scipy, anything else via ffmpeg."""
+    if path.lower().endswith(".wav"):
+        sr, x = wavfile.read(path)
+        x = x.astype(np.float64) / (32768.0 if x.dtype == np.int16 else 2147483648.0)
+    else:
+        info = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "a:0", "-show_entries",
+                               "stream=sample_rate,channels", "-of", "csv=p=0", path],
+                              capture_output=True, text=True, check=True).stdout.strip().split(",")
+        sr, ch = int(info[0]), int(info[1])
+        raw = subprocess.run(["ffmpeg", "-v", "error", "-i", path, "-f", "f32le", "-"],
+                             capture_output=True, check=True).stdout
+        x = np.frombuffer(raw, dtype="<f4").astype(np.float64).reshape(-1, ch)
+    if x.ndim == 1:
+        x = x[:, None]
+    if x.shape[1] == 1:
+        x = np.repeat(x, 2, axis=1)
+    return x[:, :2], sr
 
 
 # --------------------------------------------------------------------------- shaping
@@ -171,18 +257,33 @@ def make_loop(x, rate, note, keep):
 
 # --------------------------------------------------------------------------- bank
 
+def default_layers(all_layers):
+    """Three layers spread over the range, loudest included: Salamander 16 -> 6,11,16,
+    a five-layer library -> 2,4,5."""
+    n = len(all_layers)
+    if n <= 3:
+        return ",".join(str(l) for l in all_layers)
+    picks = [all_layers[round((n - 1) * f)] for f in (1 / 3, 2 / 3, 1.0)]
+    return ",".join(str(l) for l in picks)
+
+
+def open_source(args):
+    return SfzSource(args.sfz) if args.sfz else SalamanderSource(args.src)
+
+
 def build(args):
-    samples = find_samples(args.src)
-    if not samples:
-        sys.exit(f"no Salamander samples found under {args.src}")
-    vel = velocity_ranges(args.src)
-    notes = sorted({n for n, _ in samples})
-    all_layers = sorted({l for _, l in samples})
-    layers = [int(v) for v in args.layers.split(",")]
+    src = open_source(args)
+    vel = src.vel
+    all_notes = src.notes
+    # Chromatic libraries are thinned to every `--note-step`th key from A0 (21), so a
+    # bank stays within the flash budget and compares fairly with Salamander (minor thirds)
+    notes = [n for n in all_notes if (n - 21) % args.note_step == 0] if args.note_step > 1 else all_notes
+    all_layers = src.layers
+    layers = [int(v) for v in (args.layers or default_layers(all_layers)).split(",")]
     for l in layers:
         if l not in all_layers:
             sys.exit(f"layer {l} not in source (have {all_layers})")
-    print(f"{len(notes)} sampled notes {notes[0]}..{notes[-1]}, layers available {all_layers}")
+    print(f"{len(all_notes)} sampled notes, using {len(notes)} ({notes[0]}..{notes[-1]}), layers available {all_layers}")
     print("SFZ velocity ranges:", {l: vel.get(l) for l in all_layers})
 
     # Velocity split for the chosen layers: each layer takes the SFZ ranges of the
@@ -203,7 +304,8 @@ def build(args):
         lo_note = 0 if i == 0 else (notes[i - 1] + n) // 2 + 1
         hi_note = 127 if i == len(notes) - 1 else (n + notes[i + 1]) // 2
         for l in layers:
-            x = trim_start(load_mono(samples[(n, l)], args.rate))
+            x, _ = src.load(n, l, args.rate)
+            x = trim_start(x)
             y, ls, le, tau, corr = make_loop(x, args.rate, n, keep_seconds(n))
             peak = max(peak, np.max(np.abs(y)))
             zones.append(dict(root=n, lo_note=lo_note, hi_note=hi_note, lo_vel=vsplit[l][0],
@@ -303,23 +405,18 @@ def preview(zones, data, rate, path, out_rate=44100):
 
 
 def reference(args, path, out_rate=44100):
-    """The same test phrase from the original recordings (all 16 layers, stereo, full
-    length, no loops), to hear what the reduction costs."""
-    samples = find_samples(args.src)
-    vel = velocity_ranges(args.src)
-    notes = sorted({n for n, _ in samples})
-    layers = sorted({l for _, l in samples})
+    """The same test phrase from the original recordings (every sampled note and layer,
+    stereo, full length, no loops), to hear what the reduction costs."""
+    src = open_source(args)
+    notes = src.notes
     cache = {}
 
     def note_audio(note, v, dur):
         root = min(notes, key=lambda n: abs(n - note))
-        layer = next((l for l in layers if vel.get(l, (0, 127))[1] >= v), layers[-1])
+        layer = src.layer_for(v)
         key = (root, layer)
         if key not in cache:
-            sr, x = wavfile.read(samples[key])
-            x = x.astype(np.float64) / 32768.0
-            if x.ndim == 1:
-                x = np.stack([x, x], axis=1)
+            x, sr = src.load(root, layer, out_rate, mono=False)
             mono = x.mean(axis=1)
             start = len(mono) - len(trim_start(mono))
             cache[key] = x[start:]
@@ -330,7 +427,7 @@ def reference(args, path, out_rate=44100):
         i = p.astype(int); t = (p - i)[:, None]
         y = x[i] * (1 - t) + x[i + 1] * t
         tt = np.arange(n_out) / out_rate
-        rel = 0.15 if note < 89 else 1.0
+        rel = 0.12 if note < 89 else 1.2   # same dampers as the firmware
         return y * np.where(tt > dur, np.exp(-(tt - dur) / rel), 1.0)[:, None]
 
     events, t = phrase()
@@ -347,13 +444,20 @@ def reference(args, path, out_rate=44100):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--src", required=True, help="extracted Salamander folder")
+    ap.add_argument("--src", help="extracted Salamander folder")
+    ap.add_argument("--sfz", help="any SFZ instrument instead (e.g. Piano in 162); pedal-up, first round robin")
+    ap.add_argument("--note-step", type=int, default=0,
+                    help="keep every Nth key from A0 (default: 3 for --sfz, all for Salamander)")
     ap.add_argument("--out", required=True, help="bank file to write")
     ap.add_argument("--rate", type=int, default=32000)
-    ap.add_argument("--layers", default="6,11,16", help="Salamander velocity layers to keep (1..16)")
+    ap.add_argument("--layers", help="velocity layers to keep (default: 3 spread over the range)")
     ap.add_argument("--preview", help="also render a test phrase to this WAV")
     ap.add_argument("--reference", help="render the same phrase from the original recordings")
     args = ap.parse_args()
+    if not args.src and not args.sfz:
+        ap.error("give --src (Salamander) or --sfz")
+    if args.note_step == 0:
+        args.note_step = 3 if args.sfz else 1
     zones, data = build(args)
     if args.preview:
         preview(zones, data, args.rate, args.preview)

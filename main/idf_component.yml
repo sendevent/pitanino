@@ -1,0 +1,5 @@
+## Managed components (downloaded by the IDF component manager at build time)
+dependencies:
+  idf: ">=5.5"
+  lvgl/lvgl: "~9.2.2"
+  joltwallet/littlefs: "~1.20.0"

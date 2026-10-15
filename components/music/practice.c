@@ -29,7 +29,7 @@ practice_cfg_t practice_default_cfg(practice_mode_t mode)
         .hands = PRACTICE_HANDS_BOTH,
         .window_ms = 200,
         .lead_in_ms = mode == PRACTICE_FREE ? 0 : 2000,
-        .lives = 3,
+        .lives = 5,                    // forgiving: a beginner misses a few at first
     };
     return c;
 }
@@ -39,11 +39,13 @@ static bool is_timed(const practice_t *p)
     return p->cfg.mode == PRACTICE_GAME || !p->cfg.wait_for_notes;
 }
 
-// Engine clock for a caller timestamp: unsigned subtraction keeps working when the
-// caller's 32-bit millisecond clock wraps around
+// Engine clock for a caller timestamp: the signed difference keeps working when the
+// caller's 32-bit millisecond clock wraps around, and a timestamp taken just before
+// practice_start (a frame or key event already in flight) counts as the start
 static uint32_t engine_ms(const practice_t *p, uint32_t raw)
 {
-    return raw - p->start_raw;
+    int32_t d = (int32_t)(raw - p->start_raw);
+    return d < 0 ? 0 : (uint32_t)d;
 }
 
 int64_t practice_tick_time_ms(const practice_t *p, uint32_t tick)

@@ -404,6 +404,22 @@ static void test_clock_wrap(void)
     practice_free(&p);
 }
 
+static void test_timestamp_before_start(void)
+{
+    // The GUI may pass a time read a few ms before practice_start: not "49 days later"
+    const uint8_t pitches[] = {60, 62};
+    make_song(pitches, NULL, 2, Q);
+    practice_t p;
+    practice_cfg_t c = cfg(PRACTICE_GAME, false);
+    practice_start(&p, &s_song, &c, 5000);
+    practice_tick(&p, 4990);
+    TEST_ASSERT_FALSE(practice_finished(&p));
+    TEST_ASSERT_EQUAL_UINT32(0, p.stats.missed);
+    play(&p, 60, 6000, 400);
+    TEST_ASSERT_EQUAL_UINT32(1, p.stats.hit);
+    practice_free(&p);
+}
+
 static void test_game_chord_miss_costs_one_life(void)
 {
     song_init(&s_song);
@@ -494,6 +510,7 @@ void run_practice_tests(void)
     RUN_TEST(test_wait_mode_rejects_later_notes_while_waiting);
     RUN_TEST(test_wait_mode_accepts_slightly_early);
     RUN_TEST(test_clock_wrap);
+    RUN_TEST(test_timestamp_before_start);
     RUN_TEST(test_game_chord_miss_costs_one_life);
     RUN_TEST(test_finish_closes_held_notes);
     RUN_TEST(test_unison_notes_merge);

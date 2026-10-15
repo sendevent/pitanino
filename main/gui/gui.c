@@ -1,0 +1,443 @@
+// GUI core: LVGL setup, display and input devices, screen switching, event queue.
+//
+// Everything LVGL happens in this one task. Other tasks post keyboard messages and
+// navigation keys into a queue; the web server asks for screenshots through a
+// request handled here too.
+
+#include <stdlib.h>
+#include <string.h>
+#include "freertos/FreeRTOS.h"
+#include "freertos/queue.h"
+#include "freertos/semphr.h"
+#include "freertos/task.h"
+#include "driver/gpio.h"
+#include "esp_heap_caps.h"
+#include "esp_log.h"
+#include "esp_timer.h"
+
+#include "config.h"
+#include "lcd.h"
+#include "touch.h"
+#include "midi.h"
+#include "synth.h"
+#include "app_state.h"
+#include "library.h"
+#include "gui.h"
+#include "gui_internal.h"
+#include "theme.h"
+
+static const char *TAG = "GUI";
+
+#define DRAW_LINES      40
+#define FRAME_MS        33
+#define LONG_PRESS_MS   600
+#define EVENT_QUEUE_LEN 128
+
+// Mackie Control note numbers of the Keystation's buttons (DAW mode "Mackie", its
+// default). In "MIDI" or "HUI" mode they send other messages, which are logged.
+#define MCU_REWIND  91
+#define MCU_FFWD    92
+#define MCU_STOP    93
+#define MCU_PLAY    94
+#define MCU_RECORD  95
+#define MCU_UP      96
+#define MCU_DOWN    97
+#define MCU_LEFT    98
+#define MCU_RIGHT   99
+
+typedef enum { EV_MIDI, EV_KEY, EV_CALL } ev_type_t;
+
+typedef struct {
+    uint8_t type;
+    uint8_t cable, status, d1, d2;
+    uint32_t key;
+    uint32_t t_ms;
+    void (*fn)(void *);
+    void *arg;
+    SemaphoreHandle_t done;
+} gui_event_t;
+
+gui_ctx_t g_gui = {.song_idx = -1};
+
+static QueueHandle_t s_events;
+static lv_display_t *s_disp;
+static lv_indev_t *s_touch, *s_keypad;
+static scr_id_t s_cur = SCR_COUNT;
+static lv_group_t *s_group;
+static uint32_t s_pending_key;      // for the keypad indev: one key press, then release
+static bool s_key_down;
+
+// Screenshot hand-over to the web server
+static SemaphoreHandle_t s_shot_done;
+static SemaphoreHandle_t s_shot_lock;     // guards s_shot_buf between the two tasks
+static volatile bool s_shot_req;
+static uint16_t *s_shot_buf;
+
+static const gui_screen_t *const s_screens[SCR_COUNT] = {
+    [SCR_HOME] = &scr_home,
+    [SCR_SONGS] = &scr_songs,
+    [SCR_PLAY] = &scr_play,
+    [SCR_SUMMARY] = &scr_summary,
+    [SCR_SETTINGS] = &scr_settings,
+};
+
+uint32_t gui_now_ms(void)
+{
+    return (uint32_t)(esp_timer_get_time() / 1000);
+}
+
+static uint32_t tick_cb(void)
+{
+    return gui_now_ms();
+}
+
+// --------------------------------------------------------------------------- outside API
+
+void gui_post_midi(uint8_t cable, uint8_t status, uint8_t d1, uint8_t d2)
+{
+    if (!s_events) return;
+    gui_event_t e = {.type = EV_MIDI, .cable = cable, .status = status, .d1 = d1, .d2 = d2, .t_ms = gui_now_ms()};
+    xQueueSend(s_events, &e, 0);
+}
+
+void gui_post_key(uint32_t key)
+{
+    if (!s_events) return;
+    gui_event_t e = {.type = EV_KEY, .key = key, .t_ms = gui_now_ms()};
+    xQueueSend(s_events, &e, 0);
+}
+
+bool gui_run(void (*fn)(void *arg), void *arg, uint32_t timeout_ms)
+{
+    if (!s_events) return false;
+    SemaphoreHandle_t done = xSemaphoreCreateBinary();
+    if (!done) return false;
+    gui_event_t e = {.type = EV_CALL, .fn = fn, .arg = arg, .done = done};
+    bool ok = xQueueSend(s_events, &e, pdMS_TO_TICKS(timeout_ms)) == pdTRUE &&
+              xSemaphoreTake(done, pdMS_TO_TICKS(timeout_ms)) == pdTRUE;
+    // On timeout the GUI task may still run it later and give the semaphore: keep it alive
+    if (ok) vSemaphoreDelete(done);
+    return ok;
+}
+
+void gui_library_changed(void)
+{
+    // Song indices shift when the sorted list changes: find the chosen song by name
+    if (g_gui.song_idx >= 0) {
+        int idx = library_find(g_gui.song_name);
+        if (idx < 0) {
+            // The chosen song was deleted: leave screens that use it before freeing it
+            if (s_cur == SCR_PLAY || s_cur == SCR_SUMMARY) gui_show(SCR_HOME);
+            if (g_gui.run_valid) {
+                practice_free(&g_gui.run);
+                g_gui.run_valid = false;
+            }
+            if (g_gui.song_loaded) song_free(&g_gui.song);
+            g_gui.song_loaded = false;
+        }
+        g_gui.song_idx = idx;
+    }
+    if (s_cur == SCR_SONGS || s_cur == SCR_HOME) gui_show(s_cur);
+}
+
+uint16_t *gui_screenshot(uint32_t timeout_ms)
+{
+    if (!s_shot_done) return NULL;
+    // A late answer to an earlier request that timed out: drop it
+    xSemaphoreTake(s_shot_lock, portMAX_DELAY);
+    free(s_shot_buf);
+    s_shot_buf = NULL;
+    xSemaphoreTake(s_shot_done, 0);
+    s_shot_req = true;
+    xSemaphoreGive(s_shot_lock);
+    if (xSemaphoreTake(s_shot_done, pdMS_TO_TICKS(timeout_ms)) != pdTRUE) {
+        s_shot_req = false;
+        return NULL;
+    }
+    xSemaphoreTake(s_shot_lock, portMAX_DELAY);
+    uint16_t *b = s_shot_buf;
+    s_shot_buf = NULL;
+    xSemaphoreGive(s_shot_lock);
+    return b;
+}
+
+static void take_screenshot(void)
+{
+    s_shot_req = false;
+    uint16_t *out = heap_caps_malloc(LCD_W * LCD_H * 2, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    lv_draw_buf_t *snap = lv_snapshot_take(lv_screen_active(), LV_COLOR_FORMAT_RGB565);
+    if (out && snap) {
+        for (int y = 0; y < LCD_H && y < (int)snap->header.h; y++) {
+            const uint16_t *row = (const uint16_t *)(snap->data + y * snap->header.stride);
+            for (int x = 0; x < LCD_W && x < (int)snap->header.w; x++) {
+                uint16_t c = row[x];
+                out[y * LCD_W + x] = (uint16_t)((c >> 8) | (c << 8));   // big-endian like the panel
+            }
+        }
+    } else {
+        free(out);
+        out = NULL;
+    }
+    if (snap) lv_draw_buf_destroy(snap);
+    xSemaphoreTake(s_shot_lock, portMAX_DELAY);
+    free(s_shot_buf);
+    s_shot_buf = out;
+    xSemaphoreGive(s_shot_lock);
+    xSemaphoreGive(s_shot_done);
+}
+
+// --------------------------------------------------------------------------- display + input
+
+static void flush_cb(lv_display_t *disp, const lv_area_t *area, uint8_t *px)
+{
+    int w = lv_area_get_width(area), h = lv_area_get_height(area);
+    lv_draw_sw_rgb565_swap(px, (uint32_t)(w * h));   // the panel wants big-endian pixels
+    lcd_draw_rgb565(area->x1, area->y1, w, h, (const uint16_t *)px);
+    lv_display_flush_ready(disp);
+}
+
+static void touch_cb(lv_indev_t *indev, lv_indev_data_t *data)
+{
+    int x, y;
+    if (touch_read(&x, &y)) {
+        data->point.x = x;
+        data->point.y = y;
+        data->state = LV_INDEV_STATE_PRESSED;
+    } else {
+        data->state = LV_INDEV_STATE_RELEASED;
+    }
+}
+
+static void keypad_cb(lv_indev_t *indev, lv_indev_data_t *data)
+{
+    // Each queued key becomes a press in one read and a release in the next
+    if (s_key_down) {
+        data->key = s_pending_key;
+        data->state = LV_INDEV_STATE_RELEASED;
+        s_key_down = false;
+        s_pending_key = 0;
+    } else if (s_pending_key) {
+        data->key = s_pending_key;
+        data->state = LV_INDEV_STATE_PRESSED;
+        s_key_down = true;
+    } else {
+        data->state = LV_INDEV_STATE_RELEASED;
+    }
+}
+
+// A navigation key: the screen gets the first chance, then LVGL's focus handling
+static void nav_key(uint32_t key)
+{
+    if (s_cur < SCR_COUNT && s_screens[s_cur]->key && s_screens[s_cur]->key(key)) return;
+    if (key == LV_KEY_ESC) {
+        if (s_cur != SCR_HOME) gui_show(SCR_HOME);
+        return;
+    }
+    if (key == LV_KEY_LEFT || key == LV_KEY_UP) key = LV_KEY_PREV;
+    if (key == LV_KEY_RIGHT || key == LV_KEY_DOWN) key = LV_KEY_NEXT;
+    if (!s_pending_key && !s_key_down) s_pending_key = key;
+}
+
+// BOOT button: short press = next item, long press = select
+static void poll_button(uint32_t now)
+{
+    static bool down;
+    static uint32_t since;
+    static bool long_sent;
+    bool pressed = gpio_get_level(PIN_BOOT_BUTTON) == 0;
+    if (pressed && !down) {
+        down = true;
+        since = now;
+        long_sent = false;
+    } else if (pressed && down && !long_sent && now - since > LONG_PRESS_MS) {
+        long_sent = true;
+        nav_key(LV_KEY_ENTER);
+    } else if (!pressed && down) {
+        down = false;
+        if (!long_sent && now - since > 30) nav_key(LV_KEY_NEXT);
+    }
+}
+
+static void transport_button(uint8_t status, uint8_t d1, uint8_t d2)
+{
+    bool on = (status & 0xF0) == 0x90 && d2 > 0;
+    if (!on) {
+        if ((status & 0xF0) != 0x80 && (status & 0xF0) != 0x90) {
+            ESP_LOGI(TAG, "keyboard button message %02x %02x %02x (not Mackie)", status, d1, d2);
+        }
+        return;
+    }
+    switch (d1) {
+    case MCU_LEFT: case MCU_REWIND: nav_key(LV_KEY_LEFT); break;
+    case MCU_RIGHT: case MCU_FFWD: nav_key(LV_KEY_RIGHT); break;
+    case MCU_UP: nav_key(LV_KEY_UP); break;
+    case MCU_DOWN: nav_key(LV_KEY_DOWN); break;
+    case MCU_PLAY: case MCU_RECORD: nav_key(LV_KEY_ENTER); break;
+    case MCU_STOP: nav_key(LV_KEY_ESC); break;
+    default: ESP_LOGI(TAG, "keyboard button note %d", d1); break;
+    }
+}
+
+// --------------------------------------------------------------------------- screens
+
+void gui_show(scr_id_t id)
+{
+    if (id >= SCR_COUNT) return;
+    if (s_cur < SCR_COUNT && s_screens[s_cur]->leave) s_screens[s_cur]->leave();
+    // A key press in progress must not release onto the new screen (it would click there)
+    if (s_keypad) lv_indev_reset(s_keypad, NULL);
+
+    lv_obj_t *old = lv_screen_active();
+    lv_group_t *old_group = s_group;
+    s_group = lv_group_create();
+    lv_group_set_default(s_group);
+    lv_indev_set_group(s_keypad, s_group);
+
+    lv_obj_t *scr = lv_obj_create(NULL);
+    lv_obj_remove_style_all(scr);
+    lv_obj_set_style_bg_color(scr, COL_BG, 0);
+    lv_obj_set_style_bg_opa(scr, LV_OPA_COVER, 0);
+    lv_obj_remove_flag(scr, LV_OBJ_FLAG_SCROLLABLE);
+    s_cur = id;
+    s_screens[id]->create(scr);
+    lv_screen_load(scr);
+    if (old) lv_obj_delete(old);
+    if (old_group) lv_group_delete(old_group);
+    s_pending_key = 0;
+    s_key_down = false;
+}
+
+bool gui_select_song(int idx)
+{
+    song_t s;
+    song_status_t st;
+    if (library_load(idx, &s, &st) != SONG_OK) {
+        ESP_LOGW(TAG, "cannot load song %d: %s", idx, st.msg);
+        return false;
+    }
+    if (g_gui.run_valid) {          // the run points into the old song
+        practice_free(&g_gui.run);
+        g_gui.run_valid = false;
+    }
+    if (g_gui.song_loaded) song_free(&g_gui.song);
+    g_gui.song = s;
+    g_gui.song_loaded = true;
+    g_gui.song_idx = idx;
+    strlcpy(g_gui.song_name, library_get(idx)->name, sizeof(g_gui.song_name));
+    return true;
+}
+
+void gui_start_mode(practice_mode_t mode)
+{
+    g_gui.mode = mode;
+    if (mode != PRACTICE_FREE && !g_gui.song_loaded) {
+        g_gui.after_songs = SCR_PLAY;
+        gui_show(SCR_SONGS);
+        return;
+    }
+    gui_show(SCR_PLAY);
+}
+
+void gui_set_instrument(int idx)
+{
+    midi_post(0xC0, (uint8_t)idx, 0);
+    app_settings_t s = *library_settings();
+    if (s.instrument != idx) {
+        s.instrument = (uint8_t)idx;
+        library_settings_save(&s);
+    }
+}
+
+// --------------------------------------------------------------------------- task
+
+static void gui_task(void *arg)
+{
+    uint32_t last_frame = 0;
+    gui_show(SCR_HOME);
+    while (1) {
+        uint32_t now = gui_now_ms();
+        gui_event_t e;
+        while (xQueueReceive(s_events, &e, 0) == pdTRUE) {
+            if (e.type == EV_CALL) {
+                e.fn(e.arg);
+                xSemaphoreGive(e.done);
+            } else if (e.type == EV_KEY) {
+                nav_key(e.key);
+            } else if (e.cable == 1) {
+                transport_button(e.status, e.d1, e.d2);
+            } else if (s_cur < SCR_COUNT && s_screens[s_cur]->midi) {
+                s_screens[s_cur]->midi(e.status, e.d1, e.d2, e.t_ms);
+            }
+        }
+        poll_button(now);
+        if (now - last_frame >= FRAME_MS) {
+            last_frame = now;
+            if (s_cur < SCR_COUNT && s_screens[s_cur]->frame) s_screens[s_cur]->frame(now);
+        }
+        lv_timer_handler();
+        if (s_shot_req) take_screenshot();
+        vTaskDelay(pdMS_TO_TICKS(5));
+    }
+}
+
+// Without a display there is no GUI, but BOOT should still switch instruments
+static void fallback_button_task(void *arg)
+{
+    int prev = 1;
+    TickType_t last = 0;
+    while (1) {
+        int b = gpio_get_level(PIN_BOOT_BUTTON);
+        TickType_t now = xTaskGetTickCount();
+        if (b == 0 && prev == 1 && now - last > pdMS_TO_TICKS(250)) {
+            last = now;
+            midi_post(0xC0, (uint8_t)((g_state.instrument + 1) % synth_patch_count()), 0);
+        }
+        prev = b;
+        vTaskDelay(pdMS_TO_TICKS(20));
+    }
+}
+
+esp_err_t gui_start(void)
+{
+    gpio_config_t btn = {.pin_bit_mask = 1ULL << PIN_BOOT_BUTTON, .mode = GPIO_MODE_INPUT, .pull_up_en = 1};
+    gpio_config(&btn);
+
+    esp_err_t err = lcd_init();
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "display init failed: %s (instrument still plays)", esp_err_to_name(err));
+        xTaskCreatePinnedToCore(fallback_button_task, "button", 2048, NULL, 3, NULL, 0);
+        return err;
+    }
+    if (touch_init() != ESP_OK) ESP_LOGW(TAG, "no touch controller");
+
+    lv_init();
+    lv_tick_set_cb(tick_cb);
+    s_disp = lv_display_create(LCD_W, LCD_H);
+    lv_display_set_color_format(s_disp, LV_COLOR_FORMAT_RGB565);
+    size_t buf_bytes = LCD_W * DRAW_LINES * 2;
+    void *b1 = heap_caps_malloc(buf_bytes, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
+    void *b2 = heap_caps_malloc(buf_bytes, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
+    if (!b1 || !b2) {
+        ESP_LOGE(TAG, "no memory for draw buffers");
+        xTaskCreatePinnedToCore(fallback_button_task, "button", 2048, NULL, 3, NULL, 0);
+        return ESP_ERR_NO_MEM;
+    }
+    lv_display_set_buffers(s_disp, b1, b2, buf_bytes, LV_DISPLAY_RENDER_MODE_PARTIAL);
+    lv_display_set_flush_cb(s_disp, flush_cb);
+
+    s_touch = lv_indev_create();
+    lv_indev_set_type(s_touch, LV_INDEV_TYPE_POINTER);
+    lv_indev_set_read_cb(s_touch, touch_cb);
+    s_keypad = lv_indev_create();
+    lv_indev_set_type(s_keypad, LV_INDEV_TYPE_KEYPAD);
+    lv_indev_set_read_cb(s_keypad, keypad_cb);
+
+    s_events = xQueueCreate(EVENT_QUEUE_LEN, sizeof(gui_event_t));
+    s_shot_done = xSemaphoreCreateBinary();
+    s_shot_lock = xSemaphoreCreateMutex();
+    midi_post(0xC0, library_settings()->instrument, 0);
+
+    xTaskCreatePinnedToCore(gui_task, "gui", 8192, NULL, 4, NULL, 0);
+    ESP_LOGI(TAG, "GUI started");
+    return ESP_OK;
+}

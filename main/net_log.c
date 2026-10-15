@@ -27,6 +27,8 @@
 
 #include "net_log.h"
 #include "app_state.h"
+#include "library.h"
+#include "web.h"
 
 static const char *TAG = "NETLOG";
 
@@ -187,6 +189,8 @@ static void start_ota_server(void)
     cfg.server_port = 8080;
     cfg.ctrl_port = 32769;
     cfg.core_id = 0;
+    cfg.max_open_sockets = 2;          // uploads only; leave sockets for the web page
+    cfg.lru_purge_enable = true;
     httpd_handle_t server;
     if (httpd_start(&server, &cfg) != ESP_OK) return;
     static const httpd_uri_t ota = {.uri = "/ota", .method = HTTP_POST, .handler = ota_post};
@@ -209,7 +213,11 @@ static void on_wifi_event(void *arg, esp_event_base_t base, int32_t id, void *da
 
 void net_log_start(void)
 {
-    if (strlen(CONFIG_PYT_WIFI_SSID) == 0) return;
+    // The network set on the device (Settings, web page) wins over the build-time one
+    const app_settings_t *set = library_settings();
+    const char *ssid = set->wifi_ssid[0] ? set->wifi_ssid : CONFIG_PYT_WIFI_SSID;
+    const char *pass = set->wifi_ssid[0] ? set->wifi_pass : CONFIG_PYT_WIFI_PASSWORD;
+    if (strlen(ssid) == 0) return;
 
     // Starting the radio draws current peaks that can brown out a board with a weak
     // 3.3 V supply. If that is why we just reset, stay off so the instrument still works.
@@ -223,11 +231,7 @@ void net_log_start(void)
     s_lock = xSemaphoreCreateMutex();
     s_uart_vprintf = esp_log_set_vprintf(ring_vprintf);
 
-    esp_err_t err = nvs_flash_init();
-    if (err == ESP_ERR_NVS_NO_FREE_PAGES || err == ESP_ERR_NVS_NEW_VERSION_FOUND) {
-        nvs_flash_erase();
-        nvs_flash_init();
-    }
+    // NVS is initialised by library_init(), which runs first
     ESP_ERROR_CHECK(esp_netif_init());
     ESP_ERROR_CHECK(esp_event_loop_create_default());
     esp_netif_create_default_wifi_sta();
@@ -238,13 +242,14 @@ void net_log_start(void)
     esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, on_wifi_event, NULL);
 
     wifi_config_t cfg = {0};
-    strlcpy((char *)cfg.sta.ssid, CONFIG_PYT_WIFI_SSID, sizeof(cfg.sta.ssid));
-    strlcpy((char *)cfg.sta.password, CONFIG_PYT_WIFI_PASSWORD, sizeof(cfg.sta.password));
+    strlcpy((char *)cfg.sta.ssid, ssid, sizeof(cfg.sta.ssid));
+    strlcpy((char *)cfg.sta.password, pass, sizeof(cfg.sta.password));
     ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
     ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_STA, &cfg));
     ESP_ERROR_CHECK(esp_wifi_start());
 
     xTaskCreatePinnedToCore(server_task, "netlog", 4096, NULL, 2, NULL, 0);
     start_ota_server();
-    ESP_LOGI(TAG, "joining Wi-Fi \"%s\"", CONFIG_PYT_WIFI_SSID);
+    web_start();
+    ESP_LOGI(TAG, "joining Wi-Fi \"%s\"", ssid);
 }

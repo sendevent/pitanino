@@ -18,6 +18,7 @@
 static const char *TAG = "LCD";
 
 #define CHUNK_BYTES 4096
+#define MAX_TRANSFER (LCD_W * 40 * 2)     // one LVGL draw buffer per SPI transaction
 
 static spi_device_handle_t s_spi;
 static uint8_t *s_buf;   // DMA-capable scratch buffer
@@ -88,7 +89,7 @@ esp_err_t lcd_init(void)
         .sclk_io_num = PIN_TFT_SCLK,
         .quadwp_io_num = -1,
         .quadhd_io_num = -1,
-        .max_transfer_sz = CHUNK_BYTES,
+        .max_transfer_sz = MAX_TRANSFER,
     };
     ESP_RETURN_ON_ERROR(spi_bus_initialize(SPI2_HOST, &bus, SPI_DMA_CH_AUTO), TAG, "bus init");
 
@@ -120,6 +121,21 @@ esp_err_t lcd_init(void)
     lcd_fill_rect(0, 0, LCD_W, LCD_H, 0);
     ESP_LOGI(TAG, "ILI9341 ready, %dx%d", LCD_W, LCD_H);
     return ESP_OK;
+}
+
+void lcd_draw_rgb565(int x, int y, int w, int h, const uint16_t *px)
+{
+    if (w <= 0 || h <= 0) return;
+    set_window(x, y, x + w - 1, y + h - 1);
+    // px must be DMA-capable (LVGL's draw buffers are allocated that way)
+    size_t total = (size_t)w * h * 2;
+    const uint8_t *p = (const uint8_t *)px;
+    while (total > 0) {
+        size_t n = total < MAX_TRANSFER ? total : MAX_TRANSFER;
+        send(true, p, n);
+        p += n;
+        total -= n;
+    }
 }
 
 void lcd_fill_rect(int x, int y, int w, int h, uint16_t color)

@@ -22,6 +22,7 @@
 #include "midi.h"
 #include "app_state.h"
 #include "synth.h"
+#include "gui.h"
 
 static const char *TAG = "USB_MIDI";
 
@@ -70,11 +71,13 @@ static void handle_packet(const uint8_t *p)
     if (cin < 0x8 || cin > 0xE) return;
     // Cable 0 carries the keys, wheels, slider and pedal. The Keystation sends its
     // transport and arrow buttons on cable 1 ("Virtual Port 2", MIDI/Mackie/HUI);
-    // in Mackie mode those are note-ons, so they must not reach the synth.
-    if (cable != 0) {
-        ESP_LOGD(TAG, "cable %d: %02x %02x %02x", cable, p[1], p[2], p[3]);
-        return;
-    }
+    // in Mackie mode those are note-ons, so they must not reach the synth: the GUI
+    // uses them for navigation.
+    // The GUI needs key presses (and the buttons on cable 1), not wheel or aftertouch
+    // streams that could crowd note-offs out of its queue
+    uint8_t type = p[1] & 0xF0;
+    if (cable != 0 || type == 0x80 || type == 0x90) gui_post_midi(cable, p[1], p[2], p[3]);
+    if (cable != 0) return;
     g_state.midi_count++;
     midi_post(p[1], p[2], p[3]);
 }

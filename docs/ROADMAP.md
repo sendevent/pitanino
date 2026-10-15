@@ -8,6 +8,10 @@ from photos of paper sheet music via a phone app.
 
 - USB-MIDI host (patched IDF usb component), synth, I2S out, screen, volume knob.
 - Sampled grand piano (Salamander, 10.3 MB in flash) - pending first flash on the main board.
+- Song formats (ABC, MIDI), practice engine, history, LVGL UI with Free play / Follow /
+  Train / Game and summaries for every mode, settings, web page (songs, Wi-Fi, remote).
+  Notes show as a score (one or two staves, by the song) or a roll: Settings "Notes as"
+  (Auto = score in Follow, roll in Train). Hands to practise are a setting too.
 
 ## 1. Hardware prerequisites
 
