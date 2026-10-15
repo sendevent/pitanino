@@ -14,13 +14,17 @@ typedef struct {
     const practice_t *run;
     const char *legend;          // e.g. "left hand: auto" (static string), NULL none
     bool no_hints;               // key hints off: the next notes are not singled out
+    double px_per_tick;          // scroll speed; 0 = redraw every frame (animated view)
+    bool held_varies;            // a held note's look changes with time (redraw while held)
+    uint32_t sig[8];             // what was drawn last (view_update skips unchanged frames)
 } view_common_t;
 
 lv_obj_t *staff_view_create(lv_obj_t *parent, int x, int y, int w, int h, const song_t *song, const practice_t *run);
 lv_obj_t *roll_view_create(lv_obj_t *parent, int x, int y, int w, int h, const song_t *song, const practice_t *run);
 lv_obj_t *game_view_create(lv_obj_t *parent, int x, int y, int w, int h, const song_t *song, const practice_t *run);
 
-// view may be NULL (out of memory): then nothing is drawn
+// view may be NULL (out of memory): then nothing is drawn. Redraws only when the
+// picture would change: a pixel of scrolling, a note played or released, the hints
 void view_update(lv_obj_t *view);
 void view_set_legend(lv_obj_t *view, const char *legend);
 void view_set_hints(lv_obj_t *view, bool on);

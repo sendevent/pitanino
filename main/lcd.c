@@ -1,4 +1,5 @@
-// ILI9341 over SPI2 with polled DMA transfers.
+// ILI9341 over SPI2. Commands are polled; LVGL's pixel blocks go out as one queued
+// DMA transfer (lcd_draw_rgb565_start), so the next block can be drawn meanwhile.
 // Init sequence and landscape orientation mirror the TFT_eSPI setup that was
 // verified on this panel (rotation 3, BGR) in the legacy test firmware.
 
@@ -18,14 +19,25 @@
 static const char *TAG = "LCD";
 
 #define CHUNK_BYTES 4096
-#define MAX_TRANSFER (LCD_W * 40 * 2)     // one LVGL draw buffer per SPI transaction
+#define MAX_TRANSFER (LCD_W * 80 * 2)     // the largest LVGL draw buffer (gui.c DRAW_LINES): one transfer
 
 static spi_device_handle_t s_spi;
 static uint8_t *s_buf;   // DMA-capable scratch buffer
+static spi_transaction_t s_async;
+static bool s_async_busy;
+
+void lcd_wait(void)
+{
+    if (!s_async_busy) return;
+    spi_transaction_t *done;
+    spi_device_get_trans_result(s_spi, &done, portMAX_DELAY);
+    s_async_busy = false;
+}
 
 static void send(bool data, const void *buf, size_t len)
 {
     if (len == 0) return;
+    lcd_wait();                        // DC must not change under a running transfer
     gpio_set_level(PIN_TFT_DC, data);
     spi_transaction_t t = { .length = len * 8, .tx_buffer = buf };
     spi_device_polling_transmit(s_spi, &t);
@@ -121,6 +133,20 @@ esp_err_t lcd_init(void)
     lcd_fill_rect(0, 0, LCD_W, LCD_H, 0);
     ESP_LOGI(TAG, "ILI9341 ready, %dx%d", LCD_W, LCD_H);
     return ESP_OK;
+}
+
+void lcd_draw_rgb565_start(int x, int y, int w, int h, const uint16_t *px)
+{
+    size_t total = (size_t)w * h * 2;
+    if (w <= 0 || h <= 0) return;
+    if (total > MAX_TRANSFER) {        // larger than a draw buffer: send it in pieces
+        lcd_draw_rgb565(x, y, w, h, px);
+        return;
+    }
+    set_window(x, y, x + w - 1, y + h - 1);
+    gpio_set_level(PIN_TFT_DC, 1);
+    s_async = (spi_transaction_t){.length = total * 8, .tx_buffer = px};
+    if (spi_device_queue_trans(s_spi, &s_async, portMAX_DELAY) == ESP_OK) s_async_busy = true;
 }
 
 void lcd_draw_rgb565(int x, int y, int w, int h, const uint16_t *px)

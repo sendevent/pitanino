@@ -37,6 +37,9 @@ static bool s_down[128];             // the player's keys (not the accompaniment
 static bool s_hints;                 // mark the keys to press next on the strip (per mode)
 static lv_obj_t *s_hint_toast;       // "key hints on/off" after a tap on the strip
 static uint32_t s_hint_toast_ms;
+static lv_obj_t *s_oct_toast;        // "1 octave too high: press OCTAVE -"
+static uint32_t s_oct_toast_ms;
+static int s_oct_off, s_oct_count;   // octave offset of the last wrong-octave presses in a row
 
 // Free play
 static lv_obj_t *s_instr_name, *s_instr_count, *s_time, *s_notes, *s_rate, *s_vel_lo, *s_vel_hi, *s_vel_bar;
@@ -138,6 +141,46 @@ static void next_clicked(lv_event_t *e)
     instrument_step(1);
 }
 
+// The right note in the wrong octave (the keyboard's octave buttons shift every key,
+// and the keyboard doesn't report it): say which way to shift. Only when it happens
+// twice in a row with the same offset: one stray key is just a slip, and shifting the
+// keyboard then would make every following note wrong. pitch was just pressed.
+#define OCTAVE_ADVICE_AFTER 2
+
+static void octave_advice(uint8_t pitch)
+{
+    const practice_t *r = run();
+    if (!s_oct_toast || !r->song) return;
+    if (r->held_note[pitch]) {                 // a right key: the keyboard is fine
+        s_oct_count = 0;
+        return;
+    }
+    uint32_t idx[16];
+    int n = view_next_notes(r, idx, 16);
+    int oct = 0;
+    for (int k = 0; k < n && !oct; k++) {
+        int want = r->song->notes[idx[k]].pitch;
+        if (want % 12 == pitch % 12 && want != pitch) oct = (pitch - want) / 12;
+    }
+    if (!oct) {
+        s_oct_count = 0;                       // another wrong note: no pattern
+        return;
+    }
+    s_oct_count = oct == s_oct_off ? s_oct_count + 1 : 1;
+    s_oct_off = oct;
+    if (s_oct_count < OCTAVE_ADVICE_AFTER) return;
+    {
+        char name[8], buf[56];
+        notation_name(pitch, r->song->key_fifths, name, sizeof(name));
+        snprintf(buf, sizeof(buf), "%s is %d octave%s too %s: press OCTAVE %s", name, oct < 0 ? -oct : oct,
+                 oct == 1 || oct == -1 ? "" : "s", oct > 0 ? "high" : "low", oct > 0 ? "-" : "+");
+        theme_set_text(lv_obj_get_child(s_oct_toast, 0), buf);
+        lv_obj_remove_flag(s_oct_toast, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_move_foreground(s_oct_toast);
+        s_oct_toast_ms = gui_now_ms();
+    }
+}
+
 static void midi(uint8_t status, uint8_t d1, uint8_t d2, uint32_t t)
 {
     if (s_ending || practice_finished(run())) return;
@@ -147,6 +190,7 @@ static void midi(uint8_t status, uint8_t d1, uint8_t d2, uint32_t t)
         s_down[d1] = true;
         uint32_t hits = run()->stats.hit;
         practice_note_on(run(), d1, d2, t);
+        if (run()->cfg.mode != PRACTICE_FREE) octave_advice(d1);
         if (s_view && run()->cfg.mode == PRACTICE_GAME) {
             uint32_t idx = run()->held_note[d1];
             if (run()->stats.hit > hits && idx) game_view_feedback(s_view, true, run()->notes[idx - 1].timing_ms, d1);
@@ -352,6 +396,8 @@ static void create(lv_obj_t *scr)
     s_countin = NULL;
     s_instr_name = NULL;
     s_hint_toast = NULL;
+    s_oct_toast = NULL;
+    s_oct_count = 0;
     s_hints = false;
     memset(s_down, 0, sizeof(s_down));
 
@@ -386,6 +432,7 @@ static void create(lv_obj_t *scr)
     int lo, hi;
     song_range(song, &lo, &hi);
     keystrip_create(&s_keys, scr, keystrip_fit(lo, hi));
+    s_keys.key_fifths = song ? song->key_fifths : 0;
     s_hints = library_hint_modes() & (1 << mode);
     view_set_hints(s_view, s_hints);
     lv_obj_add_flag(s_keys.box, LV_OBJ_FLAG_CLICKABLE);
@@ -393,6 +440,9 @@ static void create(lv_obj_t *scr)
     s_hint_toast = theme_rect(scr, 100, STRIP_Y - 26, 120, 22, COL_SURFACE2, 11);
     lv_obj_center(theme_label(s_hint_toast, FONT_12, COL_TEXT, ""));
     lv_obj_add_flag(s_hint_toast, LV_OBJ_FLAG_HIDDEN);
+    s_oct_toast = theme_rect(scr, 10, STRIP_Y - 26, 300, 22, COL_CORAL, 11);
+    lv_obj_center(theme_label(s_oct_toast, FONT_12, COL_BG, ""));
+    lv_obj_add_flag(s_oct_toast, LV_OBJ_FLAG_HIDDEN);
     if (song && song->n_notes) {
         s_auto = lv_malloc(song->n_notes);
         if (s_auto) memset(s_auto, 0, song->n_notes);
@@ -544,6 +594,9 @@ static void frame(uint32_t now)
     if (s_hint_toast && !lv_obj_has_flag(s_hint_toast, LV_OBJ_FLAG_HIDDEN) && now - s_hint_toast_ms > 1200) {
         lv_obj_add_flag(s_hint_toast, LV_OBJ_FLAG_HIDDEN);
     }
+    if (s_oct_toast && !lv_obj_has_flag(s_oct_toast, LV_OBJ_FLAG_HIDDEN) && now - s_oct_toast_ms > 3000) {
+        lv_obj_add_flag(s_oct_toast, LV_OBJ_FLAG_HIDDEN);
+    }
     accompaniment();
     update_keys(r);
     if (r->cfg.mode == PRACTICE_FREE) {
@@ -622,6 +675,7 @@ static void leave(void)
     s_view = NULL;
     s_countin = NULL;
     s_hint_toast = NULL;
+    s_oct_toast = NULL;
 }
 
 const gui_screen_t scr_play = {.create = create, .frame = frame, .midi = midi, .key = key, .leave = leave};

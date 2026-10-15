@@ -29,7 +29,8 @@
 
 static const char *TAG = "GUI";
 
-#define DRAW_LINES      40
+#define DRAW_LINES      80       // the score/roll view (158 lines) goes out in two bands, not four
+#define DRAW_LINES_MIN  40       // if internal RAM is short
 #define FRAME_MS        33
 #define LONG_PRESS_MS   600
 #define EVENT_QUEUE_LEN 128
@@ -205,8 +206,14 @@ static void flush_cb(lv_display_t *disp, const lv_area_t *area, uint8_t *px)
 {
     int w = lv_area_get_width(area), h = lv_area_get_height(area);
     lv_draw_sw_rgb565_swap(px, (uint32_t)(w * h));   // the panel wants big-endian pixels
-    lcd_draw_rgb565(area->x1, area->y1, w, h, (const uint16_t *)px);
-    lv_display_flush_ready(disp);
+    // In the background: LVGL draws the next band into the other buffer meanwhile,
+    // and calls flush_wait_cb before it needs this one again
+    lcd_draw_rgb565_start(area->x1, area->y1, w, h, (const uint16_t *)px);
+}
+
+static void flush_wait_cb(lv_display_t *disp)
+{
+    lcd_wait();
 }
 
 static void touch_cb(lv_indev_t *indev, lv_indev_data_t *data)
@@ -336,6 +343,7 @@ static void nokbd_frame(uint32_t now)
 // (CC7); they multiply. When either moves, a pop-up shows both for a moment.
 #define VOL_POPUP_MS     1500
 #define VOL_SETTLE_MS    2500       // the knob's first readings after boot are not a change
+#define VOL_KNOB_STEP    5          // knob % that counts as turning it (smaller = reading noise)
 
 static lv_obj_t *s_vol, *s_vol_bar[2], *s_vol_val[2];
 static uint32_t s_vol_ms;
@@ -361,7 +369,9 @@ static void vol_frame(uint32_t now)
 {
     // An unmoved slider (-1, also after re-plugging the keyboard) counts as full
     int knob = g_state.volume_pct, slider = g_state.slider_pct < 0 ? 100 : g_state.slider_pct;
-    if (knob == s_vol_knob && slider == s_vol_slider) {
+    // Small knob drift updates an open pop-up but does not open one
+    bool knob_moved = s_vol_knob < 0 || abs(knob - s_vol_knob) >= VOL_KNOB_STEP || (s_vol && knob != s_vol_knob);
+    if (!knob_moved && slider == s_vol_slider) {
         if (s_vol && now - s_vol_ms > VOL_POPUP_MS) {
             lv_obj_delete(s_vol);
             s_vol = NULL;
@@ -602,12 +612,22 @@ esp_err_t gui_start(void)
     void *b1 = heap_caps_malloc(buf_bytes, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
     void *b2 = heap_caps_malloc(buf_bytes, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
     if (!b1 || !b2) {
+        heap_caps_free(b1);
+        heap_caps_free(b2);
+        buf_bytes = LCD_W * DRAW_LINES_MIN * 2;
+        b1 = heap_caps_malloc(buf_bytes, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
+        b2 = heap_caps_malloc(buf_bytes, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
+    }
+    ESP_LOGI(TAG, "draw buffers 2 x %u lines, internal RAM left %u KB", (unsigned)(buf_bytes / (LCD_W * 2)),
+             (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024));
+    if (!b1 || !b2) {
         ESP_LOGE(TAG, "no memory for draw buffers");
         xTaskCreatePinnedToCore(fallback_button_task, "button", 2048, NULL, 3, NULL, 0);
         return ESP_ERR_NO_MEM;
     }
     lv_display_set_buffers(s_disp, b1, b2, buf_bytes, LV_DISPLAY_RENDER_MODE_PARTIAL);
     lv_display_set_flush_cb(s_disp, flush_cb);
+    lv_display_set_flush_wait_cb(s_disp, flush_wait_cb);
 
     s_touch = lv_indev_create();
     lv_indev_set_type(s_touch, LV_INDEV_TYPE_POINTER);

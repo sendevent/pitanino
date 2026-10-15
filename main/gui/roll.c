@@ -3,6 +3,7 @@
 // how its length went: right teal, too short sun, too long coral. A chip says when to
 // keep holding and when to let go.
 
+#include <math.h>
 #include <string.h>
 
 #include "notation.h"
@@ -76,7 +77,7 @@ static void draw_cb(lv_event_t *e)
     bool held_lane[MAX_LANES] = {false};
     for (uint32_t i = 0; i < s->n_notes; i++) {
         const song_note_t *n = &s->notes[i];
-        int x1 = HIT_X + (int)(((double)n->start - pos) * ppt);
+        int x1 = HIT_X + (int)(floor((double)n->start * ppt) - floor((double)pos * ppt));   // as the signature
         if (x1 > w) break;
         int len = (int)(n->dur * ppt) - 4;
         if (len < bar_h) len = bar_h;
@@ -162,6 +163,8 @@ lv_obj_t *roll_view_create(lv_obj_t *parent, int x, int y, int w, int h, const s
     memset(c->lane_of, -1, sizeof(c->lane_of));
     c->common.song = song;
     c->common.run = run;
+    c->common.px_per_tick = (double)BEAT_PX / SONG_PPQ;
+    c->common.held_varies = true;
     // Lanes: the distinct pitches the player has to play, highest on top. With too
     // many, keep the MAX_LANES around the middle of the range.
     bool used[128] = {false};

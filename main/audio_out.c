@@ -23,7 +23,7 @@ static const char *TAG = "AUDIO";
 #define POT_DEADZONE      0.02f
 #define POT_RAW_MIN       40                // ADC reading at the bottom of travel
 #define POT_RAW_MAX       3900              // the ESP32-S3 ADC tops out below 4095 (read 3955 at the top)
-#define POT_SHOW_STEP     2                 // only update the displayed % on changes this big
+#define POT_SHOW_STEP     3                 // only update the displayed % on changes this big
 
 static i2s_chan_handle_t s_tx;
 static adc_oneshot_unit_handle_t s_adc;
@@ -64,12 +64,25 @@ static void adc_setup(void)
     adc_oneshot_config_channel(s_adc, POT_ADC_CHANNEL, &ch_cfg);
 }
 
-// Returns pot position 0..1, low-pass filtered
+static int cmp_int(const void *a, const void *b)
+{
+    return *(const int *)a - *(const int *)b;
+}
+
+// Returns pot position 0..1: median of a few readings (drops spikes, e.g. from the
+// 3.3 V rail dipping on loud notes), then low-pass filtered
 static float read_pot(void)
 {
     static float filtered = -1.0f;
     int raw = 2048;
-    if (s_adc) adc_oneshot_read(s_adc, POT_ADC_CHANNEL, &raw);
+    if (s_adc) {
+        int v[5];
+        for (int i = 0; i < 5; i++) {
+            if (adc_oneshot_read(s_adc, POT_ADC_CHANNEL, &v[i]) != ESP_OK) v[i] = 2048;
+        }
+        qsort(v, 5, sizeof(v[0]), cmp_int);
+        raw = v[2];
+    }
     float x = (float)(raw - POT_RAW_MIN) / (POT_RAW_MAX - POT_RAW_MIN);
     if (x < 0.0f) x = 0.0f;
     if (x > 1.0f) x = 1.0f;

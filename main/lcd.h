@@ -15,6 +15,10 @@ esp_err_t lcd_init(void);
 void lcd_fill_rect(int x, int y, int w, int h, uint16_t color);
 // Copy a block of big-endian RGB565 pixels (DMA-capable memory) to the screen
 void lcd_draw_rgb565(int x, int y, int w, int h, const uint16_t *px);
+// The same as one background transfer (at most one LVGL draw buffer): px must stay
+// untouched until lcd_wait() returns. Any other drawing waits for it first.
+void lcd_draw_rgb565_start(int x, int y, int w, int h, const uint16_t *px);
+void lcd_wait(void);
 // Draws text with a solid background; returns the width drawn in pixels
 int lcd_text(int x, int y, const char *s, uint16_t fg, uint16_t bg, int scale);
 int lcd_text_width(const char *s, int scale);

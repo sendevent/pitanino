@@ -67,6 +67,9 @@ typedef struct {
     lv_obj_t *white_label[KEYSTRIP_WHITES];
     lv_obj_t *black[KEYSTRIP_WHITES];
     lv_obj_t *mid_c;
+    lv_obj_t *edge[2], *edge_label[2];   // "◀ C2" / "C6 ▶": a key off the strip is down or next
+    uint8_t edge_shown[2];    // pitch + 1 shown there, 0 = hidden
+    int8_t key_fifths;        // the song's key, for spelling the edge chips' notes
     uint8_t low;              // first white key: a C
     bool note_colors;         // next keys in note colours (game) instead of sky
     bool dim;                 // no keyboard

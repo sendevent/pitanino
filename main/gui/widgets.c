@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "app_state.h"
+#include "notation.h"
 #include "synth.h"
 #include "gui_internal.h"
 #include "theme.h"
@@ -63,6 +64,12 @@ void status_bar_create(status_bar_t *sb, lv_obj_t *parent, const char *left, lv_
     lv_obj_set_ext_click_area(sb->wifi, 8);
     lv_obj_add_event_cb(sb->wifi, wifi_clicked, LV_EVENT_CLICKED, NULL);
     sb->vol = theme_label(sb->bar, FONT_12, COL_TEXT, "");
+    // As wide as the widest value, right-aligned: the bar's other items don't move
+    // when the number changes (Montserrat's digits are not all the same width)
+    lv_point_t size;
+    lv_text_get_size(&size, LV_SYMBOL_VOLUME_MAX " 100%", FONT_12, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+    lv_obj_set_width(sb->vol, size.x + 2);
+    lv_obj_set_style_text_align(sb->vol, LV_TEXT_ALIGN_RIGHT, 0);
     status_bar_update(sb);
 }
 
@@ -204,6 +211,16 @@ void keystrip_create(keystrip_t *ks, lv_obj_t *parent, uint8_t low)
         ks->black[i] = theme_rect(ks->box, 3 + (i + 1) * KEY_PITCH - 5, 2, BLACK_W, BLACK_H, COL_KEY_BLACK, 2);
     }
     ks->mid_c = theme_rect(ks->box, 0, 2 + WHITE_H - 3 - 2 - 4, 4, 4, COL_MID_C, LV_RADIUS_CIRCLE);
+    for (int i = 0; i < 2; i++) {
+        // Over the white keys' lower half, below the black keys (their colours stay visible)
+        lv_obj_t *e = theme_rect(ks->box, i ? 320 - 3 - 46 : 3, 2 + BLACK_H + 1, 46, 15, COL_RED, 7);
+        lv_obj_set_style_border_color(e, COL_BAR, 0);
+        lv_obj_set_style_border_width(e, 1, 0);
+        ks->edge_label[i] = theme_label(e, FONT_10, COL_BG, "");
+        lv_obj_center(ks->edge_label[i]);
+        lv_obj_add_flag(e, LV_OBJ_FLAG_HIDDEN);
+        ks->edge[i] = e;
+    }
     keystrip_set_low(ks, low);
 }
 
@@ -218,6 +235,7 @@ void keystrip_set_low(keystrip_t *ks, uint8_t low)
 {
     ks->low = (uint8_t)(low - low % 12);
     memset(ks->shown, 0, sizeof(ks->shown));
+    memset(ks->edge_shown, 0xFF, sizeof(ks->edge_shown));     // repaint the edge chips too
     static const uint8_t none[128] = {0};
     // Repaint every key in the default state, then the middle C dot
     for (int i = 0; i < KEYSTRIP_WHITES; i++) {
@@ -263,6 +281,38 @@ void keystrip_update(keystrip_t *ks, const uint8_t state[128])
     }
     if (mid_c_visible) lv_obj_remove_flag(ks->mid_c, LV_OBJ_FLAG_HIDDEN);
     else lv_obj_add_flag(ks->mid_c, LV_OBJ_FLAG_HIDDEN);
+
+    // Keys off the strip: the most telling one on each side (wrong, then held, then next)
+    static const uint8_t rank[] = {[KEY_WRONG] = 4, [KEY_HELD] = 3, [KEY_NEXT] = 2, [KEY_OTHER] = 0, [KEY_SOON] = 0};
+    int best[2] = {-1, -1}, best_rank[2] = {0, 0};
+    for (int p = 0; p < 128; p++) {
+        int side = p < ks->low ? 0 : p >= ks->low + 36 ? 1 : -1;
+        if (side < 0 || state[p] >= sizeof(rank)) continue;
+        int rk = rank[state[p]];
+        // Nearest to the strip wins among equals
+        if (rk > best_rank[side] || (rk == best_rank[side] && rk > 0 && side == 0)) {
+            best_rank[side] = rk;
+            best[side] = p;
+        }
+    }
+    for (int i = 0; i < 2; i++) {
+        uint8_t shown = best[i] < 0 ? 0 : (uint8_t)(best[i] + 1);
+        if (ks->edge_shown[i] == shown) continue;
+        ks->edge_shown[i] = shown;
+        if (!shown) {
+            lv_obj_add_flag(ks->edge[i], LV_OBJ_FLAG_HIDDEN);
+            continue;
+        }
+        int p = best[i];
+        char name[8], buf[20];
+        notation_name((uint8_t)p, ks->key_fifths, name, sizeof(name));
+        snprintf(buf, sizeof(buf), i ? "%s " LV_SYMBOL_RIGHT : LV_SYMBOL_LEFT " %s", name);
+        theme_set_text(ks->edge_label[i], buf);
+        key_state_t st = (key_state_t)state[p];
+        theme_set_color(ks->edge[i], st == KEY_WRONG ? COL_RED : st == KEY_HELD ? COL_TEAL : COL_SKY);
+        lv_obj_remove_flag(ks->edge[i], LV_OBJ_FLAG_HIDDEN);
+        lv_obj_move_foreground(ks->edge[i]);
+    }
 }
 
 // --------------------------------------------------------------------------- mascot

@@ -6,6 +6,7 @@
 // follow the practice engine: next notes blue, played green, missed red, the other
 // hand lilac. A chip above the play line names the next notes.
 
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -36,20 +37,37 @@ typedef struct {
 
 void view_update(lv_obj_t *view)
 {
-    if (view) lv_obj_invalidate(view);
+    view_common_t *c = view ? lv_obj_get_user_data(view) : NULL;
+    if (!c) return;
+    const practice_t *r = c->run;
+    if (c->px_per_tick > 0 && r) {
+        // While a key is held its bar's verdict changes with time (roll)
+        bool held = false;
+        for (int p = 0; c->held_varies && p < 128 && !held; p++) held = r->held_note[p] != 0;
+        uint32_t sig[8] = {
+            (uint32_t)(int32_t)floor(practice_position(r) * c->px_per_tick),
+            r->stats.hit, r->stats.missed + (r->stats.wrong << 16), r->stats.keys, r->stats.dur_checked,
+            r->first_pending, (uint32_t)c->no_hints | (uint32_t)(uintptr_t)c->legend << 1,
+            held ? r->now_ms / 50 + 1 : 0,
+        };
+        if (memcmp(sig, c->sig, sizeof(sig)) == 0) return;
+        memcpy(c->sig, sig, sizeof(sig));
+    }
+    lv_obj_invalidate(view);
 }
 
 void view_set_legend(lv_obj_t *view, const char *legend)
 {
     view_common_t *c = view ? lv_obj_get_user_data(view) : NULL;
     if (c) c->legend = legend;
+    if (view) lv_obj_invalidate(view);
 }
 
 void view_set_hints(lv_obj_t *view, bool on)
 {
     view_common_t *c = view ? lv_obj_get_user_data(view) : NULL;
     if (c) c->no_hints = !on;
-    view_update(view);
+    if (view) lv_obj_invalidate(view);
 }
 
 int view_next_notes(const practice_t *run, uint32_t *idx, int max)
@@ -210,9 +228,12 @@ static lv_color_t note_color(const practice_t *run, uint32_t i, bool next)
     }
 }
 
+// From whole pixels of both (as view_update's signature counts the scroll), so the
+// picture moves exactly when the signature changes
 static int note_x(int32_t pos, uint32_t tick)
 {
-    return PLAYHEAD_X + (int)(((double)(int64_t)tick - pos) * QUARTER_PX / SONG_PPQ);
+    const double ppt = (double)QUARTER_PX / SONG_PPQ;
+    return PLAYHEAD_X + (int)(floor((double)tick * ppt) - floor((double)pos * ppt));
 }
 
 static void draw_note(lv_layer_t *layer, const staff_ctx_t *c, int ox, int oy, uint32_t i, int x, lv_color_t col,
@@ -427,6 +448,7 @@ lv_obj_t *staff_view_create(lv_obj_t *parent, int x, int y, int w, int h, const 
     memset(c, 0, sizeof(*c));
     c->common.song = song;
     c->common.run = run;
+    c->common.px_per_tick = (double)QUARTER_PX / SONG_PPQ;
     for (uint32_t i = 0; i < song->n_notes; i++) {
         if (song->notes[i].staff == STAFF_BASS) c->two_staves = true;
     }
