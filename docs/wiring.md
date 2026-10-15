@@ -114,6 +114,8 @@ XPT2046) has its own 3.3 V regulator (U2) with **J1 open** (as delivered: J1 sho
 would bypass it, never use 5 V then). Its **LED** pin stays on 3V3 (it only
 switches the backlight transistor Q1); the data and touch pins are 3.3 V logic as
 before. No more dimming. Wi-Fi on the main board: to be checked with this wiring.
+On laptop power only (flashing) the display stays dark: the 5V pin isn't fed from
+USB (see IN-OUT above); the board itself runs and flashes as before.
 
 ## Debugging over Wi-Fi (spare board)
 
