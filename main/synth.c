@@ -274,13 +274,15 @@ static void note_on(uint8_t note, uint8_t vel)
     if (p->type == PATCH_SAMPLE) {
         zone = piano_find_zone(note, vel);
         if (zone == NULL) return;
-        // A struck piano string is a new sound: let the previous one on this key fade
-        // through its damper instead of cutting it off
+        // A struck piano string is a new sound: the previous one on this key fades
+        // through its damper instead of being cut off; with the pedal down the
+        // dampers are lifted, so it rings on until the pedal comes up
         for (int i = 0; i < MAX_VOICES; i++) {
             voice_t *o = &s_voices[i];
             if (o->stage != ENV_OFF && o->note == note && o->patch == p) {
                 o->key_down = false;
-                release_voice(o);
+                if (s_sustain) o->sustained = true;
+                else release_voice(o);
                 o->note = 0xFF;
             }
         }
@@ -476,7 +478,7 @@ static void render_sample_voice(voice_t *v, int n, float pitch_mult)
         frac += step;
         pos += frac >> 16;
         frac &= 0xFFFF;
-        if (pos >= loop_end) pos -= loop_len;
+        while (pos >= loop_end) pos -= loop_len;   // a step may exceed a (short) loop
         if (level < ENV_FLOOR) {
             v->stage = ENV_OFF;
             break;
@@ -597,8 +599,10 @@ void synth_render(int16_t *out, int n, float gain)
         for (int i = 0; i < chunk; i++) {
             g += g_step;
             lg += lg_step;
-            out[2 * i]     = (int16_t)(soft_clip(s_mix_l[i] * g * lg) * 32767.0f);
-            out[2 * i + 1] = (int16_t)(soft_clip(s_mix_r[i] * g * lg) * 32767.0f);
+            float l = soft_clip(s_mix_l[i] * g * lg), r = soft_clip(s_mix_r[i] * g * lg);
+            // NaN would be undefined in the cast (and stays in the limiter): silence instead
+            out[2 * i]     = (int16_t)(isnan(l) ? 0.0f : l * 32767.0f);
+            out[2 * i + 1] = (int16_t)(isnan(r) ? 0.0f : r * 32767.0f);
         }
         s_gain_smoothed = target;
         s_limit_gain = lim_new;

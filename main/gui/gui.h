@@ -17,8 +17,13 @@ void gui_post_midi(uint8_t cable, uint8_t status, uint8_t d1, uint8_t d2);
 void gui_post_key(uint32_t key);
 
 // Run fn(arg) inside the GUI task and wait for it (other tasks that need the song
-// library or settings use this, so those need no locking). False on timeout.
-bool gui_run(void (*fn)(void *arg), void *arg, uint32_t timeout_ms);
+// library or settings use this, so those need no locking).
+typedef enum {
+    GUI_RUN_DONE = 0,       // fn ran: arg may be freed
+    GUI_RUN_NOT_QUEUED,     // fn will never run: arg may be freed
+    GUI_RUN_LATE,           // queued but not run yet: it may still run, keep arg alive (leak it)
+} gui_run_t;
+gui_run_t gui_run(void (*fn)(void *arg), void *arg, uint32_t timeout_ms);
 
 // The song library changed (upload/delete): keep the chosen song, refresh lists.
 // GUI task only (call it from a gui_run function).

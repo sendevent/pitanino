@@ -205,6 +205,9 @@ int lcd_text_width(const char *s, int scale)
 // Each glyph is rendered into the scratch buffer as a 6x8 cell (with spacing) and blitted at once
 int lcd_text(int x, int y, const char *s, uint16_t fg, uint16_t bg, int scale)
 {
+    // One glyph (6 x 8 pixels, scaled, 2 bytes each) must fit the scratch buffer
+    while (scale > 1 && 6 * scale * 8 * scale * 2 > CHUNK_BYTES) scale--;
+    if (scale < 1) scale = 1;
     const int cw = 6 * scale, ch = 8 * scale;
     int x0 = x;
 

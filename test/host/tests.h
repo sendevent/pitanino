@@ -10,4 +10,7 @@ void run_history_tests(void);
 void run_touch_cal_tests(void);
 void run_builtin_song_tests(void);
 void run_i18n_tests(void);
+void run_netutil_tests(void);
+void run_pianobank_tests(void);
+void run_usbmidi_tests(void);
 void practice_tests_cleanup(void);

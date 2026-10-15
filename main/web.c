@@ -9,9 +9,11 @@
 //   POST /api/key?k=left|right|up|down|enter|esc
 //   POST /api/note?n=60&v=100   press a key (v=0 releases) as if on the keyboard
 //   POST /api/wifi              body "ssid\npassword"; applied after a restart
+//   POST /api/name              body = the player's name
 //   GET  /screenshot.bmp        the screen as a BMP
 //
-// Library and settings calls run inside the GUI task (gui_run), never here.
+// Library and settings calls run inside the GUI task (gui_run), never here. Errors
+// are JSON too ({"ok":false,"error":...}), so the page can always show them.
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -28,11 +30,15 @@
 #include "gui.h"
 #include "lvgl.h"
 #include "web.h"
+#include "netutil.h"
+#include "esp_timer.h"
 
 static const char *TAG = "WEB";
 
 #define UPLOAD_MAX   (256 * 1024)
 #define CALL_TIMEOUT 10000
+#define RECV_TIMEOUTS 5            // receive timeouts in a row before a request is dropped
+#define WEB_NOTE_MAX_MS 4000       // a web test key still down this long is released
 
 extern const char web_page_html[];   // web_page.c
 
@@ -45,17 +51,6 @@ static bool query(httpd_req_t *req, const char *key, char *out, size_t len)
     return httpd_query_key_value(q, key, out, len) == ESP_OK;
 }
 
-// State-changing requests must carry X-Pyt: 1. The page adds it; a foreign web page in
-// the same browser cannot send custom headers to us (no CORS), so it can't make the
-// device delete songs or change Wi-Fi behind the user's back.
-static bool from_our_page(httpd_req_t *req)
-{
-    char v[4];
-    if (httpd_req_get_hdr_value_str(req, "X-Pyt", v, sizeof(v)) == ESP_OK && strcmp(v, "1") == 0) return true;
-    httpd_resp_send_err(req, HTTPD_403_FORBIDDEN, "missing X-Pyt header");
-    return false;
-}
-
 static esp_err_t send_json(httpd_req_t *req, const char *json)
 {
     httpd_resp_set_type(req, "application/json");
@@ -63,22 +58,60 @@ static esp_err_t send_json(httpd_req_t *req, const char *json)
     return httpd_resp_sendstr(req, json);
 }
 
-// Escape a string for JSON (quotes, backslash, control characters)
+// {"ok":false,"error":"..."} with an HTTP status
+static esp_err_t send_error(httpd_req_t *req, const char *status, const char *msg)
+{
+    char m[120], json[160];
+    nu_json_str(m, sizeof(m), msg);
+    snprintf(json, sizeof(json), "{\"ok\":false,\"error\":\"%s\"}", m);
+    httpd_resp_set_status(req, status);
+    send_json(req, json);
+    return ESP_FAIL;
+}
+
 static void json_str(char *out, size_t len, const char *s)
 {
-    size_t o = 0;
-    for (; *s && o + 7 < len; s++) {
-        unsigned char c = (unsigned char)*s;
-        if (c == '"' || c == '\\') {
-            out[o++] = '\\';
-            out[o++] = (char)c;
-        } else if (c < 0x20) {
-            o += snprintf(out + o, len - o, "\\u%04x", c);
-        } else {
-            out[o++] = (char)c;
-        }
+    nu_json_str(out, len, s);
+}
+
+// Requests must be addressed to our IP: a page on a foreign name that was made to
+// point here (DNS rebinding) is refused, even though it could send our headers
+static bool host_ok(httpd_req_t *req)
+{
+    char host[64];
+    if (httpd_req_get_hdr_value_str(req, "Host", host, sizeof(host)) == ESP_OK &&
+        nu_host_allowed(host, g_state.wifi_ip)) {
+        return true;
     }
-    out[o] = '\0';
+    send_error(req, "403 Forbidden", "wrong host");
+    return false;
+}
+
+// State-changing requests must carry X-Pyt: 1. The page adds it; a foreign web page in
+// the same browser cannot send custom headers to us (no CORS), so it can't make the
+// device delete songs or change Wi-Fi behind the user's back.
+static bool from_our_page(httpd_req_t *req)
+{
+    if (!host_ok(req)) return false;
+    char v[4];
+    if (httpd_req_get_hdr_value_str(req, "X-Pyt", v, sizeof(v)) == ESP_OK && strcmp(v, "1") == 0) return true;
+    send_error(req, "403 Forbidden", "missing X-Pyt header");
+    return false;
+}
+
+// The whole body into buf (len bytes); false if the sender stalls or the connection drops
+static bool recv_all(httpd_req_t *req, char *buf, size_t len)
+{
+    size_t got = 0;
+    int timeouts = 0;
+    while (got < len) {
+        int n = httpd_req_recv(req, buf + got, len - got);
+        if (n == HTTPD_SOCK_ERR_TIMEOUT && ++timeouts < RECV_TIMEOUTS) continue;
+        if (n <= 0) return false;
+        timeouts = 0;
+        got += (size_t)n;
+    }
+    return true;
 }
 
 // --------------------------------------------------------------------------- songs
@@ -100,9 +133,10 @@ static void list_songs_job(void *arg)
         json_str(name, sizeof(name), e->name);
         o += snprintf(j->buf + o, j->cap - o,
                       "%s{\"name\":\"%s\",\"title\":\"%s\",\"builtin\":%s,\"hands\":%d,\"meter\":\"%d/%d\","
-                      "\"bpm\":%d,\"notes\":%d,\"best\":[%d,%d,%d,%d]}",
+                      "\"bpm\":%d,\"notes\":%d,\"best\":[%d,%d,%d,%d],\"game\":[%d,%d,%d]}",
                       i ? "," : "", name, title, e->builtin ? "true" : "false", e->two_hands ? 2 : 1, e->ts_num,
-                      e->ts_den, e->bpm, e->n_notes, e->best[0], e->best[1], e->best[2], e->best[3]);
+                      e->ts_den, e->bpm, e->n_notes, e->best[0], e->best[1], e->best[2], e->best[3], e->game_best[0],
+                      e->game_best[1], e->game_best[2]);
     }
     snprintf(j->buf + o, j->cap - o, "]}");
     j->len = strlen(j->buf);
@@ -110,20 +144,28 @@ static void list_songs_job(void *arg)
 
 static esp_err_t songs_get(httpd_req_t *req)
 {
+    if (!host_ok(req)) return ESP_FAIL;
     json_job_t *j = calloc(1, sizeof(*j));
-    if (!j) return httpd_resp_send_500(req);
+    if (!j) return send_error(req, "500 Internal Server Error", "out of memory");
     j->cap = 24 * 1024;
     j->buf = heap_caps_malloc(j->cap, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
     if (!j->buf) {
         free(j);
-        return httpd_resp_send_500(req);
+        return send_error(req, "500 Internal Server Error", "out of memory");
     }
     j->buf[0] = '\0';
-    if (!gui_run(list_songs_job, j, CALL_TIMEOUT)) return httpd_resp_send_500(req);   // j leaks: GUI may still use it
-    esp_err_t r = send_json(req, j->buf);
+    gui_run_t r = gui_run(list_songs_job, j, CALL_TIMEOUT);
+    if (r != GUI_RUN_DONE) {
+        if (r == GUI_RUN_NOT_QUEUED) {      // late: the GUI may still use j, so it stays
+            free(j->buf);
+            free(j);
+        }
+        return send_error(req, "503 Service Unavailable", "busy, try again");
+    }
+    esp_err_t res = send_json(req, j->buf);
     free(j->buf);
     free(j);
-    return r;
+    return res;
 }
 
 typedef struct {
@@ -145,31 +187,34 @@ static esp_err_t songs_post(httpd_req_t *req)
 {
     if (!from_our_page(req)) return ESP_FAIL;
     upload_job_t *j = calloc(1, sizeof(*j));
-    if (!j) return httpd_resp_send_500(req);
-    if (!query(req, "name", j->name, sizeof(j->name)) || req->content_len == 0 || req->content_len > UPLOAD_MAX) {
+    if (!j) return send_error(req, "500 Internal Server Error", "out of memory");
+    if (!query(req, "name", j->name, sizeof(j->name)) || !nu_song_name_valid(j->name, sizeof(j->name))) {
         free(j);
-        httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "need ?name=song.abc and a body up to 256 KB");
-        return ESP_FAIL;
+        return send_error(req, "400 Bad Request", "file name: letters, digits, - _ . up to 39, .abc or .mid");
+    }
+    if (req->content_len == 0 || req->content_len > UPLOAD_MAX) {
+        free(j);
+        return send_error(req, "400 Bad Request", "the file must be 1 byte to 256 KB");
     }
     j->len = req->content_len;
     j->data = heap_caps_malloc(j->len, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
     if (!j->data) {
         free(j);
-        return httpd_resp_send_500(req);
+        return send_error(req, "500 Internal Server Error", "out of memory");
     }
-    size_t got = 0;
-    int timeouts = 0;
-    while (got < j->len) {
-        int n = httpd_req_recv(req, (char *)j->data + got, j->len - got);
-        if (n == HTTPD_SOCK_ERR_TIMEOUT && ++timeouts < 5) continue;
-        if (n <= 0) {
+    if (!recv_all(req, (char *)j->data, j->len)) {
+        free(j->data);
+        free(j);
+        return ESP_FAIL;                    // the connection is gone: nobody to answer
+    }
+    gui_run_t r = gui_run(upload_job, j, CALL_TIMEOUT);
+    if (r != GUI_RUN_DONE) {
+        if (r == GUI_RUN_NOT_QUEUED) {
             free(j->data);
             free(j);
-            return ESP_FAIL;
         }
-        got += n;
+        return send_error(req, "503 Service Unavailable", "busy, try again");
     }
-    if (!gui_run(upload_job, j, CALL_TIMEOUT)) return httpd_resp_send_500(req);
     char msg[160];
     if (j->result == SONG_OK) {
         snprintf(msg, sizeof(msg), "{\"ok\":true}");
@@ -199,16 +244,20 @@ static esp_err_t songs_delete(httpd_req_t *req)
 {
     if (!from_our_page(req)) return ESP_FAIL;
     delete_job_t *j = calloc(1, sizeof(*j));
-    if (!j) return httpd_resp_send_500(req);
+    if (!j) return send_error(req, "500 Internal Server Error", "out of memory");
     if (!query(req, "name", j->name, sizeof(j->name))) {
         free(j);
-        httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "need ?name=");
-        return ESP_FAIL;
+        return send_error(req, "400 Bad Request", "need ?name=");
     }
-    if (!gui_run(delete_job, j, CALL_TIMEOUT)) return httpd_resp_send_500(req);
-    esp_err_t r = send_json(req, j->result == ESP_OK ? "{\"ok\":true}" : "{\"ok\":false}");
+    gui_run_t r = gui_run(delete_job, j, CALL_TIMEOUT);
+    if (r != GUI_RUN_DONE) {
+        if (r == GUI_RUN_NOT_QUEUED) free(j);
+        return send_error(req, "503 Service Unavailable", "busy, try again");
+    }
+    esp_err_t res = j->result == ESP_OK ? send_json(req, "{\"ok\":true}")
+                                        : send_error(req, "400 Bad Request", "cannot delete that song");
     free(j);
-    return r;
+    return res;
 }
 
 // --------------------------------------------------------------------------- state, keys, notes
@@ -220,19 +269,29 @@ static void name_get_job(void *arg)
 
 static esp_err_t state_get(httpd_req_t *req)
 {
-    char dev[96], name[40], json[380];
+    if (!host_ok(req)) return ESP_FAIL;
+    char dev[96], name[40], ssid[70], json[460];
     json_str(dev, sizeof(dev), g_state.usb_state == USB_STATE_CONNECTED ? g_state.device_name : "");
     // Settings belong to the GUI task: copy the name there (heap: a late job must not
     // write into this stack frame)
     char *raw = calloc(1, sizeof(library_settings()->name));
-    if (raw && !gui_run(name_get_job, raw, CALL_TIMEOUT)) raw = NULL;   // leaked on timeout
+    if (raw) {
+        gui_run_t r = gui_run(name_get_job, raw, CALL_TIMEOUT);
+        if (r == GUI_RUN_NOT_QUEUED) {
+            free(raw);
+            raw = NULL;
+        } else if (r == GUI_RUN_LATE) {
+            raw = NULL;                     // leaked: the GUI may still write into it
+        }
+    }
     json_str(name, sizeof(name), raw ? raw : "");
+    json_str(ssid, sizeof(ssid), g_state.wifi_ssid);
     free(raw);
     snprintf(json, sizeof(json),
              "{\"keyboard\":\"%s\",\"instrument\":\"%s\",\"volume\":%d,\"slider\":%d,\"cpu\":%d,\"voices\":%d,"
-             "\"wifi\":\"%s\",\"name\":\"%s\",\"free_heap\":%u}",
+             "\"wifi\":\"%s\",\"ssid\":\"%s\",\"name\":\"%s\",\"free_heap\":%u}",
              dev, synth_patch_name(g_state.instrument), g_state.volume_pct, g_state.slider_pct, g_state.cpu_pct,
-             g_state.active_voices, g_state.wifi_ip, name, (unsigned)esp_get_free_heap_size());
+             g_state.active_voices, g_state.wifi_ip, ssid, name, (unsigned)esp_get_free_heap_size());
     return send_json(req, json);
 }
 
@@ -252,8 +311,29 @@ static esp_err_t key_post(httpd_req_t *req)
             }
         }
     }
-    httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "k=left|right|up|down|enter|esc|next|prev");
-    return ESP_FAIL;
+    return send_error(req, "400 Bad Request", "k=left|right|up|down|enter|esc|next|prev");
+}
+
+// Test keys of the page: their note-offs are separate requests that can get lost or
+// overtaken, so a note still down after WEB_NOTE_MAX_MS is released here
+static nu_held_t s_held;
+static portMUX_TYPE s_held_lock = portMUX_INITIALIZER_UNLOCKED;
+static esp_timer_handle_t s_held_timer;
+
+static void web_note(uint8_t note, uint8_t vel)
+{
+    uint8_t status = vel ? 0x90 : 0x80;
+    midi_post(status, note, vel);
+    gui_post_midi(0, status, note, vel);
+}
+
+static void held_check(void *arg)
+{
+    uint8_t out[128];
+    portENTER_CRITICAL(&s_held_lock);
+    int n = nu_held_expired(&s_held, (uint32_t)(esp_timer_get_time() / 1000), WEB_NOTE_MAX_MS, out);
+    portEXIT_CRITICAL(&s_held_lock);
+    for (int i = 0; i < n; i++) web_note(out[i], 0);
 }
 
 static esp_err_t note_post(httpd_req_t *req)
@@ -261,19 +341,19 @@ static esp_err_t note_post(httpd_req_t *req)
     if (!from_our_page(req)) return ESP_FAIL;
     char n[8], v[8] = "100";
     if (!query(req, "n", n, sizeof(n))) {
-        httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "n=<0..127>&v=<0..127>");
-        return ESP_FAIL;
+        return send_error(req, "400 Bad Request", "n=<0..127>&v=<0..127>");
     }
     query(req, "v", v, sizeof(v));
     int note = atoi(n), vel = atoi(v);
     if (note < 0 || note > 127 || vel < 0 || vel > 127) {
-        httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "out of range");
-        return ESP_FAIL;
+        return send_error(req, "400 Bad Request", "out of range");
     }
     // Exactly what a keyboard key does: sound + practice engine
-    uint8_t status = vel ? 0x90 : 0x80;
-    midi_post(status, (uint8_t)note, (uint8_t)vel);
-    gui_post_midi(0, status, (uint8_t)note, (uint8_t)vel);
+    portENTER_CRITICAL(&s_held_lock);
+    if (vel) nu_held_on(&s_held, (uint8_t)note, (uint32_t)(esp_timer_get_time() / 1000));
+    else nu_held_off(&s_held, (uint8_t)note);
+    portEXIT_CRITICAL(&s_held_lock);
+    web_note((uint8_t)note, (uint8_t)vel);
     return send_json(req, "{\"ok\":true}");
 }
 
@@ -281,6 +361,7 @@ static esp_err_t note_post(httpd_req_t *req)
 
 typedef struct {
     char ssid[33], pass[65];
+    esp_err_t result;
 } wifi_job_t;
 
 static void wifi_job(void *arg)
@@ -289,82 +370,87 @@ static void wifi_job(void *arg)
     app_settings_t s = *library_settings();
     strlcpy(s.wifi_ssid, j->ssid, sizeof(s.wifi_ssid));
     strlcpy(s.wifi_pass, j->pass, sizeof(s.wifi_pass));
-    library_settings_save(&s);
+    j->result = library_settings_save(&s);
 }
 
 static esp_err_t wifi_post(httpd_req_t *req)
 {
     if (!from_our_page(req)) return ESP_FAIL;
-    char body[100] = {0};
-    size_t got = 0;
-    if (req->content_len >= sizeof(body)) got = SIZE_MAX;
-    while (got < req->content_len) {
-        int n = httpd_req_recv(req, body + got, req->content_len - got);
-        if (n == HTTPD_SOCK_ERR_TIMEOUT) continue;
-        if (n <= 0) {
-            got = SIZE_MAX;
-            break;
-        }
-        got += n;
-    }
-    char *nl = got != SIZE_MAX ? strchr(body, '\n') : NULL;
-    if (!nl || nl - body > 32 || strlen(nl + 1) > 64) {
-        httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "body: ssid\\npassword");
-        return ESP_FAIL;
-    }
+    char body[100];
+    if (req->content_len >= sizeof(body)) return send_error(req, "400 Bad Request", "too long");
+    if (!recv_all(req, body, req->content_len)) return ESP_FAIL;
     wifi_job_t *j = calloc(1, sizeof(*j));
-    if (!j) return httpd_resp_send_500(req);
-    memcpy(j->ssid, body, nl - body);
-    strlcpy(j->pass, nl + 1, sizeof(j->pass));
-    if (!gui_run(wifi_job, j, CALL_TIMEOUT)) return httpd_resp_send_500(req);
+    if (!j) return send_error(req, "500 Internal Server Error", "out of memory");
+    if (!nu_parse_wifi_body(body, req->content_len, j->ssid, j->pass)) {
+        free(j);
+        return send_error(req, "400 Bad Request", "name 1-32 characters, password empty or 8-64");
+    }
+    gui_run_t r = gui_run(wifi_job, j, CALL_TIMEOUT);
+    if (r != GUI_RUN_DONE) {
+        if (r == GUI_RUN_NOT_QUEUED) free(j);
+        return send_error(req, "503 Service Unavailable", "busy, try again");
+    }
+    esp_err_t res = j->result == ESP_OK
+                        ? send_json(req, "{\"ok\":true,\"note\":\"restart the instrument to use the new network\"}")
+                        : send_error(req, "500 Internal Server Error", "could not save");
     free(j);
-    return send_json(req, "{\"ok\":true,\"note\":\"restart the instrument to use the new network\"}");
+    return res;
+}
+
+static esp_err_t restart_post(httpd_req_t *req)
+{
+    if (!from_our_page(req)) return ESP_FAIL;
+    send_json(req, "{\"ok\":true}");
+    vTaskDelay(pdMS_TO_TICKS(300));
+    esp_restart();
+    return ESP_OK;
 }
 
 // --------------------------------------------------------------------------- player name
 
+typedef struct {
+    char name[17];
+    esp_err_t result;
+} name_job_t;
+
 static void name_job(void *arg)
 {
+    name_job_t *j = arg;
     app_settings_t s = *library_settings();
-    strlcpy(s.name, arg, sizeof(s.name));
-    library_settings_save(&s);
+    strlcpy(s.name, j->name, sizeof(s.name));
+    j->result = library_settings_save(&s);
     gui_library_changed();             // redraws the home screen's greeting
 }
 
 static esp_err_t name_post(httpd_req_t *req)
 {
     if (!from_our_page(req)) return ESP_FAIL;
-    char body[sizeof(library_settings()->name)] = {0};
-    size_t got = 0;
-    if (req->content_len >= sizeof(body)) got = SIZE_MAX;
-    while (got < req->content_len) {
-        int n = httpd_req_recv(req, body + got, req->content_len - got);
-        if (n == HTTPD_SOCK_ERR_TIMEOUT) continue;
-        if (n <= 0) {
-            got = SIZE_MAX;
-            break;
-        }
-        got += n;
+    char body[17];
+    if (req->content_len >= sizeof(body)) return send_error(req, "400 Bad Request", "name: up to 16 Latin letters");
+    if (!recv_all(req, body, req->content_len)) return ESP_FAIL;
+    // An empty name clears it; otherwise what the screen font and the history can keep
+    if (req->content_len > 0 && !nu_name_valid(body, req->content_len)) {
+        return send_error(req, "400 Bad Request", "name: up to 16 Latin letters");
     }
-    // The screen font has Latin letters only: refuse what it cannot show
-    bool ok = got != SIZE_MAX;
-    for (size_t i = 0; ok && body[i]; i++) ok = body[i] >= 0x20 && body[i] < 0x7F;
-    if (!ok) {
-        httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "name: up to 16 Latin letters");
-        return ESP_FAIL;
+    name_job_t *j = calloc(1, sizeof(*j));
+    if (!j) return send_error(req, "500 Internal Server Error", "out of memory");
+    memcpy(j->name, body, req->content_len);
+    gui_run_t r = gui_run(name_job, j, CALL_TIMEOUT);
+    if (r != GUI_RUN_DONE) {
+        if (r == GUI_RUN_NOT_QUEUED) free(j);
+        return send_error(req, "503 Service Unavailable", "busy, try again");
     }
-    // On the heap: after a timeout the GUI task may still run the job later (then it leaks)
-    char *copy = strdup(body);
-    if (!copy) return httpd_resp_send_500(req);
-    if (!gui_run(name_job, copy, CALL_TIMEOUT)) return httpd_resp_send_500(req);
-    free(copy);
-    return send_json(req, "{\"ok\":true}");
+    esp_err_t res = j->result == ESP_OK ? send_json(req, "{\"ok\":true}")
+                                        : send_error(req, "500 Internal Server Error", "could not save");
+    free(j);
+    return res;
 }
 
 // --------------------------------------------------------------------------- screenshot
 
 static esp_err_t screenshot_get(httpd_req_t *req)
 {
+    if (!host_ok(req)) return ESP_FAIL;
     uint16_t *px = gui_screenshot(2000);
     if (!px) return httpd_resp_send_500(req);
     // 16-bit BMP with RGB565 bit masks, rows top-down (negative height)
@@ -399,6 +485,7 @@ static esp_err_t screenshot_get(httpd_req_t *req)
 
 static esp_err_t page_get(httpd_req_t *req)
 {
+    if (!host_ok(req)) return ESP_FAIL;
     httpd_resp_set_type(req, "text/html; charset=utf-8");
     return httpd_resp_sendstr(req, web_page_html);
 }
@@ -431,8 +518,11 @@ void web_start(void)
         {.uri = "/api/note", .method = HTTP_POST, .handler = note_post},
         {.uri = "/api/wifi", .method = HTTP_POST, .handler = wifi_post},
         {.uri = "/api/name", .method = HTTP_POST, .handler = name_post},
+        {.uri = "/api/restart", .method = HTTP_POST, .handler = restart_post},
         {.uri = "/screenshot.bmp", .method = HTTP_GET, .handler = screenshot_get},
     };
     for (size_t i = 0; i < sizeof(uris) / sizeof(uris[0]); i++) httpd_register_uri_handler(server, &uris[i]);
+    const esp_timer_create_args_t ta = {.callback = held_check, .name = "web_keys"};
+    if (esp_timer_create(&ta, &s_held_timer) == ESP_OK) esp_timer_start_periodic(s_held_timer, 1000 * 1000);
     ESP_LOGI(TAG, "web page on port 80");
 }

@@ -80,6 +80,10 @@ bool library_storage_info(size_t *total, size_t *used);
 // Settings
 const app_settings_t *library_settings(void);
 esp_err_t library_settings_save(const app_settings_t *s);
+// The same in RAM only, written by library_settings_flush() (a flash write stalls the
+// audio: nothing is written while a song plays)
+void library_settings_save_later(const app_settings_t *s);
+esp_err_t library_settings_flush(void);
 
 // Key hints on the key strip, per practice mode (bit 1 << mode). Kept apart from
 // app_settings_t (own NVS key) so adding them did not reset the other settings.

@@ -40,10 +40,11 @@ void app_main(void)
 {
     setenv("TZ", APP_TZ, 1);    // local days for the practice history
     tzset();
+    // The MIDI queue first: the web page's test keys post to it as soon as Wi-Fi is up
+    g_midi_queue = xQueueCreate(256, sizeof(midi_msg_t));
     library_init();             // settings (NVS), songs, history; first: Wi-Fi reads its settings
     net_log_start();            // Wi-Fi log, web page and updates, if a network is configured
     ESP_LOGI(TAG, "Pytanyano starting");
-    g_midi_queue = xQueueCreate(256, sizeof(midi_msg_t));
 
     ESP_ERROR_CHECK(audio_out_start());
     gui_start();                // display failure is not fatal
@@ -52,7 +53,7 @@ void app_main(void)
 #if CONFIG_PYT_SAMPLE_BENCH
     bench_start();
 #endif
-    // Got this far: tell the bootloader this firmware works, so an update that
-    // crashes on start rolls back to the previous one instead
-    esp_ota_mark_app_valid_cancel_rollback();
+    // Got this far: the firmware is marked good (with Wi-Fi: once it is connected), so
+    // an update that crashes on start, or loses Wi-Fi, rolls back on the next reset
+    net_log_boot_done();
 }

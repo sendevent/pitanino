@@ -19,6 +19,7 @@
 #include "usb/usb_host.h"
 
 #include "usb_midi_host.h"
+#include "usbmidi.h"
 #include "midi.h"
 #include "app_state.h"
 #include "synth.h"
@@ -60,26 +61,26 @@ static void all_notes_off(void)
     for (int ch = 0; ch < 16; ch++) {
         midi_post(0xB0 | ch, 64, 0);    // sustain off
         midi_post(0xB0 | ch, 123, 0);   // all notes off
+        midi_post(0xB0 | ch, 121, 0);   // reset controllers: no bend or vibrato left over
     }
 }
 
 static void handle_packet(const uint8_t *p)
 {
-    uint8_t cable = p[0] >> 4;
-    uint8_t cin = p[0] & 0x0F;
-    // Channel voice messages only (CIN 0x8..0xE); sysex/realtime are ignored for now
-    if (cin < 0x8 || cin > 0xE) return;
+    // Channel voice messages only, checked and masked to 7 bits (usbmidi.c)
+    um_msg_t m;
+    if (!um_packet(p, &m)) return;
     // Cable 0 carries the keys, wheels, slider and pedal. The Keystation sends its
     // transport and arrow buttons on cable 1 ("Virtual Port 2", MIDI/Mackie/HUI);
     // in Mackie mode those are note-ons, so they must not reach the synth: the GUI
     // uses them for navigation.
     // The GUI needs key presses (and the buttons on cable 1), not wheel or aftertouch
     // streams that could crowd note-offs out of its queue
-    uint8_t type = p[1] & 0xF0;
-    if (cable != 0 || type == 0x80 || type == 0x90) gui_post_midi(cable, p[1], p[2], p[3]);
-    if (cable != 0) return;
+    uint8_t type = m.status & 0xF0;
+    if (m.cable != 0 || type == 0x80 || type == 0x90) gui_post_midi(m.cable, m.status, m.d1, m.d2);
+    if (m.cable != 0) return;
     g_state.midi_count++;
-    midi_post(p[1], p[2], p[3]);
+    midi_post(m.status, m.d1, m.d2);
 }
 
 static void submit_in(void)
@@ -145,46 +146,15 @@ static void copy_product_name(usb_device_handle_t dev)
     if (usb_host_device_info(dev, &info) != ESP_OK || info.str_desc_product == NULL) return;
 
     const usb_str_desc_t *s = info.str_desc_product;
-    int n = (s->bLength - 2) / 2;
-    if (n > (int)sizeof(g_state.device_name) - 1) n = sizeof(g_state.device_name) - 1;
-    for (int i = 0; i < n; i++) {
-        uint16_t c = s->wData[i];
-        g_state.device_name[i] = (c >= 0x20 && c < 0x7F) ? (char)c : '?';
-    }
-    g_state.device_name[n] = '\0';
+    um_product_name((const uint8_t *)s, s->bLength, g_state.device_name, sizeof(g_state.device_name));
+    if (!g_state.device_name[0]) strcpy(g_state.device_name, "USB MIDI");
 }
 
 // Walk the configuration descriptor looking for a MIDIStreaming interface with a bulk IN endpoint.
 static bool find_midi_interface(const usb_config_desc_t *cfg, uint8_t *intf_num, uint8_t *alt,
                                 uint8_t *ep_addr, uint16_t *ep_mps)
 {
-    const uint8_t *p = (const uint8_t *)cfg;
-    const uint8_t *end = p + cfg->wTotalLength;
-    bool in_midi_intf = false;
-
-    while (p + 2 <= end && p[0] >= 2) {
-        uint8_t len = p[0], type = p[1];
-        if (type == USB_B_DESCRIPTOR_TYPE_INTERFACE) {
-            const usb_intf_desc_t *intf = (const usb_intf_desc_t *)p;
-            in_midi_intf = intf->bInterfaceClass == USB_CLASS_AUDIO &&
-                           intf->bInterfaceSubClass == USB_SUBCLASS_MIDISTREAM;
-            if (in_midi_intf) {
-                *intf_num = intf->bInterfaceNumber;
-                *alt = intf->bAlternateSetting;
-            }
-        } else if (type == USB_B_DESCRIPTOR_TYPE_ENDPOINT && in_midi_intf && len >= 7) {
-            const usb_ep_desc_t *ep = (const usb_ep_desc_t *)p;
-            bool is_in = ep->bEndpointAddress & 0x80;
-            bool is_bulk = (ep->bmAttributes & 0x03) == USB_BM_ATTRIBUTES_XFER_BULK;
-            if (is_in && is_bulk) {
-                *ep_addr = ep->bEndpointAddress;
-                *ep_mps = ep->wMaxPacketSize & 0x7FF;
-                return true;
-            }
-        }
-        p += len;
-    }
-    return false;
+    return um_find_midi_in((const uint8_t *)cfg, cfg->wTotalLength, intf_num, alt, ep_addr, ep_mps);
 }
 
 static void open_new_device(uint8_t addr)
@@ -258,8 +228,11 @@ static void open_new_device(uint8_t addr)
     submit_in();
 }
 
+static TickType_t s_last_event;      // client task only (the callback runs in it)
+
 static void client_event_cb(const usb_host_client_event_msg_t *msg, void *arg)
 {
+    s_last_event = xTaskGetTickCount();   // something is happening: no re-arm right now
     switch (msg->event) {
     case USB_HOST_CLIENT_EVENT_NEW_DEV:
         open_new_device(msg->new_dev.address);
@@ -307,7 +280,7 @@ static void client_task(void *arg)
 {
     usb_host_client_config_t cfg = {
         .is_synchronous = false,
-        .max_num_event_msg = 5,
+        .max_num_event_msg = 16,        // a lost "device gone" would leave the keyboard dead
         .async = {
             .client_event_callback = client_event_cb,
             .callback_arg = NULL,
@@ -339,6 +312,8 @@ static void client_task(void *arg)
         // port so a connected keyboard gets another attempt: every few seconds when nothing
         // enumerated, or less often when something did (a hub that may be slow to report
         // its ports, or a keyboard behind a hub whose enumeration failed).
+        // A device that just arrived or left is still enumerating: wait a full period
+        if ((int32_t)(s_last_event - last_retry) > 0) last_retry = s_last_event;
         usb_host_lib_info_t info;
         TickType_t since = xTaskGetTickCount() - last_retry;
         if (s_midi.dev == NULL && s_other_dev == NULL &&

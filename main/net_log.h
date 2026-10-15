@@ -3,3 +3,7 @@
 // Debug only: join Wi-Fi and serve the log over TCP.
 // Does nothing when CONFIG_PYT_WIFI_SSID is empty.
 void net_log_start(void);
+
+// The boot finished (GUI, audio, USB up): with Wi-Fi off the running firmware is
+// marked good now; with Wi-Fi, once it has an address (see net_log.c)
+void net_log_boot_done(void);

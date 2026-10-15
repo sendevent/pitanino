@@ -30,6 +30,8 @@
 #include "app_state.h"
 #include "library.h"
 #include "web.h"
+#include "netutil.h"
+#include "esp_timer.h"
 
 static const char *TAG = "NETLOG";
 
@@ -114,6 +116,12 @@ static void server_task(void *arg)
         if (fresh >= 0) {
             if (client >= 0) close(client);
             client = fresh;
+            // A client that stops reading (a sleeping laptop) must not block this task:
+            // sends time out, and dead peers are noticed by keepalive
+            struct timeval tv = {.tv_sec = 2};
+            setsockopt(client, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
+            int on = 1;
+            setsockopt(client, SOL_SOCKET, SO_KEEPALIVE, &on, sizeof(on));
             pos = 0;   // start from the oldest buffered line
         }
         if (client < 0) {
@@ -136,13 +144,13 @@ static void server_task(void *arg)
 #define OTA_MAX_TIMEOUTS 10     // consecutive receive timeouts before giving up
 
 // Uploads need the token from sdkconfig.secrets (CONFIG_PYT_OTA_TOKEN) in an
-// X-Pyt-Token header, so not everyone on the LAN can replace the firmware
+// X-Pyt-Token header, so not everyone on the LAN can replace the firmware. Without a
+// token the update server does not run at all.
 static bool ota_authorized(httpd_req_t *req)
 {
-    if (strlen(CONFIG_PYT_OTA_TOKEN) == 0) return true;
-    char got[64];
+    char got[128];
     if (httpd_req_get_hdr_value_str(req, "X-Pyt-Token", got, sizeof(got)) != ESP_OK) return false;
-    return strcmp(got, CONFIG_PYT_OTA_TOKEN) == 0;
+    return nu_token_equal(got, CONFIG_PYT_OTA_TOKEN);
 }
 
 static esp_err_t ota_post(httpd_req_t *req)
@@ -186,6 +194,10 @@ static esp_err_t ota_post(httpd_req_t *req)
 
 static void start_ota_server(void)
 {
+    if (strlen(CONFIG_PYT_OTA_TOKEN) == 0) {
+        ESP_LOGW(TAG, "no OTA token (sdkconfig.secrets): updates over Wi-Fi are off");
+        return;
+    }
     httpd_config_t cfg = HTTPD_DEFAULT_CONFIG();
     cfg.server_port = 8080;
     cfg.ctrl_port = 32769;
@@ -198,15 +210,53 @@ static void start_ota_server(void)
     httpd_register_uri_handler(server, &ota);
 }
 
+// Reconnecting: right away at first, then backing off up to a minute (a wrong
+// password must not keep the radio busy, and its current peaks are what browns out
+// a weak supply)
+static int s_failures;
+static esp_timer_handle_t s_retry;
+static bool s_boot_done, s_got_ip;
+
+static void retry_cb(void *arg)
+{
+    esp_wifi_connect();
+}
+
+// An update installed over Wi-Fi counts as good once the boot finished and Wi-Fi works
+// again (so the next update can come the same way); until then a reset rolls back
+static void mark_valid_if_ready(void)
+{
+    if (s_boot_done && s_got_ip) esp_ota_mark_app_valid_cancel_rollback();
+}
+
+void net_log_boot_done(void)
+{
+    s_boot_done = true;
+    if (g_state.wifi_state == WIFI_STATE_OFF || g_state.wifi_state == WIFI_STATE_SKIPPED) {
+        esp_ota_mark_app_valid_cancel_rollback();     // no Wi-Fi this boot: nothing to wait for
+    } else {
+        mark_valid_if_ready();
+    }
+}
+
 static void on_wifi_event(void *arg, esp_event_base_t base, int32_t id, void *data)
 {
-    if (base == WIFI_EVENT && (id == WIFI_EVENT_STA_START || id == WIFI_EVENT_STA_DISCONNECTED)) {
+    if (base == WIFI_EVENT && id == WIFI_EVENT_STA_START) {
         g_state.wifi_state = WIFI_STATE_CONNECTING;
+        esp_wifi_connect();
+    } else if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
+        g_state.wifi_state = WIFI_STATE_CONNECTING;
+        g_state.wifi_ip[0] = '\0';                   // no longer reachable there
+        uint32_t ms = nu_backoff_ms(s_failures++);
+        if (s_retry && esp_timer_start_once(s_retry, (uint64_t)ms * 1000) == ESP_OK) return;
         esp_wifi_connect();
     } else if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP) {
         const ip_event_got_ip_t *ev = data;
         snprintf(g_state.wifi_ip, sizeof(g_state.wifi_ip), IPSTR, IP2STR(&ev->ip_info.ip));
         g_state.wifi_state = WIFI_STATE_UP;
+        s_failures = 0;
+        s_got_ip = true;
+        mark_valid_if_ready();
         // The clock (for the practice history's days); synced in the background
         static bool sntp_started;
         if (!sntp_started) {
@@ -248,13 +298,23 @@ void net_log_start(void)
     esp_event_handler_register(WIFI_EVENT, ESP_EVENT_ANY_ID, on_wifi_event, NULL);
     esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, on_wifi_event, NULL);
 
+    // These fields need no terminating NUL: a 32-byte SSID or a 64-digit key fits whole
     wifi_config_t cfg = {0};
-    strlcpy((char *)cfg.sta.ssid, ssid, sizeof(cfg.sta.ssid));
-    strlcpy((char *)cfg.sta.password, pass, sizeof(cfg.sta.password));
-    ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
-    ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_STA, &cfg));
+    memcpy(cfg.sta.ssid, ssid, strnlen(ssid, sizeof(cfg.sta.ssid)));
+    memcpy(cfg.sta.password, pass, strnlen(pass, sizeof(cfg.sta.password)));
+    const esp_timer_create_args_t ta = {.callback = retry_cb, .name = "wifi_retry"};
+    esp_timer_create(&ta, &s_retry);
     strlcpy(g_state.wifi_ssid, ssid, sizeof(g_state.wifi_ssid));
-    ESP_ERROR_CHECK(esp_wifi_start());
+    // Settings typed on the device or the web page may be refused by the driver: then
+    // no Wi-Fi this boot, but the instrument must still start (no abort, no boot loop)
+    esp_err_t err = esp_wifi_set_mode(WIFI_MODE_STA);
+    if (err == ESP_OK) err = esp_wifi_set_config(WIFI_IF_STA, &cfg);
+    if (err == ESP_OK) err = esp_wifi_start();
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "Wi-Fi not started: %s", esp_err_to_name(err));
+        g_state.wifi_state = WIFI_STATE_OFF;
+        return;
+    }
 
     xTaskCreatePinnedToCore(server_task, "netlog", 4096, NULL, 2, NULL, 0);
     start_ota_server();

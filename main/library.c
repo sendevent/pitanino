@@ -14,6 +14,7 @@
 #include "nvs_flash.h"
 
 #include "library.h"
+#include "netutil.h"
 #include "practice.h"
 
 static const char *TAG = "LIBRARY";
@@ -103,16 +104,7 @@ static uint8_t *read_file(const char *path, size_t *len_out)
 // Song file names: letters, digits, '-', '_', '.', ending in .abc or .mid
 static bool valid_name(const char *name)
 {
-    size_t n = strlen(name);
-    if (n < 5 || n >= LIBRARY_NAME_LEN || name[0] == '.') return false;
-    for (size_t i = 0; i < n; i++) {
-        char c = name[i];
-        bool ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' ||
-                  c == '_' || c == '.';
-        if (!ok) return false;
-    }
-    const char *ext = name + n - 4;
-    return strcasecmp(ext, ".abc") == 0 || strcasecmp(ext, ".mid") == 0;
+    return nu_song_name_valid(name, LIBRARY_NAME_LEN);
 }
 
 // --------------------------------------------------------------------------- index
@@ -158,17 +150,29 @@ static int cmp_entry(const void *a, const void *b)
     return strcmp(x->name, y->name);
 }
 
-// A run's result into its song's bests and records; true when a Game best or record
-// of a level changed (those are kept in RECORDS_FILE too)
+// Replace path with tmp in one step (LittleFS renames over an existing file
+// atomically: a power cut leaves the old or the new one, never neither)
+static bool replace_file(const char *tmp, const char *path)
+{
+    if (rename(tmp, path) == 0) return true;
+    remove(path);                      // a file system that won't rename over a file
+    return rename(tmp, path) == 0;
+}
+
+// A run's result into its song's bests and records; true when a best or a Game
+// record changed (they are kept in RECORDS_FILE too: the history gets trimmed)
 static bool note_result(const history_rec_t *r)
 {
     int idx = library_find(r->song);
     if (idx < 0 || r->mode >= 4) return false;
     library_song_t *e = &s_songs[idx];
-    if (r->accuracy > e->best[r->mode]) e->best[r->mode] = r->accuracy;
-    if (r->mode != PRACTICE_GAME || r->level < 0 || r->level > 2) return false;
-    int l = r->level;
     bool changed = false;
+    if (r->accuracy > e->best[r->mode]) {
+        e->best[r->mode] = r->accuracy;
+        changed = true;
+    }
+    if (r->mode != PRACTICE_GAME || r->level < 0 || r->level > 2) return changed;
+    int l = r->level;
     if (r->accuracy > e->game_best[l]) {
         e->game_best[l] = r->accuracy;
         changed = true;
@@ -191,6 +195,16 @@ static void save_records(void)
     bool ok = true;
     for (int i = 0; i < s_count && ok; i++) {
         const library_song_t *e = &s_songs[i];
+        // Follow and Train bests (Free play has no accuracy; Game's are per level below)
+        for (int m = PRACTICE_FOLLOW; m <= PRACTICE_TRAIN && ok; m++) {
+            if (e->best[m] < 0) continue;
+            history_rec_t r = {.mode = (uint8_t)m, .accuracy = e->best[m], .timing_ms = -1, .duration_pct = -1,
+                               .tempo_bpm = -1, .level = -1};
+            strlcpy(r.song, e->name, sizeof(r.song));
+            char line[HISTORY_LINE_MAX];
+            size_t n = history_format(line, sizeof(line), &r);
+            if (n) ok = fwrite(line, 1, n, f) == n;
+        }
         for (int l = 0; l < 3; l++) {
             if (e->game_best[l] < 0 && e->game_record[l] == 0) continue;
             history_rec_t r = {.mode = PRACTICE_GAME, .accuracy = e->game_best[l], .timing_ms = -1,
@@ -203,10 +217,8 @@ static void save_records(void)
         }
     }
     ok = (fclose(f) == 0) && ok;
-    if (ok) {
-        remove(RECORDS_FILE);
-        rename(RECORDS_FILE ".tmp", RECORDS_FILE);
-    }
+    if (ok) replace_file(RECORDS_FILE ".tmp", RECORDS_FILE);
+    else remove(RECORDS_FILE ".tmp");
 }
 
 static void load_records(void)
@@ -324,8 +336,24 @@ const app_settings_t *library_settings(void)
     return &s_settings;
 }
 
+static bool s_settings_dirty;
+
+void library_settings_save_later(const app_settings_t *s)
+{
+    s_settings = *s;
+    s_settings_dirty = true;
+}
+
+esp_err_t library_settings_flush(void)
+{
+    if (!s_settings_dirty) return ESP_OK;
+    app_settings_t s = s_settings;
+    return library_settings_save(&s);
+}
+
 esp_err_t library_settings_save(const app_settings_t *s)
 {
+    s_settings_dirty = false;
     s_settings = *s;
     nvs_handle_t h;
     esp_err_t err = nvs_open(NVS_NS, NVS_READWRITE, &h);
@@ -440,6 +468,19 @@ esp_err_t library_init(void)
     if (err == ESP_OK) {
         mkdir(SONG_DIR, 0775);
         s_fs_ok = true;
+        // Leftovers of writes cut short (power cut): never listed, only taking space
+        remove(HISTORY_FILE ".tmp");
+        remove(RECORDS_FILE ".tmp");
+        DIR *d = opendir(SONG_DIR);
+        for (struct dirent *de; d && (de = readdir(d)) != NULL;) {
+            size_t n = strlen(de->d_name);
+            if (n > 4 && strcmp(de->d_name + n - 4, ".tmp") == 0) {
+                char path[300];
+                snprintf(path, sizeof(path), SONG_DIR "/%s", de->d_name);
+                remove(path);
+            }
+        }
+        if (d) closedir(d);
     } else {
         ESP_LOGE(TAG, "storage not available (%s): only built-in songs", esp_err_to_name(err));
     }
@@ -539,7 +580,6 @@ song_err_t library_save(const char *name, const uint8_t *data, size_t len, song_
     song_t s;
     song_err_t err = song_parse(data, len, &s, st);
     if (err != SONG_OK) return err;
-    song_free(&s);
 
     // Write to a temporary file first, so a power cut never leaves half a song
     char path[80], tmp[84];
@@ -548,11 +588,9 @@ song_err_t library_save(const char *name, const uint8_t *data, size_t len, song_
     FILE *f = fopen(tmp, "wb");
     bool ok = f && fwrite(data, 1, len, f) == len;
     if (f) ok = (fclose(f) == 0) && ok;
-    if (ok) {
-        remove(path);
-        ok = rename(tmp, path) == 0;
-    }
+    if (ok) ok = replace_file(tmp, path);
     if (!ok) {
+        song_free(&s);
         remove(tmp);
         if (st) {
             st->code = SONG_ERR_NOMEM;
@@ -561,7 +599,20 @@ song_err_t library_save(const char *name, const uint8_t *data, size_t len, song_
         return SONG_ERR_NOMEM;
     }
     ESP_LOGI(TAG, "saved %s (%u bytes)", name, (unsigned)len);
-    scan();
+    // Only this entry changes (a full scan re-reads every song: slow, on the GUI task)
+    if (existing >= 0) {
+        describe(&s_songs[existing], &s);
+    } else {
+        library_song_t *e = &s_songs[s_count];
+        memset(e, 0, sizeof(*e));
+        strlcpy(e->name, name, sizeof(e->name));
+        for (int m = 0; m < 4; m++) e->best[m] = -1;
+        for (int l = 0; l < 3; l++) e->game_best[l] = -1;
+        describe(e, &s);
+        s_count++;
+        qsort(s_songs, s_count, sizeof(s_songs[0]), cmp_entry);
+    }
+    song_free(&s);
     return SONG_OK;
 }
 
@@ -570,8 +621,13 @@ esp_err_t library_delete(const char *name)
     if (!s_fs_ok || !valid_name(name)) return ESP_ERR_INVALID_ARG;
     char path[80];
     snprintf(path, sizeof(path), SONG_DIR "/%s", name);
+    int idx = library_find(name);
+    if (idx >= 0 && s_songs[idx].builtin) return ESP_ERR_INVALID_ARG;
     if (remove(path) != 0) return ESP_ERR_NOT_FOUND;
-    scan();
+    if (idx >= 0) {
+        memmove(&s_songs[idx], &s_songs[idx + 1], sizeof(s_songs[0]) * (size_t)(s_count - idx - 1));
+        s_count--;
+    }
     return ESP_OK;
 }
 
@@ -590,10 +646,8 @@ static void trim_history(void)
     if (f) {
         bool ok = fwrite(buf + cut, 1, len - cut, f) == len - cut;
         ok = (fclose(f) == 0) && ok;
-        if (ok) {
-            remove(HISTORY_FILE);
-            rename(HISTORY_FILE ".tmp", HISTORY_FILE);
-        }
+        if (ok) replace_file(HISTORY_FILE ".tmp", HISTORY_FILE);
+        else remove(HISTORY_FILE ".tmp");
     }
     free(buf);
 }

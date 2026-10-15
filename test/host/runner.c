@@ -20,5 +20,8 @@ int main(void)
     run_touch_cal_tests();
     run_builtin_song_tests();
     run_i18n_tests();
+    run_netutil_tests();
+    run_pianobank_tests();
+    run_usbmidi_tests();
     return UNITY_END();
 }

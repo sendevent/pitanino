@@ -123,17 +123,22 @@ void gui_post_key(uint32_t key)
     xQueueSend(s_events, &e, 0);
 }
 
-bool gui_run(void (*fn)(void *arg), void *arg, uint32_t timeout_ms)
+gui_run_t gui_run(void (*fn)(void *arg), void *arg, uint32_t timeout_ms)
 {
-    if (!s_events) return false;
+    if (!s_events) return GUI_RUN_NOT_QUEUED;
     SemaphoreHandle_t done = xSemaphoreCreateBinary();
-    if (!done) return false;
+    if (!done) return GUI_RUN_NOT_QUEUED;
     gui_event_t e = {.type = EV_CALL, .fn = fn, .arg = arg, .done = done};
-    bool ok = xQueueSend(s_events, &e, pdMS_TO_TICKS(timeout_ms)) == pdTRUE &&
-              xSemaphoreTake(done, pdMS_TO_TICKS(timeout_ms)) == pdTRUE;
-    // On timeout the GUI task may still run it later and give the semaphore: keep it alive
-    if (ok) vSemaphoreDelete(done);
-    return ok;
+    if (xQueueSend(s_events, &e, pdMS_TO_TICKS(timeout_ms)) != pdTRUE) {
+        vSemaphoreDelete(done);
+        return GUI_RUN_NOT_QUEUED;
+    }
+    if (xSemaphoreTake(done, pdMS_TO_TICKS(timeout_ms)) != pdTRUE) {
+        // The GUI task may still run it later and give the semaphore: keep it alive
+        return GUI_RUN_LATE;
+    }
+    vSemaphoreDelete(done);
+    return GUI_RUN_DONE;
 }
 
 void gui_library_changed(void)
@@ -534,6 +539,7 @@ static void transport_button(uint8_t status, uint8_t d1, uint8_t d2)
 void gui_show(scr_id_t id)
 {
     if (id >= SCR_COUNT) return;
+    library_settings_flush();          // what was kept in RAM while playing
     if (s_cur < SCR_COUNT && s_screens[s_cur]->leave) s_screens[s_cur]->leave();
     // A key press in progress must not release onto the new screen (it would click there)
     if (s_keypad) lv_indev_reset(s_keypad, NULL);
@@ -608,7 +614,9 @@ void gui_set_instrument(int idx)
     app_settings_t s = *library_settings();
     if (s.instrument != idx) {
         s.instrument = (uint8_t)idx;
-        library_settings_save(&s);
+        // While playing: kept in RAM, written when the screen changes (no flash write mid-song)
+        if (s_cur == SCR_PLAY) library_settings_save_later(&s);
+        else library_settings_save(&s);
     }
 }
 
@@ -725,7 +733,9 @@ esp_err_t gui_start(void)
     s_events = xQueueCreate(EVENT_QUEUE_LEN, sizeof(gui_event_t));
     s_shot_done = xSemaphoreCreateBinary();
     s_shot_lock = xSemaphoreCreateMutex();
-    midi_post(0xC0, library_settings()->instrument, 0);
+    // A stored instrument that no longer exists (no piano bank now): the first one
+    int instr = library_settings()->instrument;
+    midi_post(0xC0, (uint8_t)(instr < synth_patch_count() ? instr : 0), 0);
 
     xTaskCreatePinnedToCore(gui_task, "gui", 8192, NULL, 4, NULL, 0);
     ESP_LOGI(TAG, "GUI started");
