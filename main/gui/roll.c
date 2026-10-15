@@ -25,6 +25,7 @@ typedef struct {
     int8_t lane_of[128];              // pitch -> lane, -1 if not shown
     int n_lanes;
     int gutter_w;
+    uint32_t longest;                 // longest note (a bar can reach in from far left)
     char names[MAX_LANES][16];            // gutter: "F#4" / "Фа#4"
     char labels[MAX_LANES][16];           // on the bars: "F#" / "Фа#"
 } roll_ctx_t;
@@ -75,14 +76,16 @@ static void draw_cb(lv_event_t *e)
     }
 
     int32_t pos = practice_position(run);
-    double ppt = (double)BEAT_PX / SONG_PPQ;
     int held_idx = -1;
     bool held_lane[MAX_LANES] = {false};
-    for (uint32_t i = 0; i < s->n_notes; i++) {
+    // From the first note that can still reach the gutter (a long bar from far left)
+    int64_t pos_px = view_px(pos, BEAT_PX);
+    int64_t t_lo = (int64_t)pos - (int64_t)(HIT_X + 8) * SONG_PPQ / BEAT_PX - c->longest;
+    for (uint32_t i = view_first_note(s, t_lo); i < s->n_notes; i++) {
         const song_note_t *n = &s->notes[i];
-        int x1 = HIT_X + (int)(floor((double)n->start * ppt) - floor((double)pos * ppt));   // as the signature
+        int x1 = HIT_X + (int)(view_px(n->start, BEAT_PX) - pos_px);   // as the redraw check
         if (x1 > w) break;
-        int len = (int)(n->dur * ppt) - 4;
+        int len = (int)view_px(n->dur, BEAT_PX) - 4;
         if (len < bar_h) len = bar_h;
         int x2 = x1 + len;
         if (x2 < c->gutter_w) continue;
@@ -170,7 +173,8 @@ lv_obj_t *roll_view_create(lv_obj_t *parent, int x, int y, int w, int h, const s
     c->gutter_w = GUTTER_MIN;
     c->common.song = song;
     c->common.run = run;
-    c->common.px_per_tick = (double)BEAT_PX / SONG_PPQ;
+    c->common.px_per_beat = BEAT_PX;
+    c->longest = view_longest_note(song);
     c->common.held_varies = true;
     // Lanes: the distinct pitches the player has to play, highest on top. With too
     // many, keep the MAX_LANES around the middle of the range.

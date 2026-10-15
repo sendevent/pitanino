@@ -14,7 +14,7 @@ typedef struct {
     const practice_t *run;
     const char *legend;          // e.g. "left hand: auto" (static string), NULL none
     bool no_hints;               // key hints off: the next notes are not singled out
-    double px_per_tick;          // scroll speed; 0 = redraw every frame (animated view)
+    int px_per_beat;             // scroll speed; 0 = redraw every frame (animated view)
     bool held_varies;            // a held note's look changes with time (redraw while held)
     uint32_t sig[8];             // what was drawn last (view_update skips unchanged frames)
 } view_common_t;
@@ -32,6 +32,14 @@ void view_set_hints(lv_obj_t *view, bool on);
 // Game feedback: called by the play screen when a key matched (pitch = the note
 // caught) or a note was missed (pitch -1)
 void game_view_feedback(lv_obj_t *view, bool hit, int timing_ms, int pitch);
+
+// Whole pixels of a tick at px_per_beat (floor, also for negative ticks; integer: this
+// chip has no double-precision FPU). Views place notes and their redraw check with it.
+int64_t view_px(int64_t tick, int px_per_beat);
+// Index of the first note starting at or after tick (binary search: notes are sorted)
+uint32_t view_first_note(const song_t *s, int64_t tick);
+// The longest note of a song (how far a note reaches right of its start)
+uint32_t view_longest_note(const song_t *s);
 
 // Indices of the notes the player should press next (for hints); returns count
 int view_next_notes(const practice_t *run, uint32_t *idx, int max);

@@ -3,6 +3,9 @@
 
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
+
+#include "song.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -19,6 +22,14 @@ void uu_name_for_keys(const char *in, char *out, size_t len);
 // A stepper value moved by dir steps within [lo, hi]. Going up past hi wraps to lo
 // (and down past lo to hi): with only "next" (the BOOT button) every value is reachable.
 int uu_step_wrap(int value, int dir, int step, int lo, int hi);
+
+// Whole pixels of a song tick at px_per_beat: floor, also for negative ticks (the
+// lead-in), in integers (the ESP32-S3 has no double-precision FPU)
+int64_t uu_tick_px(int64_t tick, int px_per_beat);
+// Index of the first note starting at or after tick (notes are sorted by start)
+uint32_t uu_first_note(const song_t *s, int64_t tick);
+// The longest note of a song
+uint32_t uu_longest_note(const song_t *s);
 
 #ifdef __cplusplus
 }

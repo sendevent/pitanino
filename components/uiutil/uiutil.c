@@ -35,6 +35,32 @@ void uu_name_for_keys(const char *in, char *out, size_t len)
     out[o] = '\0';
 }
 
+int64_t uu_tick_px(int64_t tick, int px_per_beat)
+{
+    int64_t a = tick * px_per_beat;
+    return a >= 0 ? a / SONG_PPQ : -((-a + SONG_PPQ - 1) / SONG_PPQ);
+}
+
+uint32_t uu_first_note(const song_t *s, int64_t tick)
+{
+    uint32_t lo = 0, hi = s ? s->n_notes : 0;
+    while (lo < hi) {
+        uint32_t mid = lo + (hi - lo) / 2;
+        if ((int64_t)s->notes[mid].start < tick) lo = mid + 1;
+        else hi = mid;
+    }
+    return lo;
+}
+
+uint32_t uu_longest_note(const song_t *s)
+{
+    uint32_t m = 0;
+    for (uint32_t i = 0; s && i < s->n_notes; i++) {
+        if (s->notes[i].dur > m) m = s->notes[i].dur;
+    }
+    return m;
+}
+
 int uu_step_wrap(int value, int dir, int step, int lo, int hi)
 {
     if (value < lo) value = lo;

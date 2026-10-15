@@ -25,6 +25,7 @@ typedef struct {
     view_common_t common;
     int8_t lane_of[128];
     int n_lanes;
+    uint32_t longest;               // longest note (a pill can reach in from far left)
     uint32_t fb_ms;                 // when the last feedback happened
     bool fb_hit;
     int fb_lane;
@@ -100,10 +101,10 @@ static void draw_cb(lv_event_t *e)
     view_fill(layer, ox + HIT_X - 1, oy + 4, ox + HIT_X, ground - 1, COL_SCROLL, 0);
 
     int32_t pos = practice_position(run);
-    double ppt = (double)BEAT_PX / SONG_PPQ;
+    int64_t pos_px = view_px(pos, BEAT_PX);
 
     // Finish line at the end of the song: a chequered post with a flag on top
-    int fx = HIT_X + (int)(((double)s->length - pos) * ppt);
+    int fx = HIT_X + (int)(view_px(s->length, BEAT_PX) - pos_px);
     if (fx > -8 && fx < w) {
         for (int y = oy + 16, k = 0; y < ground; y += 6, k++) {
             view_fill(layer, ox + fx, y, ox + fx + 2, y + 5, k % 2 ? COL_TEXT : COL_BG, 0);
@@ -112,12 +113,15 @@ static void draw_cb(lv_event_t *e)
         view_text(layer, PYT_SYMBOL_FLAG, ox + fx - 4, oy, 20, FONT_14, COL_SUN, LV_TEXT_ALIGN_LEFT);
     }
 
-    for (uint32_t i = 0; i < s->n_notes; i++) {
+    // From the first note whose pill can still be on screen (integer pixels: no FPU
+    // for doubles on this chip)
+    int64_t t_lo = (int64_t)pos - (int64_t)(HIT_X + PILL_H) * SONG_PPQ / BEAT_PX - c->longest;
+    for (uint32_t i = view_first_note(s, t_lo); i < s->n_notes; i++) {
         const song_note_t *n = &s->notes[i];
         const practice_note_t *pn = &run->notes[i];
-        int x1 = HIT_X - PILL_H / 2 + (int)(((double)n->start - pos) * ppt);
+        int x1 = HIT_X - PILL_H / 2 + (int)(view_px(n->start, BEAT_PX) - pos_px);
         if (x1 > w) break;
-        int len = (int)(n->dur * ppt) - 4;
+        int len = (int)view_px(n->dur, BEAT_PX) - 4;
         if (len < PILL_H + 14) len = PILL_H + 14;
         if (x1 + len < 0 || pn->state == NOTE_SKIPPED || pn->state == NOTE_DONE) continue;
         int lane = c->lane_of[n->pitch];
@@ -210,6 +214,7 @@ lv_obj_t *game_view_create(lv_obj_t *parent, int x, int y, int w, int h, const s
     memset(c->lane_of, -1, sizeof(c->lane_of));
     c->common.song = song;
     c->common.run = run;
+    c->longest = view_longest_note(song);
     c->fb_lane = -1;
     // Lanes: distinct pitches to play, high on top; too many share lanes by range
     bool used[128] = {false};

@@ -53,7 +53,7 @@ static void fill_list(void)
         lv_obj_set_style_outline_pad(row, 1, LV_STATE_FOCUSED);
         lv_obj_add_flag(row, LV_OBJ_FLAG_SCROLL_ON_FOCUS);
 
-        static const uint32_t level_col[4] = {0, 0x2EC4A6, 0xFFC23D, 0xFF7A59};
+        static const uint32_t level_col[4] = {0, 0x2EC4A6, 0xFFC23D, 0xFF7AA8};   // hard: pink (coral means late/long)
         int lv = e->level >= 1 && e->level <= 3 ? e->level : 1;
         lv_obj_t *badge = theme_rect(row, 8, 8, 24, 24, COL_SURFACE2, 6);
         char num[4];

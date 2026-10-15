@@ -17,6 +17,7 @@
 #include "glyphs.h"
 #include "theme.h"
 #include "views.h"
+#include "uiutil.h"
 
 #define GAP          6                      // px between staff lines
 #define QUARTER_PX   24
@@ -44,17 +45,32 @@ typedef struct {
 
 // --------------------------------------------------------------------------- shared
 
+int64_t view_px(int64_t tick, int px_per_beat)
+{
+    return uu_tick_px(tick, px_per_beat);
+}
+
+uint32_t view_first_note(const song_t *s, int64_t tick)
+{
+    return uu_first_note(s, tick);
+}
+
+uint32_t view_longest_note(const song_t *s)
+{
+    return uu_longest_note(s);
+}
+
 void view_update(lv_obj_t *view)
 {
     view_common_t *c = view ? lv_obj_get_user_data(view) : NULL;
     if (!c) return;
     const practice_t *r = c->run;
-    if (c->px_per_tick > 0 && r) {
+    if (c->px_per_beat > 0 && r) {
         // While a key is held its bar's verdict changes with time (roll)
         bool held = false;
         for (int p = 0; c->held_varies && p < 128 && !held; p++) held = r->held_note[p] != 0;
         uint32_t sig[8] = {
-            (uint32_t)(int32_t)floor(practice_position(r) * c->px_per_tick),
+            (uint32_t)(int32_t)view_px(practice_position(r), c->px_per_beat),
             r->stats.hit, r->stats.missed + (r->stats.wrong << 16), r->stats.keys, r->stats.dur_checked,
             r->first_pending, (uint32_t)c->no_hints | (uint32_t)(uintptr_t)c->legend << 1,
             held ? r->now_ms / 50 + 1 : 0,
@@ -240,15 +256,9 @@ static lv_color_t note_color(const practice_t *run, uint32_t i, bool next)
 
 // From whole pixels of both (as view_update's signature counts the scroll), so the
 // picture moves exactly when the signature changes
-static int64_t floor_div(int64_t a, int64_t b)
-{
-    return a >= 0 ? a / b : -((-a + b - 1) / b);
-}
-
-// Whole pixels of a tick (integer: this chip has no double-precision FPU)
 static int64_t tick_px(int64_t t)
 {
-    return floor_div(t * QUARTER_PX, SONG_PPQ);
+    return view_px(t, QUARTER_PX);
 }
 
 static int note_x(int32_t pos, uint32_t tick)
@@ -652,7 +662,7 @@ lv_obj_t *staff_view_create(lv_obj_t *parent, int x, int y, int w, int h, const 
     memset(c, 0, sizeof(*c));
     c->common.song = song;
     c->common.run = run;
-    c->common.px_per_tick = (double)QUARTER_PX / SONG_PPQ;
+    c->common.px_per_beat = QUARTER_PX;
     for (uint32_t i = 0; i < song->n_notes; i++) {
         if (song->notes[i].staff == STAFF_BASS) c->two_staves = true;
     }
