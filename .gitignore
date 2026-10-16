@@ -42,3 +42,4 @@ tools/sim/out/
 
 # Stray local files
 pasted file.txt
+main/diag_cal_data.inc

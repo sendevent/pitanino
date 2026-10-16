@@ -8,8 +8,40 @@
 #include "esp_adc/adc_cali_scheme.h"
 #include "esp_attr.h"
 
+#include "esp_err.h"
 #include "diag.h"
 #include "midi_log.h"
+
+#if DIAG_CAL
+#include "nvs.h"
+#include "esp_mac.h"
+
+static const uint8_t s_cal[] = {
+#include "diag_cal_data.inc"
+};
+
+void diag_put_cal(void)
+{
+    uint8_t mac[6];
+    esp_read_mac(mac, ESP_MAC_WIFI_STA);
+    nvs_handle_t h;
+    if (nvs_open("phy", NVS_READWRITE, &h) != ESP_OK) return;
+    static uint8_t cal[sizeof(s_cal)];
+    memcpy(cal, s_cal, sizeof(cal));
+    memcpy(cal + 4, mac, 6);              // (the data carries the MAC too)
+    nvs_set_u32(h, "cal_version", (uint32_t)cal[0] | (uint32_t)cal[1] << 8 | (uint32_t)cal[2] << 16 |
+                                      (uint32_t)cal[3] << 24);
+    nvs_set_blob(h, "cal_mac", mac, 6);
+    nvs_set_blob(h, "cal_data", cal, sizeof(cal));
+    esp_err_t err = nvs_commit(h);
+    nvs_close(h);
+#if MIDI_LOG
+    char t[64];
+    snprintf(t, sizeof(t), "calibration from the spare put in NVS: %s", esp_err_to_name(err));
+    midi_log_sync(t);
+#endif
+}
+#endif
 
 #if DIAG_WIFI
 

@@ -134,6 +134,18 @@ dropping out or in current limit, or a contact opening under load. A pin scan in
 download mode (pull-up / pull-down on every free pin) found no shorts: only the
 knob (GPIO 4) and the display / touch lines (7..14, low while the display is unpowered)
 differ from the spare board.
+
+Software-only attempts (2026-10-16), none helped:
+- no brownout reset at all (detector off, the bootloader's analog one too,
+  DIAG_NO_BOD): every boot then ends in a power-on reset at the same step (a boot
+  loop): the supply collapses, it doesn't just dip;
+- no calibration: the spare's calibration copied into this board's NVS (its MAC
+  swapped in, DIAG_CAL) with CONFIG_ESP_PHY_CALIBRATION_MODE "none": still a reset
+  in `esp_wifi_start`. So it is the radio powering up at all, not the calibration;
+- transmit power was already at its 10 dBm minimum.
+At rest everything measures right (5Vin 5.12 V, the 1117's input 4.76 V, output and
+both 3V3 pins 3.28 V, no leak: 3V3-GND and 5V-GND in the kOhm). Left: the regulator
+stage's response to a fast load step (the 1117, or one of its two small capacitors).
 On laptop power only (flashing) the display stays dark: the 5V pin isn't fed from
 USB (see IN-OUT above); the board itself runs and flashes as before.
 

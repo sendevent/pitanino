@@ -15,6 +15,9 @@
 #include "app_state.h"
 #include "midi_log.h"
 #include "diag.h"
+#if DIAG_NO_BOD
+#include "hal/brownout_ll.h"
+#endif
 #include "esp_system.h"
 #include "audio_out.h"
 #include "usb_midi_host.h"
@@ -41,6 +44,9 @@ static void play_startup_chime(void)
 
 void app_main(void)
 {
+#if DIAG_NO_BOD
+    brownout_ll_ana_reset_enable(false);     // (the bootloader's analog brownout reset: off)
+#endif
     setenv("TZ", APP_TZ, 1);    // local days for the practice history
     tzset();
     // The MIDI queue first: the web page's test keys post to it as soon as Wi-Fi is up
@@ -55,6 +61,9 @@ void app_main(void)
     }
 #if DIAG_WIFI
     diag_start();               // (the supply probe, before Wi-Fi starts)
+#endif
+#if DIAG_CAL
+    diag_put_cal();             // (the spare's radio calibration: none of our own)
 #endif
 #endif
     net_log_start();            // Wi-Fi log, web page and updates, if a network is configured

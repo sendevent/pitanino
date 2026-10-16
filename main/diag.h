@@ -8,6 +8,23 @@
 #define DIAG_WIFI 0
 #endif
 
+// An experiment for a board whose 3.3 V supply dips at Wi-Fi's start: no brownout
+// reset at all (the detector off in sdkconfig, and the bootloader's analog one off
+// here), so a short dip is ridden out instead of resetting the chip
+#ifndef DIAG_NO_BOD
+#define DIAG_NO_BOD 0
+#endif
+
+// An experiment: the spare board's radio calibration put into this board's NVS before
+// Wi-Fi starts (with CONFIG_ESP_PHY_CALIBRATION_MODE "none": no calibration, its peak
+// avoided). Needs main/diag_cal_data.inc (generated, not committed)
+#ifndef DIAG_CAL
+#define DIAG_CAL 0
+#endif
+#if DIAG_CAL
+void diag_put_cal(void);
+#endif
+
 #if DIAG_WIFI
 #include "esp_adc/adc_oneshot.h"
 void diag_start(void);                   // the supply probe (before Wi-Fi starts)
