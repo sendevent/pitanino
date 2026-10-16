@@ -15,6 +15,7 @@ the network in 1.8 s. See docs/wiring.md for every measurement so far.
 | Display, amps, keyboard load | out | fails on laptop power with all of them unpowered |
 | EN/RST picking up RF | out | nothing is wired to RST (photo) |
 | Regulator too weak | unlikely | fails with the spare's regulator in parallel |
+| Amps / speakers drawing or leaking | out | on laptop power the amps are unpowered (5V pin ~0.3 V), and the reset comes before the audio output starts (its pins float); the speakers only hang on the amps' outputs |
 
 ## What is open (all results so far fit both)
 
@@ -67,6 +68,11 @@ antenna** (as B, but the spare laid on top, antenna over antenna, on paper).
 - "wifi up": **the main module itself is faulty (internal)**: every external factor
   (copper under the antenna, wiring, supply, joints) has been given to a good module,
   and it works
+
+**D (only if the speakers or other metal lie within ~10 cm of the main board's
+antenna end):** move them ~30 cm away and power the main board up with Wi-Fi on
+(Settings > Use Wi-Fi, or the dialog's Turn on). Old TV speakers have big magnets and
+metal frames: near the antenna they detune it like copper does.
 
 If A, B and C all pass, the answer is internal with no external factor left untested:
 the good module saw the same surroundings, the same supply and the same wiring.
