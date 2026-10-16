@@ -15,6 +15,7 @@ the network in 1.8 s. See docs/wiring.md for every measurement so far.
 | Display, amps, keyboard load | out | fails on laptop power with all of them unpowered |
 | EN/RST picking up RF | out | nothing is wired to RST (photo) |
 | Regulator too weak | unlikely | fails with the spare's regulator in parallel |
+| Antenna selection (R6 next to the u.FL) | out | macro photos 2026-10-16: the 0 Ohm sits in the same position on both modules (the spare works without a u.FL antenna, so that is the PCB antenna) |
 | Amps / speakers drawing or leaking | out | on laptop power the amps are unpowered (5V pin ~0.3 V), and the reset comes before the audio output starts (its pins float); the speakers only hang on the amps' outputs |
 
 ## What is open (all results so far fit both)
@@ -28,15 +29,13 @@ the network in 1.8 s. See docs/wiring.md for every measurement so far.
 2. **Internal: the main module's radio section** draws far more than a healthy one
    at power-up.
 
-## Before the tests: the antenna selection
+## The antenna selection (checked)
 
-The modules have both a PCB antenna and a u.FL connector; a tiny 0 Ohm resistor next
-to the connector selects which one the radio uses. A module set to u.FL with nothing
-plugged in transmits into an open connector. The photos so far are too blurry to
-compare the two modules: take a sharp close-up (macro, good light) of the area right
-of the u.FL connector on both boards. If the main board's resistor sits in the other
-position from the spare's, that is the difference (and plugging a 2.4 GHz u.FL
-antenna in, or moving the resistor, is the fix).
+The modules have both a PCB antenna and a u.FL connector; a 0 Ohm resistor (R6, left
+of the connector) selects which one the radio uses. The macro photos show it in the
+same position on both modules. The photos also confirm the main board's antenna end
+overhangs the dev board and lies directly over the perfboard's top row of copper
+pads and plated holes (candidate 1 below; test A checks exactly that).
 
 ## Tests (each ~5 minutes; the spare carries a known-good module)
 
