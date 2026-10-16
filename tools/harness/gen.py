@@ -191,8 +191,18 @@ SPK_PATHS = {
     "spkR": [(343.0, 52.0, 18.0), (360.0, 44.0, 12.0), (420.0, 60.0, 12.0), (410.0, 140.0, 20.0), (402.0, 180.0, 30.0)],
 }
 
+# Power legs that carry the amps' current: two cores twisted together (second colour)
+DOUBLED = {("P2", 0): "wor", ("P3", 0): "wbr", ("P4", 0): "wor", ("P5", 0): "wbr",
+           ("G3", 0): "wor", ("G3", 1): "wor", ("G4", 0): "wbr", ("G4", 1): "wbr"}
+
 # The other parts' notes for the list
 EXTRA = [
+    ("B1", "Spare board BEFORE anything else: short the middle of the three diodes next to the \"USB\" port "
+           "(= USB-OTG, gives the keyboard its 5 V), as on the main board; leave IN-OUT open. "
+           "From then on never plug a computer into \"USB\" with the adapter on."),
+    ("B2", "Adapter lead: find + with the multimeter (adapter in the wall, DC volts) before P1 / P3."),
+    ("B3", "Display module: its own jumper J1 stays OPEN (VCC is 5 V here)."),
+    ("B4", "Amps: SD pins stay unconnected. Splices (P4, P5): heat-shrink or tape each joint."),
     ("C1", "1000 uF 10 V on the amp strip, across the 5V / GND rails (stripe = GND)"),
     ("C2", "220 uF 10 V straight onto the ESP32's 5V and GND pins (they are neighbours), top face, stripe = GND"),
 ]
@@ -287,7 +297,8 @@ def model():
         for k, (a, b, bn) in enumerate(legs):
             path = leg_path(wid, k, a, b, bn)
             out_legs.append({"from": pretty(a), "to": pretty(b), "bundle": bn or "",
-                             "cut": cut_length(path), "path": [[round(v, 2) for v in p] for p in path]})
+                             "cut": cut_length(path), "path": [[round(v, 2) for v in p] for p in path],
+                             "double": CORE_NAMES[DOUBLED[(wid, k)]] if (wid, k) in DOUBLED else ""})
         wires.append({"id": wid, "label": label, "color": C[col], "core": col, "legs": out_legs})
     parts = {
         "esp": {"c": ESP_C, "pin1y": ESP_PIN1_Y, "xs": ESP_X_SIG, "xo": ESP_X_OTH, "sig": ESP_SIG, "oth": ESP_OTH},
@@ -314,11 +325,26 @@ def checklist_html(m):
                 (f"<td rowspan='{n}' class='id'>{w['id']}</td><td rowspan='{n}' class='lab'>{w['label']}"
                  f"<div class='core'><span class='sw' style='background:{w['color']}'></span>"
                  f"{CORE_NAMES[w['core']]}</div></td>" if first else "") +
-                f"<td>{'' if first else '&#x2514; '}{leg['from']}</td><td>{leg['to']}</td>"
-                f"<td class='num'>{leg['cut']}</td>"
+                f"<td>{'' if first else '&#x2514; '}{leg['from']}</td><td>{leg['to']}</td>" +
+                (f"<td class='num'>2&times;{leg['cut']}<div class='core'>+ {leg['double']}</div></td>" if leg["double"]
+                 else f"<td class='num'>{leg['cut']}</td>")
                 + "".join("<td class='box'>&#9744;</td>" for _ in range(4)) + "<td class='note'></td></tr>")
     extra = "".join(f"<tr><td class='id'>{a}</td><td>{b}</td><td class='box'>&#9744;</td></tr>"
                     for a, b in m["extra"])
+    need = {}
+    for w in m["wires"]:
+        if w["core"] == "spk":
+            continue
+        for leg in w["legs"]:
+            need[CORE_NAMES[w["core"]]] = need.get(CORE_NAMES[w["core"]], 0) + leg["cut"]
+            if leg["double"]:
+                need[leg["double"]] = need.get(leg["double"], 0) + leg["cut"]
+    worst = max(need.values())
+    totals = (f"<p><b>Cat6 to strip:</b> {sum(need.values()) / 1000:.1f} m of cores; the most-used colour "
+              f"needs {worst / 1000:.2f} m, so a <b>{math.ceil(worst / 100 + 3) / 10:.1f} m</b> piece of cable "
+              f"(every colour that long) covers it with room for mistakes. Per colour: "
+              + ", ".join(f"{k} {v / 1000:.2f} m" for k, v in sorted(need.items(), key=lambda x: -x[1]))
+              + ". Speaker wire: the speakers' own leads (S1 needs ~50 cm, S2 ~30 cm).</p>")
     labels = "".join(
         f"<div class='flag'><b>{w['id']}</b> {w['label']}</div><div class='flag'><b>{w['id']}</b> {w['label']}</div>"
         for w in m["wires"])
@@ -346,13 +372,14 @@ def checklist_html(m):
 <p>One row per wire leg. A wire with branches (&#x2514;) is one cut piece per leg, joined at the
 first end of the branch. Cut = length to cut (mm), with slack and 8 mm per end to strip.
 All ESP32 joints on its <b>top face</b>. Tick: <b>cut</b> &middot; <b>end 1</b> soldered &middot;
-<b>end 2</b> soldered &middot; <b>beep</b>-tested (multimeter). The 3D view: <code>harness.html</code>.</p>
+<b>end 2</b> soldered &middot; <b>beep</b>-tested (multimeter). The 3D view: <code>harness.html</code>.
+<b>Do B1-B4 (end of the list) first.</b> 2&times; = two cores twisted together (power).</p>
 <table><colgroup><col style="width:9mm"><col style="width:42mm"><col style="width:33mm"><col style="width:33mm">
 <col style="width:11mm"><col style="width:9mm"><col style="width:10mm"><col style="width:10mm"><col style="width:9mm"><col></colgroup>
 <thead><tr><th>#</th><th>Label (tape flag)</th><th>From</th><th>To</th><th>Cut</th>
 <th>cut</th><th>end 1</th><th>end 2</th><th>beep</th><th>Notes</th></tr></thead>
 <tbody>{''.join(rows)}</tbody></table>
-<h2>Also</h2><table><colgroup><col style="width:9mm"><col><col style="width:9mm"></colgroup><tbody>{extra}</tbody></table>
+{totals}<h2>Before you start, and also</h2><table><colgroup><col style="width:9mm"><col><col style="width:9mm"></colgroup><tbody>{extra}</tbody></table>
 <h2 style="page-break-before: always">Tape flags (cut out, fold around the wire near each end)</h2>
 <div class="flags" style="page-break-before: avoid">{labels}</div>
 </body></html>
