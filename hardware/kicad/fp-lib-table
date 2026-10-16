@@ -1,0 +1,4 @@
+(fp_lib_table (version 7)
+  (lib (name "pytanyano")(type "KiCad")(uri "${KIPRJMOD}/pytanyano.pretty")(options "")(descr ""))
+  (lib (name "Capacitor_THT")(type "KiCad")(uri "${KICAD10_FOOTPRINT_DIR}/Capacitor_THT.pretty")(options "")(descr ""))
+)

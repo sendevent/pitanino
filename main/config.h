@@ -18,7 +18,8 @@
 // Volume potentiometer wiper (ADC1_CH3)
 #define PIN_VOLUME_POT    4
 
-// I2S to the two MAX98357A amps (SD and GAIN unconnected: both play (L+R)/2 at 9 dB)
+// I2S to the two MAX98357A amps (SD unconnected: both play (L+R)/2; GAIN open = 9 dB,
+// GAIN to GND = 12 dB on the v2 perfboard, hardware/kicad)
 #define PIN_I2S_BCLK      16
 #define PIN_I2S_LRCLK     17
 #define PIN_I2S_DOUT      18

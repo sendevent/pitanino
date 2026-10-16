@@ -43,3 +43,9 @@ tools/sim/out/
 # Stray local files
 pasted file.txt
 main/diag_cal_data.inc
+
+# KiCad local state and backups
+*.kicad_prl
+*-backups/
+fp-info-cache
+_autosave-*

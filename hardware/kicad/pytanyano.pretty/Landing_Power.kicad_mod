@@ -1,0 +1,12 @@
+(footprint "Landing_Power"
+(version 20241229)
+(generator "pytanyano_gen")
+(layer "F.Cu")
+(descr "perfboard holes where the power in wires are soldered")
+(property "Reference" "REF**" (at 0.000 -2.000 0) (layer "F.SilkS") (uuid "d4faed29-c4d6-43ce-b8bc-d0eaffdf8705") (effects (font (size 1 1) (thickness 0.15))))
+(property "Value" "Landing_Power" (at 0.000 -4.000 0) (layer "F.Fab") (hide yes) (uuid "8f00d7ac-b903-4854-9ca5-97b734f9e474") (effects (font (size 1 1) (thickness 0.15))))
+(pad "1" thru_hole rect (at 0.000 0.000) (size 1.5 1.5) (drill 0.9) (layers "*.Cu" "*.Mask") (uuid "83b04a2f-1bfc-4b65-98c7-97697005f156"))
+(fp_text user "5V" (at 1.200 0.000 0) (layer "F.SilkS") (uuid "54ec6c61-7eed-4a20-a10b-a3dd9574d629") (effects (font (size 0.8 0.8) (thickness 0.12)) (justify left)))
+(pad "2" thru_hole circle (at 0.000 2.540) (size 1.5 1.5) (drill 0.9) (layers "*.Cu" "*.Mask") (uuid "cb6ccb8b-c1ec-4168-89ac-35befc6f8b6a"))
+(fp_text user "GND" (at 1.200 2.540 0) (layer "F.SilkS") (uuid "1648a5b8-b079-4778-9e80-b1597e4fdcba") (effects (font (size 0.8 0.8) (thickness 0.12)) (justify left)))
+)

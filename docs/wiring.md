@@ -53,7 +53,28 @@ into it.** Flash and debug through the "COM"/UART port only.
 | Keyboard USB D- / D+ | 19 / 20 (native "USB" port, on-board) |
 
 MAX98357A header, left to right: LRC, BCLK, DIN, GAIN, SD, GND, VIN.
-GAIN and SD unconnected: 9 dB, L+R mix on both amps.
+GAIN and SD unconnected: 9 dB, L+R mix on both amps (v1). The v2 perfboard ties
+GAIN to GND: 12 dB.
+
+### v2: one perfboard (spare board, 2026-10-16)
+
+`hardware/kicad/` is the rebuild on the spare ESP32: schematic, a 7 x 9 cm
+perfboard layout whose tracks are the Cat6 wires, a printable picture
+(`pytanyano-wiring.pdf`, 2x size) and a wire-by-wire list with cut lengths
+(`wiring.md`). Same GPIOs as above (no firmware change). What is new:
+
+- Both amps and two capacitors (1000 µF at the amps, 220 µF at the ESP32's 5V
+  pin) sit on the board; every ESP32 pin has one wire, which splits at a part pin
+  or a splice hole (BCLK/LRCLK/DIN go ESP32 → amp L → amp R).
+- The display and knob cables land in column K, each hole level with its ESP32
+  pin. Display cable: 11 wires; SDI+T_DIN, SCK+T_CLK and SDO+T_DO are joined at
+  the display end.
+- The knob has its own GND pin (the one by TX), away from the amps' ground.
+- The module's antenna end overhangs the board's top margin: no copper or wire
+  under it.
+
+Regenerate after changing `tools/kicad/gen.py` (the parts, pins and placement):
+`/usr/bin/python3 tools/kicad/gen.py` (needs KiCad's Python module).
 
 ### Amps: what the open pins mean, and options
 
