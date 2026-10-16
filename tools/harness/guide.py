@@ -76,7 +76,7 @@ def row(w, k, leg, old, core_names):
     return (f"<tr><td class='id'>{w['id']}{'' if k == 0 else '&#x2514;'}</td>"
             f"<td class='old'>{old}</td>"
             f"<td><span class='sw' style='background:{w['color']}'></span>{core_names[w['core']]}{two}"
-            f"<div class='lab'>{w['label']}</div></td>"
+            f"<div class='lab'>{leg['flag']}</div></td>"
             f"<td>{leg['from']} &rarr; {leg['to']}</td><td class='num'>{leg['cut']}</td>"
             + "".join("<td class='box'>&#9744;</td>" for _ in range(4)) + "</tr>")
 

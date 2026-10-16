@@ -94,6 +94,30 @@ def pt(name):
     raise KeyError(name)
 
 
+# Silkscreen names, for the tape flags
+ESP_SILK = {"3V3": "3V3", "5V": "5Vin", "GND": "GND"}
+DISP_SILK = {"SDI": "SDI(MOSI)", "SDO": "SDO(MISO)"}
+
+
+def silk(name):
+    """Endpoint -> board_PIN as printed on the boards (the tape flag text)."""
+    fixed = {"S5V": "SPLICE_5V", "SGND": "SPLICE_GND", "RAIL5V": "STRIP_5V", "RAILGND": "STRIP_GND",
+             "SW1": "SWITCH", "SW2": "SWITCH", "ADP+": "ADAPTER_+", "ADP-": "ADAPTER_-",
+             "AMPL+": "AMPL_+", "AMPL-": "AMPL_-", "AMPR+": "AMPR_+", "AMPR-": "AMPR_-",
+             "SPKL+": "SPKL_+", "SPKL-": "SPKL_-", "SPKR+": "SPKR_+", "SPKR-": "SPKR_-"}
+    if name in fixed:
+        return fixed[name]
+    part, pin = name.split(":")
+    if part == "ESP":
+        n = pin.partition("#")[0]
+        return "ESP_" + ESP_SILK.get(n, n.replace("IO", ""))
+    if part == "DISP":
+        return "DISP_" + DISP_SILK.get(pin, pin)
+    if part in ("AMPL", "AMPR"):
+        return part + "_" + ("Vin" if pin == "VIN" else pin)
+    return part + "_" + pin
+
+
 def pretty(name):
     if name in ("S5V", "SGND"):
         return "splice by the ESP32"
@@ -296,7 +320,7 @@ def model():
         out_legs = []
         for k, (a, b, bn) in enumerate(legs):
             path = leg_path(wid, k, a, b, bn)
-            out_legs.append({"from": pretty(a), "to": pretty(b), "bundle": bn or "",
+            out_legs.append({"from": pretty(a), "to": pretty(b), "bundle": bn or "", "flag": f"{silk(a)} - {silk(b)}",
                              "cut": cut_length(path), "path": [[round(v, 2) for v in p] for p in path],
                              "double": CORE_NAMES[DOUBLED[(wid, k)]] if (wid, k) in DOUBLED else ""})
         wires.append({"id": wid, "label": label, "color": C[col], "core": col, "legs": out_legs})
@@ -325,7 +349,7 @@ def checklist_html(m):
                 (f"<td rowspan='{n}' class='id'>{w['id']}</td><td rowspan='{n}' class='lab'>{w['label']}"
                  f"<div class='core'><span class='sw' style='background:{w['color']}'></span>"
                  f"{CORE_NAMES[w['core']]}</div></td>" if first else "") +
-                f"<td>{'' if first else '&#x2514; '}{leg['from']}</td><td>{leg['to']}</td>" +
+                f"<td>{'' if first else '&#x2514; '}{leg['from']}</td><td>{leg['to']}<div class='core'><code>{leg['flag']}</code></div></td>" +
                 (f"<td class='num'>2&times;{leg['cut']}<div class='core'>+ {leg['double']}</div></td>" if leg["double"]
                  else f"<td class='num'>{leg['cut']}</td>")
                 + "".join("<td class='box'>&#9744;</td>" for _ in range(4)) + "<td class='note'></td></tr>")
@@ -346,8 +370,8 @@ def checklist_html(m):
               + ", ".join(f"{k} {v / 1000:.2f} m" for k, v in sorted(need.items(), key=lambda x: -x[1]))
               + ". Speaker wire: the speakers' own leads (S1 needs ~50 cm, S2 ~30 cm).</p>")
     labels = "".join(
-        f"<div class='flag'><b>{w['id']}</b> {w['label']}</div><div class='flag'><b>{w['id']}</b> {w['label']}</div>"
-        for w in m["wires"])
+        f"<div class='flag'><b>{w['id']}{'' if k == 0 else '&#x2514;'}</b> {leg['flag']}</div>" * (4 if leg["double"] else 2)
+        for w in m["wires"] for k, leg in enumerate(w["legs"]) if w["core"] != "spk")
     return f"""<!doctype html><html><head><meta charset="utf-8"><title>Pytanyano wiring checklist</title>
 <style>
  @page {{ size: A4; margin: 10mm; }}
@@ -380,7 +404,7 @@ All ESP32 joints on its <b>top face</b>. Tick: <b>cut</b> &middot; <b>end 1</b> 
 <th>cut</th><th>end 1</th><th>end 2</th><th>beep</th><th>Notes</th></tr></thead>
 <tbody>{''.join(rows)}</tbody></table>
 {totals}<h2>Before you start, and also</h2><table><colgroup><col style="width:9mm"><col><col style="width:9mm"></colgroup><tbody>{extra}</tbody></table>
-<h2 style="page-break-before: always">Tape flags (cut out, fold around the wire near each end)</h2>
+<h2 style="page-break-before: always">Tape flags: one per wire end (cut out, fold around the wire ~2 cm from the end)</h2>
 <div class="flags" style="page-break-before: avoid">{labels}</div>
 </body></html>
 """
