@@ -72,7 +72,7 @@ def guide_html(m, core_names):
 
 
 def row(w, k, leg, old, core_names):
-    two = f" <b>(2 cores: + {leg['double']})</b>" if leg["double"] else ""
+    two = " <b>pair</b> (+ its white, twisted)" if leg["double"] else ""
     return (f"<tr><td class='id'>{w['id']}{'' if k == 0 else '&#x2514;'}</td>"
             f"<td class='old'>{old}</td>"
             f"<td><span class='sw' style='background:{w['color']}'></span>{core_names[w['core']]}{two}"
@@ -166,7 +166,7 @@ leaves the bundle where the 3D view shows it, about 5 cm before its pin. Tape th
 5-7 cm, and just before each place where a wire leaves it. Leave the last 4-5 cm of every end
 untwisted, so each wire can still reach its own pin. The moving stays one wire at a time: the
 new wire is just already part of the bundle. Twisting uses about 3% of the length; the cut lengths
-include 15% slack. Pairs (the doubled power cores, the speaker leads): twist them tighter, by hand
+include 15% slack. Power pairs (the solid core + its own white, kept together) and the speaker leads: twist them tighter, by hand
 or with a drill (one end in the chuck, the other in a vice, spin slowly).</p>
 <p>For each row: take the old wire off (cut it ~1 cm from the main board, unsolder it from the part),
 cut the new piece to length, strip 8 mm at each end, tape its flag on, solder it, beep it end to end

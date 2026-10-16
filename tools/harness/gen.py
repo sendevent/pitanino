@@ -170,8 +170,8 @@ BUNDLES = {
 # id, label (the text for its tape flag), colour (Cat6 core), legs [(from, to, bundle)]
 # The first leg starts at the pin the wire belongs to; further legs branch off it.
 
-C = {"or": "#f07c12", "wor": "#f6c79a", "gr": "#1f9d3a", "wgr": "#a8dcb0", "bl": "#2463d6",
-     "wbl": "#a9c3f0", "br": "#7a4a22", "wbr": "#d2b49a", "spk": "#c62828"}
+C = {"or": "#f07c12", "wor": "#f4f1ea", "gr": "#1f9d3a", "wgr": "#f4f1ea", "bl": "#2463d6",
+     "wbl": "#f4f1ea", "br": "#7a4a22", "wbr": "#f4f1ea", "spk": "#c62828"}
 
 WIRES = [
     # --- power
@@ -334,8 +334,10 @@ def model():
     return {"wires": wires, "parts": parts, "extra": EXTRA}
 
 
-CORE_NAMES = {"or": "orange", "wor": "white/orange", "gr": "green", "wgr": "white/green", "bl": "blue",
-              "wbl": "white/blue", "br": "brown", "wbr": "white/brown", "spk": "speaker wire"}
+# The cable's white cores are all plain white: any white for a single wire; a doubled
+# power wire is a whole pair (its solid core + the white twisted with it)
+CORE_NAMES = {"or": "orange", "wor": "white", "gr": "green", "wgr": "white", "bl": "blue",
+              "wbl": "white", "br": "brown", "wbr": "white", "spk": "speaker wire"}
 
 
 def checklist_html(m):
@@ -362,13 +364,15 @@ def checklist_html(m):
         for leg in w["legs"]:
             need[CORE_NAMES[w["core"]]] = need.get(CORE_NAMES[w["core"]], 0) + leg["cut"]
             if leg["double"]:
-                need[leg["double"]] = need.get(leg["double"], 0) + leg["cut"]
-    worst = max(need.values())
+                need["white"] = need.get("white", 0) + leg["cut"]
+    # Four white cores share the white pieces; a pair's own white only goes with it
+    worst = max(max(v for k, v in need.items() if k != "white"), need.get("white", 0) / 4)
     totals = (f"<p><b>Cat6 to strip:</b> {sum(need.values()) / 1000:.1f} m of cores; the most-used colour "
               f"needs {worst / 1000:.2f} m, so a <b>{math.ceil(worst / 100 + 3) / 10:.1f} m</b> piece of cable "
-              f"(every colour that long) covers it with room for mistakes. Per colour: "
+              f"covers it with room for mistakes. Per colour: "
               + ", ".join(f"{k} {v / 1000:.2f} m" for k, v in sorted(need.items(), key=lambda x: -x[1]))
-              + ". Speaker wire: the speakers' own leads (S1 needs ~50 cm, S2 ~30 cm).</p>")
+              + " (white: any of the four white cores). Speaker wire: the speakers' own leads "
+              "(S1 needs ~50 cm, S2 ~30 cm).</p>")
     labels = "".join(
         f"<div class='flag'><b>{w['id']}{'' if k == 0 else '&#x2514;'}</b> {leg['flag']}</div>" * (4 if leg["double"] else 2)
         for w in m["wires"] for k, leg in enumerate(w["legs"]) if w["core"] != "spk")
@@ -397,7 +401,8 @@ def checklist_html(m):
 first end of the branch. Cut = length to cut (mm), with slack and 8 mm per end to strip.
 All ESP32 joints on its <b>top face</b>. Tick: <b>cut</b> &middot; <b>end 1</b> soldered &middot;
 <b>end 2</b> soldered &middot; <b>beep</b>-tested (multimeter). The 3D view: <code>harness.html</code>.
-<b>Do B1-B4 (end of the list) first.</b> 2&times; = two cores twisted together (power).</p>
+<b>Do B1-B4 (end of the list) first.</b> 2&times; = a whole pair: the solid core and the white
+twisted with it, kept together (power). Any other "white" is any white core.</p>
 <table><colgroup><col style="width:9mm"><col style="width:42mm"><col style="width:33mm"><col style="width:33mm">
 <col style="width:11mm"><col style="width:9mm"><col style="width:10mm"><col style="width:10mm"><col style="width:9mm"><col></colgroup>
 <thead><tr><th>#</th><th>Label (tape flag)</th><th>From</th><th>To</th><th>Cut</th>
