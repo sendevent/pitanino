@@ -1,0 +1,134 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Pytanyano v2 rebuild guide</title>
+<style>
+ @page { size: A4; margin: 11mm 10mm; }
+ body { font: 10.5pt/1.35 system-ui, sans-serif; margin: 0; }
+ h1 { font-size: 16pt; margin: 0 0 1mm; } h2 { font-size: 13pt; margin: 6mm 0 1.5mm; border-bottom: 0.4mm solid #000; }
+ h3 { font-size: 11.5pt; margin: 5mm 0 1mm; }
+ p { margin: 1mm 0; } ul.ck { list-style: none; padding-left: 0; margin: 1mm 0; }
+ ul.ck li { padding-left: 7mm; text-indent: -7mm; margin: 1.3mm 0; }
+ ul.ck li::before { content: "\2610"; font-size: 13pt; display: inline-block; width: 7mm; text-indent: 0; }
+ .rules { border: 0.4mm solid #000; padding: 2mm 3mm; margin: 2mm 0; }
+ table { border-collapse: collapse; width: 100%; table-layout: fixed; }
+ th, td { border: 0.3mm solid #444; padding: 1mm 1.4mm; vertical-align: middle; }
+ th { background: #eee; font-size: 8.5pt; }
+ td.id { font-weight: 700; text-align: center; } td.old { font-size: 9pt; color: #333; }
+ td.num { text-align: right; } td.box { text-align: center; font-size: 14pt; }
+ .lab { font: 8.5pt ui-monospace, monospace; margin-top: 0.6mm; }
+ .sw { display: inline-block; width: 3mm; height: 3mm; border: 0.2mm solid #000; margin-right: 1mm; vertical-align: -0.4mm; }
+ .test { border: 0.3mm solid #000; background: #f4f4f4; padding: 1.5mm 2mm; margin: 2mm 0 0; }
+ .blank { display: inline-block; width: 16mm; border-bottom: 0.3mm solid #000; }
+ tr, .test, li { page-break-inside: avoid; } h2, h3 { page-break-after: avoid; }
+</style></head><body>
+<h1>Pytanyano v2: rebuild on the spare board</h1>
+<p>Moves the build from the main board (faulty Wi-Fi radio) to the spare, one connection at a
+time, in stages you test as you go. The wire numbers are the rows of <b>checklist.html</b>
+(lengths, tape flags); the 3D view <b>harness.html</b> shows where each wire runs.</p>
+<div class="rules"><b>Rules:</b> adapter out of the wall whenever you solder &middot; never the laptop
+in the "USB" port while the adapter is on &middot; Cat6 insulation melts easily: quick joints &middot;
+don't go on until a stage's test passes.</div>
+
+<h2>1. Measure the speakers</h2>
+<ul class="ck">
+<li><b>Resistance</b> (speaker off its amp, multimeter on 200 &Omega;): left <span class="blank"></span> &Omega;,
+right <span class="blank"></span> &Omega;. 3-4 &Omega; = 4 &Omega; speaker (best, ~3 W); 6-7 &Omega; = 8 &Omega;
+(~1.8 W, fine); 12 &Omega; or more = 16 &Omega; (stays quiet).</li>
+<li><b>Polarity:</b> red dot, "+" or the wider tab. Unmarked: touch a 1.5 V battery to it for a moment; the cone
+moves <b>out</b> = the battery's + is on the speaker's +. Mark + on both with a pen.</li>
+<li>The leads reach the amps: left ~50 cm, right ~30 cm. Short: add speaker wire.</li>
+</ul>
+
+<h2>2. Before the first joint</h2>
+<ul class="ck">
+<li><b>Adapter:</b> plugged in, multimeter on DC volts across its two wires (about 5.1-5.6 V): mark the +.</li>
+<li><b>Display module:</b> its jumper <b>J1 is open</b> (VCC is 5 V here; J1 shorted would kill it).</li>
+<li><b>Knob module:</b> note its pin labels (VCC / OUT / GND, or + / S / -).</li>
+<li><b>Capacitors</b> (only if you find them; the build works without): C1 ~1000 &micro;F at the amps,
+C2 ~220 &micro;F at the spare, 10 V or more. The stripe is the - leg (to GND).</li>
+<li><b>Spare's firmware:</b> it runs a test build now. Before stage B's test it needs the real one:
+spare on the laptop's "USB" port, BOOT + RST, tell me (<code>./build.sh flash-usb main --with-piano</code>).</li>
+<li><b>USB-OTG mod on the spare</b> (the keyboard's 5 V), after the flashing: short the <b>middle</b>
+of the three diodes stacked next to its "USB" port, like on the main board. Leave the bottom one (IN-OUT)
+alone. Check: "USB" VBUS beeps to the 5V rail (left ends of the diodes); the IN-OUT diode still reads
+0.2-0.4 V in diode mode. From now on: flash with the adapter off and the keyboard out.</li>
+<li>Photos of the old setup from above and close up: what was where, if anything is unclear later.</li>
+</ul>
+
+<h2>3. Place the spare next to the main board</h2>
+<ul class="ck">
+<li>Spare on its own perfboard that <b>ends before the antenna</b> (antenna past the edge), USB-C ports at the
+edge that will face the box's back wall. Solder the four corner pins only: all wiring goes on the spare's
+top face.</li>
+<li>Put it beside the main board, the same way round (signal header towards the display), so each wire
+moves straight across. The final layout: the 3D view's top view.</li>
+<li>Amp strip: both amps headers to the front, terminals at the back; 5V and GND rails along the strip
+(bare wire or solder bridges), C1 across them at the right end if you have it.</li>
+</ul>
+
+<h2>4. Move the wires, stage by stage</h2>
+<p>For each row: take the old wire off (cut it ~1 cm from the main board, unsolder it from the part),
+cut the new piece to length, strip 8 mm at each end, tape its flag on, solder it, beep it end to end
+(and check it does <b>not</b> beep to its neighbours). &#x2514; = a branch: it starts where the row above ends.</p>
+
+<h3>Stage A: Amp strip and power</h3>
+<p>The old power wiring goes first: the adapter / switch wires on the main board's 5V and GND
+pins and the amps' VIN / GND wires. Cut them at the main board, unsolder them at the amps
+and the switch. Then build the amp strip's power.</p>
+<table class="moves"><colgroup><col style="width:10mm"><col style="width:40mm"><col style="width:42mm">
+<col><col style="width:10mm"><col style="width:9mm"><col style="width:9mm"><col style="width:9mm"><col style="width:9mm"></colgroup>
+<thead><tr><th>#</th><th>Old wire off</th><th>New wire (flag text)</th><th>From &rarr; to</th><th>mm</th>
+<th>old off</th><th>cut</th><th>sol&shy;dered</th><th>beep</th></tr></thead>
+<tbody><tr><td class='id'>P1</td><td class='old'>&ndash;</td><td><span class='sw' style='background:#f07c12'></span>orange<div class='lab'>5V IN  adapter + > switch</div></td><td>adapter + &rarr; switch</td><td class='num'>70</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td></tr><tr><td class='id'>P2</td><td class='old'>&ndash;</td><td><span class='sw' style='background:#f07c12'></span>orange <b>(2 cores: + white/orange)</b><div class='lab'>5V  switch > amp strip</div></td><td>switch &rarr; amp strip 5V rail (C1)</td><td class='num'>75</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td></tr><tr><td class='id'>P3</td><td class='old'>&ndash;</td><td><span class='sw' style='background:#7a4a22'></span>brown <b>(2 cores: + white/brown)</b><div class='lab'>GND IN  adapter - > amp strip</div></td><td>adapter - &rarr; amp strip GND rail (C1)</td><td class='num'>130</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td></tr><tr><td class='id'>G1</td><td class='old'>unsolder the old wire from amp L GND</td><td><span class='sw' style='background:#7a4a22'></span>brown<div class='lab'>GAIN L > GND L</div></td><td>amp L GAIN &rarr; amp L GND</td><td class='num'>30</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td></tr><tr><td class='id'>G2</td><td class='old'>unsolder the old wire from amp R GND</td><td><span class='sw' style='background:#7a4a22'></span>brown<div class='lab'>GAIN R > GND R</div></td><td>amp R GAIN &rarr; amp R GND</td><td class='num'>30</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td></tr><tr><td class='id'>G3</td><td class='old'>unsolder the old wire from amp R VIN</td><td><span class='sw' style='background:#f07c12'></span>orange <b>(2 cores: + white/orange)</b><div class='lab'>5V  rail > amp L + amp R VIN</div></td><td>amp strip 5V rail (C1) &rarr; amp R VIN</td><td class='num'>50</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td></tr><tr><td class='id'>G3&#x2514;</td><td class='old'>unsolder the old wire from amp L VIN</td><td><span class='sw' style='background:#f07c12'></span>orange <b>(2 cores: + white/orange)</b><div class='lab'>5V  rail > amp L + amp R VIN</div></td><td>amp R VIN &rarr; amp L VIN</td><td class='num'>70</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td></tr><tr><td class='id'>G4</td><td class='old'>&ndash;</td><td><span class='sw' style='background:#7a4a22'></span>brown <b>(2 cores: + white/brown)</b><div class='lab'>GND  rail > amp L + amp R GND</div></td><td>amp strip GND rail (C1) &rarr; amp R GND</td><td class='num'>45</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td></tr><tr><td class='id'>G4&#x2514;</td><td class='old'>&ndash;</td><td><span class='sw' style='background:#7a4a22'></span>brown <b>(2 cores: + white/brown)</b><div class='lab'>GND  rail > amp L + amp R GND</div></td><td>amp R GND &rarr; amp L GND</td><td class='num'>70</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td></tr></tbody></table>
+<p class="test">&#9744; <b>Test A:</b> switch off, adapter in. Switch on: amp L VIN-GND and amp R VIN-GND read about 5 V. Switch off: 0 V. Adapter out again.</p>
+<h3>Stage B: ESP32 power</h3>
+<p>The two power wires to the spare end in a splice next to it: one short piece on to the pin,
+the others (stages C, D) on to the display and the knob. Solder the branches when you get to
+them; tape a splice's open end meanwhile. Heat-shrink or tape each splice when it is complete.
+C2 (if you have one): straight onto the spare's 5V and GND pins, stripe to GND.</p>
+<table class="moves"><colgroup><col style="width:10mm"><col style="width:40mm"><col style="width:42mm">
+<col><col style="width:10mm"><col style="width:9mm"><col style="width:9mm"><col style="width:9mm"><col style="width:9mm"></colgroup>
+<thead><tr><th>#</th><th>Old wire off</th><th>New wire (flag text)</th><th>From &rarr; to</th><th>mm</th>
+<th>old off</th><th>cut</th><th>sol&shy;dered</th><th>beep</th></tr></thead>
+<tbody><tr><td class='id'>P4</td><td class='old'>&ndash;</td><td><span class='sw' style='background:#f07c12'></span>orange <b>(2 cores: + white/orange)</b><div class='lab'>5V  strip > ESP 5V + display VCC</div></td><td>amp strip 5V rail (C1) &rarr; splice by the ESP32</td><td class='num'>265</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td></tr><tr><td class='id'>P4&#x2514;</td><td class='old'>&ndash;</td><td><span class='sw' style='background:#f07c12'></span>orange<div class='lab'>5V  strip > ESP 5V + display VCC</div></td><td>splice by the ESP32 &rarr; ESP 5V</td><td class='num'>50</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td></tr><tr><td class='id'>P5</td><td class='old'>&ndash;</td><td><span class='sw' style='background:#7a4a22'></span>brown <b>(2 cores: + white/brown)</b><div class='lab'>GND  strip > ESP GND + display + knob</div></td><td>amp strip GND rail (C1) &rarr; splice by the ESP32</td><td class='num'>245</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td></tr><tr><td class='id'>P5&#x2514;</td><td class='old'>&ndash;</td><td><span class='sw' style='background:#7a4a22'></span>brown<div class='lab'>GND  strip > ESP GND + display + knob</div></td><td>splice by the ESP32 &rarr; ESP GND</td><td class='num'>50</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td></tr></tbody></table>
+<p class="test">&#9744; <b>Test B:</b> adapter in, switch on: the spare's red LED lights, its 3V3 pin reads about 3.3 V. Nothing else happens yet. Switch off.</p>
+<h3>Stage C: Display</h3>
+<p>One display pin at a time: unsolder its old wire (cut the other end at the main board), solder
+the new one. MOSI, SCK and MISO each have a second short piece at the display (to T_DIN, T_CLK,
+T_DO). Twist the bundle loosely and tape it every 5-7 cm when all are on.</p>
+<table class="moves"><colgroup><col style="width:10mm"><col style="width:40mm"><col style="width:42mm">
+<col><col style="width:10mm"><col style="width:9mm"><col style="width:9mm"><col style="width:9mm"><col style="width:9mm"></colgroup>
+<thead><tr><th>#</th><th>Old wire off</th><th>New wire (flag text)</th><th>From &rarr; to</th><th>mm</th>
+<th>old off</th><th>cut</th><th>sol&shy;dered</th><th>beep</th></tr></thead>
+<tbody><tr><td class='id'>P4&#x2514;</td><td class='old'>unsolder the old wire from display VCC</td><td><span class='sw' style='background:#f07c12'></span>orange<div class='lab'>5V  strip > ESP 5V + display VCC</div></td><td>splice by the ESP32 &rarr; display VCC</td><td class='num'>260</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td></tr><tr><td class='id'>P5&#x2514;</td><td class='old'>unsolder the old wire from display GND</td><td><span class='sw' style='background:#7a4a22'></span>brown<div class='lab'>GND  strip > ESP GND + display + knob</div></td><td>splice by the ESP32 &rarr; display GND</td><td class='num'>265</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td></tr><tr><td class='id'>D1</td><td class='old'>cut the old wire(s) at the main board's 3V3; unsolder the old wire from display LED</td><td><span class='sw' style='background:#a8dcb0'></span>white/green<div class='lab'>LED  3V3 > display LED</div></td><td>ESP 3V3 &rarr; display LED</td><td class='num'>190</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td></tr><tr><td class='id'>D2</td><td class='old'>cut the old wire(s) at the main board's IO7; unsolder the old wire from display T_IRQ</td><td><span class='sw' style='background:#d2b49a'></span>white/brown<div class='lab'>T_IRQ  IO7 > display</div></td><td>ESP IO7 &rarr; display T_IRQ</td><td class='num'>185</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td></tr><tr><td class='id'>D3</td><td class='old'>cut the old wire(s) at the main board's IO8; unsolder the old wire from display T_CS</td><td><span class='sw' style='background:#f6c79a'></span>white/orange<div class='lab'>T_CS  IO8 > display</div></td><td>ESP IO8 &rarr; display T_CS</td><td class='num'>205</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td></tr><tr><td class='id'>D4</td><td class='old'>cut the old wire(s) at the main board's IO9; unsolder the old wire from display DC</td><td><span class='sw' style='background:#2463d6'></span>blue<div class='lab'>DC  IO9 > display</div></td><td>ESP IO9 &rarr; display DC</td><td class='num'>235</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td></tr><tr><td class='id'>D5</td><td class='old'>cut the old wire(s) at the main board's IO10; unsolder the old wire from display CS</td><td><span class='sw' style='background:#a9c3f0'></span>white/blue<div class='lab'>CS  IO10 > display</div></td><td>ESP IO10 &rarr; display CS</td><td class='num'>240</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td></tr><tr><td class='id'>D6</td><td class='old'>cut the old wire(s) at the main board's IO11; unsolder the old wire from display SDI</td><td><span class='sw' style='background:#1f9d3a'></span>green<div class='lab'>MOSI  IO11 > SDI + T_DIN</div></td><td>ESP IO11 &rarr; display SDI</td><td class='num'>235</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td></tr><tr><td class='id'>D6&#x2514;</td><td class='old'>unsolder the old wire from display T_DIN</td><td><span class='sw' style='background:#1f9d3a'></span>green<div class='lab'>MOSI  IO11 > SDI + T_DIN</div></td><td>display SDI &rarr; display T_DIN</td><td class='num'>40</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td></tr><tr><td class='id'>D7</td><td class='old'>cut the old wire(s) at the main board's IO12; unsolder the old wire from display SCK</td><td><span class='sw' style='background:#a8dcb0'></span>white/green<div class='lab'>SCK  IO12 > SCK + T_CLK</div></td><td>ESP IO12 &rarr; display SCK</td><td class='num'>245</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td></tr><tr><td class='id'>D7&#x2514;</td><td class='old'>unsolder the old wire from display T_CLK</td><td><span class='sw' style='background:#a8dcb0'></span>white/green<div class='lab'>SCK  IO12 > SCK + T_CLK</div></td><td>display SCK &rarr; display T_CLK</td><td class='num'>35</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td></tr><tr><td class='id'>D8</td><td class='old'>cut the old wire(s) at the main board's IO13; unsolder the old wire from display SDO</td><td><span class='sw' style='background:#d2b49a'></span>white/brown<div class='lab'>MISO  IO13 > SDO + T_DO</div></td><td>ESP IO13 &rarr; display SDO</td><td class='num'>235</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td></tr><tr><td class='id'>D8&#x2514;</td><td class='old'>unsolder the old wire from display T_DO</td><td><span class='sw' style='background:#d2b49a'></span>white/brown<div class='lab'>MISO  IO13 > SDO + T_DO</div></td><td>display SDO &rarr; display T_DO</td><td class='num'>35</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td></tr><tr><td class='id'>D9</td><td class='old'>cut the old wire(s) at the main board's IO14; unsolder the old wire from display RESET</td><td><span class='sw' style='background:#f6c79a'></span>white/orange<div class='lab'>RST  IO14 > display RESET</div></td><td>ESP IO14 &rarr; display RESET</td><td class='num'>270</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td></tr></tbody></table>
+<p class="test">&#9744; <b>Test C:</b> power on: the home screen. Tap a button: touch works (taps off target: Settings &gt; Touch, calibrate). Switch off.</p>
+<h3>Stage D: Knob</h3><p>The same, one pin at a time.</p>
+<table class="moves"><colgroup><col style="width:10mm"><col style="width:40mm"><col style="width:42mm">
+<col><col style="width:10mm"><col style="width:9mm"><col style="width:9mm"><col style="width:9mm"><col style="width:9mm"></colgroup>
+<thead><tr><th>#</th><th>Old wire off</th><th>New wire (flag text)</th><th>From &rarr; to</th><th>mm</th>
+<th>old off</th><th>cut</th><th>sol&shy;dered</th><th>beep</th></tr></thead>
+<tbody><tr><td class='id'>P5&#x2514;</td><td class='old'>unsolder the old wire from knob GND</td><td><span class='sw' style='background:#7a4a22'></span>brown<div class='lab'>GND  strip > ESP GND + display + knob</div></td><td>splice by the ESP32 &rarr; knob GND</td><td class='num'>245</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td></tr><tr><td class='id'>K1</td><td class='old'>unsolder the old wire from knob VCC</td><td><span class='sw' style='background:#1f9d3a'></span>green<div class='lab'>3V3  > knob VCC</div></td><td>ESP 3V3 &rarr; knob VCC</td><td class='num'>210</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td></tr><tr><td class='id'>K2</td><td class='old'>cut the old wire(s) at the main board's IO4; unsolder the old wire from knob OUT</td><td><span class='sw' style='background:#2463d6'></span>blue<div class='lab'>VOL  IO4 > knob OUT</div></td><td>ESP IO4 &rarr; knob OUT</td><td class='num'>220</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td></tr></tbody></table>
+<p class="test">&#9744; <b>Test D:</b> power on, turn the knob: the volume pop-up follows it from 0 to max.</p>
+<h3>Stage E: Amps and speakers</h3>
+<p>I2S: one wire from the spare to amp L, then a short piece on to amp R. GAIN to GND was done in
+stage A. Speakers: amp OUT+ to the speaker's + (marked in step 1), OUT- to -.</p>
+<table class="moves"><colgroup><col style="width:10mm"><col style="width:40mm"><col style="width:42mm">
+<col><col style="width:10mm"><col style="width:9mm"><col style="width:9mm"><col style="width:9mm"><col style="width:9mm"></colgroup>
+<thead><tr><th>#</th><th>Old wire off</th><th>New wire (flag text)</th><th>From &rarr; to</th><th>mm</th>
+<th>old off</th><th>cut</th><th>sol&shy;dered</th><th>beep</th></tr></thead>
+<tbody><tr><td class='id'>A1</td><td class='old'>cut the old wire(s) at the main board's IO16; unsolder the old wire from amp L BCLK</td><td><span class='sw' style='background:#2463d6'></span>blue<div class='lab'>BCLK  IO16 > amps</div></td><td>ESP IO16 &rarr; amp L BCLK</td><td class='num'>155</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td></tr><tr><td class='id'>A1&#x2514;</td><td class='old'>unsolder the old wire from amp R BCLK</td><td><span class='sw' style='background:#2463d6'></span>blue<div class='lab'>BCLK  IO16 > amps</div></td><td>amp L BCLK &rarr; amp R BCLK</td><td class='num'>70</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td></tr><tr><td class='id'>A2</td><td class='old'>cut the old wire(s) at the main board's IO17; unsolder the old wire from amp L LRC</td><td><span class='sw' style='background:#a9c3f0'></span>white/blue<div class='lab'>LRCLK  IO17 > amps</div></td><td>ESP IO17 &rarr; amp L LRC</td><td class='num'>155</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td></tr><tr><td class='id'>A2&#x2514;</td><td class='old'>unsolder the old wire from amp R LRC</td><td><span class='sw' style='background:#a9c3f0'></span>white/blue<div class='lab'>LRCLK  IO17 > amps</div></td><td>amp L LRC &rarr; amp R LRC</td><td class='num'>70</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td></tr><tr><td class='id'>A3</td><td class='old'>cut the old wire(s) at the main board's IO18; unsolder the old wire from amp L DIN</td><td><span class='sw' style='background:#1f9d3a'></span>green<div class='lab'>DIN  IO18 > amps</div></td><td>ESP IO18 &rarr; amp L DIN</td><td class='num'>155</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td></tr><tr><td class='id'>A3&#x2514;</td><td class='old'>unsolder the old wire from amp R DIN</td><td><span class='sw' style='background:#1f9d3a'></span>green<div class='lab'>DIN  IO18 > amps</div></td><td>amp L DIN &rarr; amp R DIN</td><td class='num'>70</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td></tr><tr><td class='id'>S1</td><td class='old'>&ndash;</td><td><span class='sw' style='background:#c62828'></span>speaker wire<div class='lab'>SPK L  amp L > speaker L</div></td><td>amp L OUT+ &rarr; speaker L +</td><td class='num'>500</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td></tr><tr><td class='id'>S1&#x2514;</td><td class='old'>&ndash;</td><td><span class='sw' style='background:#c62828'></span>speaker wire<div class='lab'>SPK L  amp L > speaker L</div></td><td>amp L OUT- &rarr; speaker L -</td><td class='num'>500</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td></tr><tr><td class='id'>S2</td><td class='old'>&ndash;</td><td><span class='sw' style='background:#c62828'></span>speaker wire<div class='lab'>SPK R  amp R > speaker R</div></td><td>amp R OUT+ &rarr; speaker R +</td><td class='num'>285</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td></tr><tr><td class='id'>S2&#x2514;</td><td class='old'>&ndash;</td><td><span class='sw' style='background:#c62828'></span>speaker wire<div class='lab'>SPK R  amp R > speaker R</div></td><td>amp R OUT- &rarr; speaker R -</td><td class='num'>285</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td><td class='box'>&#9744;</td></tr></tbody></table>
+<p class="test">&#9744; <b>Test E:</b> power on: the start-up chime from both speakers. Play loud low notes with the speakers side by side facing you, then swap one speaker's two wires for a moment: the way with <b>more bass</b> is right (it should be + to +).</p>
+
+<h2>5. Everything together</h2>
+<ul class="ck">
+<li>Keyboard into the spare's "USB" port, its POWER switch on: its name on the screen, keys play;
+Follow and Game work; the knob works while playing.</li>
+<li>Wi-Fi: the status icon connects (the point of the whole move).</li>
+<li>Loud chords at full volume for a minute: no resets, no crackle. Too quiet or distorted: tell me.</li>
+</ul>
+
+<h2>6. Tidy up</h2>
+<ul class="ck">
+<li>All rows ticked and beeped; nothing left on the main board but cut ends.</li>
+<li>Bundles twisted and taped, a loop of slack near each joint, nothing within 1 cm of the antenna.</li>
+<li>Boards fixed (standoffs / hot glue); USB-C ports at the back edge for the box.</li>
+</ul>
+</body></html>

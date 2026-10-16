@@ -85,7 +85,7 @@ knob). `harness.html` is a 3D view with a tickable wire list (open it in a brows
 it loads three.js from unpkg), and `checklist.html` prints the list with boxes to tick
 and tape flags to cut out. 25 wires, 40 pieces. Change `tools/harness/gen.py` and run
 `python3 tools/harness/gen.py` to update both. The order of work (measuring, board
-prep, taking the old setup apart, wiring in tested stages): `docs/build_guide_v2.md`.
+prep, moving the wires one at a time in tested stages): `hardware/harness/guide.html`.
 
 ### Amps: what the open pins mean, and options
 

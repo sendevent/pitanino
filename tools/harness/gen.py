@@ -203,8 +203,8 @@ EXTRA = [
     ("B2", "Adapter lead: find + with the multimeter (adapter in the wall, DC volts) before P1 / P3."),
     ("B3", "Display module: its own jumper J1 stays OPEN (VCC is 5 V here)."),
     ("B4", "Amps: SD pins stay unconnected. Splices (P4, P5): heat-shrink or tape each joint."),
-    ("C1", "1000 uF 10 V on the amp strip, across the 5V / GND rails (stripe = GND)"),
-    ("C2", "220 uF 10 V straight onto the ESP32's 5V and GND pins (they are neighbours), top face, stripe = GND"),
+    ("C1", "If you have one: ~1000 uF 10 V on the amp strip, across the 5V / GND rails (stripe = GND)"),
+    ("C2", "If you have one: ~220 uF 10 V straight onto the ESP32's 5V and GND pins (neighbours), top face, stripe = GND"),
 ]
 
 # --------------------------------------------------------------------------- geometry
@@ -395,6 +395,9 @@ def main():
         f.write(tpl.replace("/*MODEL*/null", json.dumps(m)))
     with open(os.path.join(OUT, "checklist.html"), "w") as f:
         f.write(checklist_html(m))
+    import guide
+    with open(os.path.join(OUT, "guide.html"), "w") as f:
+        f.write(guide.guide_html(m, CORE_NAMES))
     total = sum(leg["cut"] for w in m["wires"] for leg in w["legs"])
     print(f"{len(m['wires'])} wires, {sum(len(w['legs']) for w in m['wires'])} pieces, {total / 10:.0f} cm to cut")
 
