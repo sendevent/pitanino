@@ -153,6 +153,15 @@ cover a healthy radio start (a few hundred mA), so the main board's ESP32 module
 itself most likely draws far more than normal when its radio powers up (a damaged
 radio power section). Everything else on it works. The main board runs with Wi-Fi
 off (Settings > Use Wi-Fi); the spare board, same model, starts Wi-Fi fine.
+
+Radio self-test (DIAG_RF, ESP-IDF's RF certification API as in Espressif's RF test
+tool, no Wi-Fi stack; 27 boots): the radio's power domain switches on fine
+(`esp_wifi_power_domain_on`), then every boot resets in `esp_phy_rftest_init` (the
+radio's power-up and calibration), the supply sagging ~5 % in its last ~70 ms before
+it collapses. BLE and Wi-Fi transmit were never reached: Bluetooth can't stand in for
+Wi-Fi on this board either. Verdict: the module's radio draws far more at power-up
+than a healthy ESP32-S3 (a damaged radio power section). Firmware: Wi-Fi switches
+itself off after two starts in a row that reset the board.
 On laptop power only (flashing) the display stays dark: the 5V pin isn't fed from
 USB (see IN-OUT above); the board itself runs and flashes as before.
 

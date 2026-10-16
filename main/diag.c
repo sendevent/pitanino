@@ -43,6 +43,59 @@ void diag_put_cal(void)
 }
 #endif
 
+#if DIAG_RF
+#include "esp_phy_cert_test.h"
+
+typedef struct {
+    bool ble;
+    uint32_t level;                       // BLE: power level; Wi-Fi: backoff in 0.25 dB
+} rf_tx_t;
+
+// The TX commands block until their packets are out: in a task of their own
+static void rf_tx_task(void *arg)
+{
+    const rf_tx_t *t = arg;
+    esp_phy_test_start_stop(3);
+    if (t->ble) esp_phy_ble_tx(t->level, 0, 37, PHY_BLE_TYPE_prbs9, 0x71764129, PHY_BLE_RATE_1M, 20);
+    else esp_phy_wifi_tx(1, PHY_RATE_1M, (int8_t)t->level, 100, 2000, 20);
+    vTaskDelete(NULL);
+}
+
+static void rf_tx(bool ble, uint32_t level, const char *what)
+{
+    static rf_tx_t t;
+    t.ble = ble;
+    t.level = level;
+    diag_step(what);
+    xTaskCreatePinnedToCore(rf_tx_task, "rftx", 4096, &t, 5, NULL, 0);
+    vTaskDelay(pdMS_TO_TICKS(600));       // 20 packets, 2 ms apart
+    esp_phy_test_start_stop(0);
+    vTaskDelay(pdMS_TO_TICKS(100));
+}
+
+void diag_rf_test(void)
+{
+    diag_step("rf 1: radio power domain on");
+    esp_wifi_power_domain_on();
+    diag_step("rf 2: RF test mode (radio power-up, calibration)");
+    esp_phy_rftest_config(1);
+    esp_phy_rftest_init();
+    diag_step("rf 3: receive only, channel 1");
+    esp_phy_test_start_stop(3);
+    esp_phy_wifi_rx(1, PHY_RATE_1M);
+    vTaskDelay(pdMS_TO_TICKS(500));
+    esp_phy_test_start_stop(0);
+    vTaskDelay(pdMS_TO_TICKS(100));
+    rf_tx(true, 0, "rf 4: BLE 20 packets, level 0 (about -24 dBm)");
+    rf_tx(true, 4, "rf 5: BLE 20 packets, level 4 (about -12 dBm)");
+    rf_tx(true, 8, "rf 6: BLE 20 packets, level 8 (about 0 dBm)");
+    rf_tx(false, 80, "rf 7: Wi-Fi 20 packets, 20 dB below max");
+    rf_tx(false, 40, "rf 8: Wi-Fi 20 packets, 10 dB below max");
+    rf_tx(false, 0, "rf 9: Wi-Fi 20 packets, max power");
+    diag_step("rf: all steps done");
+}
+#endif
+
 #if DIAG_WIFI
 
 // The probe: GPIO 4 is the volume knob's wiper, which is the 3V3 rail itself with the

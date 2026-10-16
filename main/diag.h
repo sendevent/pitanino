@@ -25,6 +25,18 @@
 void diag_put_cal(void);
 #endif
 
+// The radio tested step by step with ESP-IDF's RF certification API (as Espressif's RF
+// test tool does), no Wi-Fi stack: power domain, RF test mode (power-up and
+// calibration), receive, BLE packets and Wi-Fi packets at rising power. Each step is in
+// the log before it runs: the last line before a reset names the step. Needs
+// CONFIG_ESP_PHY_ENABLE_CERT_TEST; Wi-Fi itself is not started
+#ifndef DIAG_RF
+#define DIAG_RF 0
+#endif
+#if DIAG_RF
+void diag_rf_test(void);
+#endif
+
 #if DIAG_WIFI
 #include "esp_adc/adc_oneshot.h"
 void diag_start(void);                   // the supply probe (before Wi-Fi starts)

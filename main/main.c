@@ -66,7 +66,11 @@ void app_main(void)
     diag_put_cal();             // (the spare's radio calibration: none of our own)
 #endif
 #endif
+#if DIAG_RF
+    diag_rf_test();             // (the radio step by step; no Wi-Fi this build)
+#else
     net_log_start();            // Wi-Fi log, web page and updates, if a network is configured
+#endif
     ESP_LOGI(TAG, "Pytanyano starting");
 
     ESP_ERROR_CHECK(audio_out_start());
