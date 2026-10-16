@@ -146,6 +146,13 @@ Software-only attempts (2026-10-16), none helped:
 At rest everything measures right (5Vin 5.12 V, the 1117's input 4.76 V, output and
 both 3V3 pins 3.28 V, no leak: 3V3-GND and 5V-GND in the kOhm). Left: the regulator
 stage's response to a fast load step (the 1117, or one of its two small capacitors).
+
+Then the spare board's regulator was wired in parallel (spare 3V3 and GND to the main
+board's, the spare idle in download mode): still the same reset. Two 1117s easily
+cover a healthy radio start (a few hundred mA), so the main board's ESP32 module
+itself most likely draws far more than normal when its radio powers up (a damaged
+radio power section). Everything else on it works. The main board runs with Wi-Fi
+off (Settings > Use Wi-Fi); the spare board, same model, starts Wi-Fi fine.
 On laptop power only (flashing) the display stays dark: the 5V pin isn't fed from
 USB (see IN-OUT above); the board itself runs and flashes as before.
 
