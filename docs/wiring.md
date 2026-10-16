@@ -47,7 +47,7 @@ into it.** Flash and debug through the "COM"/UART port only.
 |---|---|
 | TFT MOSI / MISO / SCLK | 11 / 13 / 12 |
 | TFT CS / DC / RST | 10 / 9 / 14 |
-| Touch CS (unused, held high) | 8 |
+| Touch CS / IRQ (XPT2046 on the same SPI bus) | 8 / 7 |
 | Volume pot wiper | 4 |
 | I2S BCLK / LRCLK / DIN (both amps) | 16 / 17 / 18 |
 | Keyboard USB D- / D+ | 19 / 20 (native "USB" port, on-board) |
@@ -75,6 +75,16 @@ perfboard layout whose tracks are the Cat6 wires, a printable picture
 
 Regenerate after changing `tools/kicad/gen.py` (the parts, pins and placement):
 `/usr/bin/python3 tools/kicad/gen.py` (needs KiCad's Python module).
+
+### v2 wire harness (the build as wired)
+
+`hardware/harness/` is the build as it is actually wired: the parts lie flat (the
+ESP32's USB-C ports at the back edge, for the box later), every ESP32 joint is on its
+top face, and the wires are Cat6 cores twisted into three bundles (display, amps,
+knob). `harness.html` is a 3D view with a tickable wire list (open it in a browser;
+it loads three.js from unpkg), and `checklist.html` prints the list with boxes to tick
+and tape flags to cut out. 25 wires, 40 pieces. Change `tools/harness/gen.py` and run
+`python3 tools/harness/gen.py` to update both.
 
 ### Amps: what the open pins mean, and options
 

@@ -1,0 +1,294 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Pytanyano v2 harness</title>
+<style>
+  html, body { margin: 0; height: 100%; font: 13px/1.35 system-ui, sans-serif; background: #e9e6df; }
+  #wrap { display: flex; height: 100%; }
+  #view { flex: 1; position: relative; }
+  #side { width: 400px; overflow-y: auto; background: #fbfaf7; border-left: 1px solid #ccc; padding: 10px 12px; box-sizing: border-box; }
+  h1 { font-size: 16px; margin: 0 0 4px; }
+  .bar { display: flex; flex-wrap: wrap; gap: 6px 12px; margin: 6px 0 10px; }
+  .bar label { white-space: nowrap; }
+  .w { border: 1px solid #ddd; border-radius: 6px; padding: 5px 7px; margin: 0 0 6px; background: #fff; cursor: pointer; }
+  .w:hover, .w.sel { border-color: #333; }
+  .w.done { opacity: 0.55; }
+  .w .t { font-weight: 600; font-family: ui-monospace, monospace; }
+  .sw { display: inline-block; width: 11px; height: 11px; border: 1px solid #333; vertical-align: -1px; margin-right: 4px; }
+  .leg { display: flex; gap: 6px; align-items: baseline; margin-left: 2px; color: #333; }
+  .leg .len { margin-left: auto; color: #666; white-space: nowrap; }
+  .hint { color: #555; font-size: 12px; }
+  #tip { position: absolute; pointer-events: none; background: rgba(20,20,20,0.85); color: #fff; padding: 4px 7px; border-radius: 4px; font: 12px ui-monospace, monospace; display: none; }
+  #legend { position: absolute; left: 10px; bottom: 10px; background: rgba(255,255,255,0.85); padding: 6px 8px; border-radius: 6px; font-size: 12px; }
+</style>
+<script type="importmap">
+{ "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+               "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/" } }
+</script>
+</head>
+<body>
+<div id="wrap">
+  <div id="view"><div id="tip"></div>
+    <div id="legend">Drag: rotate &middot; right-drag: pan &middot; wheel: zoom &middot; hover a wire: its label &middot; click: select</div>
+  </div>
+  <div id="side">
+    <h1>Pytanyano v2: wire harness</h1>
+    <div class="hint">Flat layout for development; USB-C ports at the back edge for the box later.
+      All ESP32 joints on its top face. Ticks are kept in this browser; print
+      <a href="checklist.html">checklist.html</a> for pen marks and tape flags.</div>
+    <div class="bar">
+      <label><input type="checkbox" id="cbLabels"> all tape flags</label>
+      <label><input type="checkbox" id="cbBox"> box outline</label>
+      <label><input type="checkbox" id="cbDim"> dim finished wires</label>
+      <button id="btnTop">top view</button><button id="btn3d">3D view</button>
+    </div>
+    <div id="list"></div>
+  </div>
+</div>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const M = /*MODEL*/null;
+const view = document.getElementById('view');
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(window.devicePixelRatio);
+renderer.shadowMap.enabled = true;
+view.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xe9e6df);
+const camera = new THREE.PerspectiveCamera(40, 1, 1, 5000);
+const controls = new OrbitControls(camera, renderer.domElement);
+// Model: x right, y towards the player, z up  ->  three: x, -z(depth)... we keep z up
+camera.up.set(0, 0, 1);
+const CENTER = new THREE.Vector3(225, -160, 0);
+function view3d() { camera.position.set(225, -560, 360); controls.target.copy(CENTER); controls.update(); }
+function viewTop() { camera.position.set(225, -162, 640); controls.target.copy(CENTER); controls.update(); }
+view3d();
+if (location.hash === '#top') viewTop();
+
+scene.add(new THREE.HemisphereLight(0xffffff, 0x8a7a66, 1.6));
+const sun = new THREE.DirectionalLight(0xffffff, 1.6);
+sun.position.set(150, -350, 500); sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -300, right: 300, top: 300, bottom: -300, near: 10, far: 1500 });
+sun.target.position.copy(CENTER); scene.add(sun); scene.add(sun.target);
+
+// The model's plan has y towards the player (a mirror of three's axes): everything sits in
+// a group flipped in y; texts are flipped back
+const world = new THREE.Group(); world.scale.y = -1; scene.add(world);
+const mat = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.7, metalness: 0.05, ...o });
+// A box from corner (x0, y0, z0) to (x1, y1, z1)
+function box(x0, y0, z0, x1, y1, z1, color, o) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0), mat(color, o));
+  m.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+  m.castShadow = m.receiveShadow = true; world.add(m); return m;
+}
+function cyl(x, y, z0, z1, r, color, o) {
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, z1 - z0, 24), mat(color, o));
+  m.rotation.x = Math.PI / 2; m.position.set(x, y, (z0 + z1) / 2);
+  m.castShadow = true; world.add(m); return m;
+}
+function text(str, x, y, z, size = 3, color = '#fff', rot = 0) {
+  const c = document.createElement('canvas'); const g = c.getContext('2d');
+  g.font = 'bold 48px system-ui'; const w = g.measureText(str).width + 8;
+  c.width = w; c.height = 60; g.font = 'bold 48px system-ui'; g.fillStyle = color; g.fillText(str, 4, 46);
+  const t = new THREE.CanvasTexture(c); t.anisotropy = 4;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(size * w / 60, size), new THREE.MeshBasicMaterial({ map: t, transparent: true }));
+  m.position.set(x, y, z); m.rotation.z = rot; m.scale.y = -1; world.add(m); return m;
+}
+
+// ---------------------------------------------------------------- base board, box
+box(0, 25, -8, 450, 355, 0, 0xc9a26b);
+const boxOutline = new THREE.Group();
+{
+  const g = new THREE.BoxGeometry(460, 340, 80);
+  const e = new THREE.LineSegments(new THREE.EdgesGeometry(g), new THREE.LineBasicMaterial({ color: 0x333333 }));
+  e.position.set(225, 190, 40); boxOutline.add(e);
+  const glass = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0x88aacc, transparent: true, opacity: 0.08, depthWrite: false }));
+  glass.position.copy(e.position); boxOutline.add(glass);
+  boxOutline.visible = false; world.add(boxOutline);
+}
+
+// ---------------------------------------------------------------- ESP32 on its perfboard
+const E = M.parts.esp, P = 2.54;
+const pin22y = E.pin1y - 21 * P, usbY = pin22y - 6.9;
+box(E.c[0] - 20, usbY, 10, E.c[0] + 20, E.pin1y + 1.5, 11.6, 0x2e8b3c);                // perfboard (ends before the antenna)
+for (const [x, y] of [[E.c[0] - 17, usbY + 4], [E.c[0] + 17, usbY + 4], [E.c[0] - 17, E.pin1y - 2], [E.c[0] + 17, E.pin1y - 2]])
+  cyl(x, y, 0, 10, 2.5, 0xdddddd, { metalness: 0.6 });                                  // standoffs
+box(E.c[0] - 14, usbY, 14.1, E.c[0] + 14, E.pin1y + 1.5, 15.7, 0x151515);              // the board
+box(E.xs - 1.3, pin22y - 1.3, 11.6, E.xs + 1.3, E.pin1y + 1.3, 14.1, 0x111111);       // header plastic
+box(E.xo - 1.3, pin22y - 1.3, 11.6, E.xo + 1.3, E.pin1y + 1.3, 14.1, 0x111111);
+box(E.xs - 21.6, E.pin1y - 17, 15.7, E.xs - 2.9, E.pin1y + 1, 18.9, 0xb9bcc0, { metalness: 0.8, roughness: 0.3 }); // module shield
+box(E.xs - 21.6, E.pin1y + 1, 15.7, E.xs - 2.9, E.pin1y + 7.4, 16.6, 0x1b1b1b);       // antenna end
+text('ANTENNA', E.xs - 12.2, E.pin1y + 4.3, 16.7, 2.6, '#ccc');
+for (const dx of [7.1, 18.5]) box(E.xs - dx - 4.5, usbY - 1.5, 15.7, E.xs - dx + 4.5, usbY + 7, 19, 0xc0c0c0, { metalness: 0.9, roughness: 0.25 });
+text('USB-C (to the box back)', E.c[0], usbY - 6, 16, 3.2, '#333');
+for (let k = 0; k < 22; k++) {
+  for (const [x, names] of [[E.xs, E.sig], [E.xo, E.oth]]) {
+    cyl(x, E.pin1y - k * P, 11.6, 16.5, 0.45, 0xd4a017, { metalness: 0.9, roughness: 0.3 });
+    const n = names[k];
+    text(n, x + (x === E.xs ? -5.2 : 5.2), E.pin1y - k * P, 15.75, 1.5, '#ddd');
+  }
+}
+// C2 on the 5V / GND pins
+cyl(E.xs - 4.5, (pin22y + pin22y + P) / 2, 15.7, 27, 3.15, 0x1e3f8f);
+text('C2', E.xs - 4.5, (pin22y + pin22y + P) / 2, 27.2, 2.5);
+
+// ---------------------------------------------------------------- display
+const D = M.parts.disp;
+for (const [x, y] of [[D.c[0] - 39, D.c[1] - 21], [D.c[0] + 33, D.c[1] - 21], [D.c[0] - 39, D.c[1] + 21], [D.c[0] + 33, D.c[1] + 21]])
+  cyl(x, y, 0, 12, 2.5, 0xdddddd, { metalness: 0.6 });
+box(D.c[0] - 43, D.c[1] - 25, 12, D.c[0] + 43, D.c[1] + 25, 13.6, 0xc8102e);
+box(D.c[0] - 36, D.c[1] - 24, 13.6, D.c[0] + 30, D.c[1] + 24, 16.5, 0xeeeeee);
+box(D.c[0] - 33, D.c[1] - 22, 16.5, D.c[0] + 28, D.c[1] + 22, 16.8, 0x0a0a20, { roughness: 0.15 });
+text('display (touch)', D.c[0] - 2, D.c[1], 17, 6, '#7fa7ff');
+box(D.hx - 1.3, D.c[1] - 19, 8.5, D.hx + 1.3, D.c[1] + 19, 12, 0x111111);
+D.pins.forEach((n, k) => {
+  const y = D.c[1] + 16.5 - k * P;
+  cyl(D.hx, y, 4, 12, 0.45, 0xd4a017, { metalness: 0.9 });
+  text(n, D.hx - 5.5, y, 13.7, 1.6, '#fff');
+});
+
+// ---------------------------------------------------------------- amps on their strip, C1
+const A = M.parts.amps;
+box(282, 50, 10, 376, 92, 11.6, 0x2e8b3c);
+for (const [x, y] of [[286, 54], [372, 54], [286, 88], [372, 88]]) cyl(x, y, 0, 10, 2.5, 0xdddddd, { metalness: 0.6 });
+for (const [side, c] of [['L', A.L], ['R', A.R]]) {
+  box(c[0] - 9.5, c[1] - 11, 14.1, c[0] + 9.5, c[1] + 9.5, 15.7, 0x5b2a86);
+  box(c[0] - 2.5, c[1] - 2, 15.7, c[0] + 2.5, c[1] + 3, 16.6, 0x111111);
+  box(c[0] - 7, c[1] - 11, 15.7, c[0] + 7, c[1] - 4, 25, 0x2e9e57);              // speaker terminal
+  box(c[0] - 9, c[1] + 6.8, 11.6, c[0] + 9, c[1] + 9.2, 14.1, 0x111111);
+  text('amp ' + side, c[0], c[1] + 1, 16.8, 3.4);
+  A.pins.forEach((n, k) => {
+    const x = c[0] - 7.62 + k * P;
+    cyl(x, c[1] + 8, 11.6, 16.5, 0.45, 0xd4a017, { metalness: 0.9 });
+    const t = text(n, x, c[1] + 4.5, 15.75, 1.3, '#eee'); t.rotation.z = Math.PI / 2;
+  });
+}
+cyl(366, 72, 11.6, 28, 5, 0x1e3f8f); text('C1', 366, 72, 28.2, 3);
+// switch and adapter lead
+box(388, 32, 0, 402, 42, 12, 0x222222); box(393, 35, 12, 397, 39, 20, 0x999999, { metalness: 0.7 });
+text('switch', 395, 46, 0.5, 4, '#333');
+{
+  const c = new THREE.CatmullRomCurve3([[418, -60, 4], [418, -10, 4], [416, 5, 4], [416, 10, 4]].map(p => new THREE.Vector3(...p)));
+  const m = new THREE.Mesh(new THREE.TubeGeometry(c, 40, 1.8, 10), mat(0x111111)); m.castShadow = true; world.add(m);
+  text('5 V adapter', 430, 0, 1, 4, '#333');
+}
+
+// ---------------------------------------------------------------- knob, speakers
+const K = M.parts.knob;
+box(K.c[0] - 11, K.c[1] - 14, 8, K.c[0] + 11, K.c[1] + 14, 9.6, 0x1f4fbf);
+for (const [x, y] of [[K.c[0] - 8, K.c[1] + 10], [K.c[0] + 8, K.c[1] + 10]]) cyl(x, y, 0, 8, 2, 0xdddddd);
+cyl(K.c[0], K.c[1] + 2, 9.6, 17, 8, 0xaaaaaa, { metalness: 0.7 });
+cyl(K.c[0], K.c[1] + 2, 17, 32, 7, 0x222222);
+text('volume', K.c[0], K.c[1] + 22, 0.5, 4, '#333');
+for (let k = 0; k < 3; k++) cyl(K.c[0] - P + k * P, K.c[1] - 14, 9, 12, 0.45, 0xd4a017, { metalness: 0.9 });
+for (const [x, side] of [[52, 'L'], [402, 'R']]) {
+  box(x - 30, 197, 0, x + 30, 330, 58, 0x1a1a1a);
+  cyl(x, 265, 58, 59, 24, 0x333333);
+  text('speaker ' + side, x, 300, 59.2, 5);
+}
+
+// ---------------------------------------------------------------- wires
+const wireMeshes = [];       // {mesh, w, leg}
+const flags = new THREE.Group(); scene.add(flags);
+for (const p of ['S5V', 'SGND']) {
+  const q = M.parts.points[p];
+  const s = cyl(q[0], q[1], q[2] - 3, q[2] + 3, 1.6, 0xf2d21b); s.rotation.x = 0; s.rotation.y = Math.PI / 2;
+}
+function flag(str, pos, dir) {
+  const c = document.createElement('canvas'); const g = c.getContext('2d');
+  g.font = '600 40px ui-monospace, monospace'; const w = Math.ceil(g.measureText(str).width) + 20;
+  c.width = w; c.height = 56; g.fillStyle = '#fffdf2'; g.fillRect(0, 0, w, 56); g.strokeStyle = '#999'; g.strokeRect(1, 1, w - 2, 54);
+  g.font = '600 40px ui-monospace, monospace'; g.fillStyle = '#111'; g.fillText(str, 10, 41);
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: true }));
+  const h = 3.4; sp.scale.set(h * w / 56, h, 1);
+  sp.position.set(pos.x, -pos.y, pos.z + 4); sp.center.set(0.5, 0);
+  flags.add(sp); return sp;
+}
+M.wires.forEach((w) => {
+  w.meshes = [];
+  w.legs.forEach((leg, li) => {
+    const pts = leg.path.map(p => new THREE.Vector3(...p));
+    const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal', 0.5);
+    const len = curve.getLength();
+    const m = new THREE.Mesh(new THREE.TubeGeometry(curve, Math.max(16, Math.round(len / 1.5)), 0.55, 8),
+      mat(w.color, { roughness: 0.45, emissive: 0x000000 }));
+    m.castShadow = true; m.userData = { w, leg }; world.add(m);
+    wireMeshes.push(m); w.meshes.push(m);
+    if (li === 0) {            // a flag near the wire's own pin
+      const t = Math.min(0.5, 18 / len);
+      w.flag = flag(w.id + ' ' + w.label, curve.getPointAt(t));
+    }
+  });
+});
+
+// ---------------------------------------------------------------- side list
+const KEY = 'pytanyano-harness-v1';
+const state = JSON.parse(localStorage.getItem(KEY) || '{}');
+const list = document.getElementById('list');
+let selected = null;
+function legDone(w, i) { return !!state[w.id + '/' + i]; }
+function wireDone(w) { return w.legs.every((_, i) => legDone(w, i)); }
+function render() {
+  list.innerHTML = '';
+  M.wires.forEach((w) => {
+    const d = document.createElement('div');
+    d.className = 'w' + (wireDone(w) ? ' done' : '') + (selected === w ? ' sel' : '');
+    d.innerHTML = `<div class="t"><span class="sw" style="background:${w.color}"></span>${w.id} ${w.label}</div>` +
+      w.legs.map((l, i) => `<div class="leg"><input type="checkbox" data-k="${w.id}/${i}" ${legDone(w, i) ? 'checked' : ''}>` +
+        `<span>${i ? '&#x2514; ' : ''}${l.from} &rarr; ${l.to}</span><span class="len">${l.cut} mm</span></div>`).join('');
+    d.onmouseenter = () => highlight(w); d.onmouseleave = () => highlight(selected);
+    d.onclick = (ev) => {
+      if (ev.target.tagName === 'INPUT') { state[ev.target.dataset.k] = ev.target.checked; localStorage.setItem(KEY, JSON.stringify(state)); render(); applyDim(); return; }
+      selected = selected === w ? null : w; render(); highlight(selected);
+    };
+    list.appendChild(d);
+  });
+}
+function applyDim() {
+  const dim = document.getElementById('cbDim').checked;
+  for (const w of M.wires) for (const m of w.meshes) { m.material.transparent = dim && wireDone(w); m.material.opacity = dim && wireDone(w) ? 0.25 : 1; }
+}
+function highlight(w) {
+  for (const x of M.wires) for (const m of x.meshes) m.material.emissive.setHex(w && x === w ? 0x555500 : 0x000000);
+  const all = document.getElementById('cbLabels').checked;
+  for (const x of M.wires) if (x.flag) x.flag.visible = w ? x === w : all;
+}
+render(); applyDim(); highlight(null);
+document.getElementById('cbLabels').onchange = () => highlight(selected);
+document.getElementById('cbBox').onchange = (e) => { boxOutline.visible = e.target.checked; };
+document.getElementById('cbDim').onchange = applyDim;
+document.getElementById('btnTop').onclick = viewTop;
+document.getElementById('btn3d').onclick = view3d;
+
+// hover / click on wires in 3D
+const ray = new THREE.Raycaster(), mouse = new THREE.Vector2(), tip = document.getElementById('tip');
+renderer.domElement.addEventListener('pointermove', (e) => {
+  const r = renderer.domElement.getBoundingClientRect();
+  mouse.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+  ray.setFromCamera(mouse, camera);
+  const hit = ray.intersectObjects(wireMeshes)[0];
+  if (hit) {
+    const { w, leg } = hit.object.userData;
+    tip.style.display = 'block'; tip.style.left = (e.clientX - r.left + 12) + 'px'; tip.style.top = (e.clientY - r.top + 12) + 'px';
+    tip.textContent = `${w.id} ${w.label}  |  ${leg.from} -> ${leg.to}  (${leg.cut} mm)`;
+  } else tip.style.display = 'none';
+});
+renderer.domElement.addEventListener('click', () => {
+  ray.setFromCamera(mouse, camera);
+  const hit = ray.intersectObjects(wireMeshes)[0];
+  selected = hit ? hit.object.userData.w : null; render(); highlight(selected);
+});
+
+function resize() {
+  const w = view.clientWidth, h = view.clientHeight;
+  renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', resize); resize();
+renderer.setAnimationLoop(() => { controls.update(); renderer.render(scene, camera); });
+</script>
+</body>
+</html>

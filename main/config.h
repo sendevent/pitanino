@@ -11,7 +11,7 @@
 #define PIN_TFT_RST       14
 #define TFT_SPI_HZ        (40 * 1000 * 1000)
 
-// XPT2046 touch (shared SPI bus) - not used yet, T_DO wiring was unreliable
+// XPT2046 touch (shared SPI bus, own CS; main/touch.c, calibrated in Settings > Touch)
 #define PIN_TOUCH_CS      8
 #define PIN_TOUCH_IRQ     7
 

@@ -1,0 +1,294 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Pytanyano v2 harness</title>
+<style>
+  html, body { margin: 0; height: 100%; font: 13px/1.35 system-ui, sans-serif; background: #e9e6df; }
+  #wrap { display: flex; height: 100%; }
+  #view { flex: 1; position: relative; }
+  #side { width: 400px; overflow-y: auto; background: #fbfaf7; border-left: 1px solid #ccc; padding: 10px 12px; box-sizing: border-box; }
+  h1 { font-size: 16px; margin: 0 0 4px; }
+  .bar { display: flex; flex-wrap: wrap; gap: 6px 12px; margin: 6px 0 10px; }
+  .bar label { white-space: nowrap; }
+  .w { border: 1px solid #ddd; border-radius: 6px; padding: 5px 7px; margin: 0 0 6px; background: #fff; cursor: pointer; }
+  .w:hover, .w.sel { border-color: #333; }
+  .w.done { opacity: 0.55; }
+  .w .t { font-weight: 600; font-family: ui-monospace, monospace; }
+  .sw { display: inline-block; width: 11px; height: 11px; border: 1px solid #333; vertical-align: -1px; margin-right: 4px; }
+  .leg { display: flex; gap: 6px; align-items: baseline; margin-left: 2px; color: #333; }
+  .leg .len { margin-left: auto; color: #666; white-space: nowrap; }
+  .hint { color: #555; font-size: 12px; }
+  #tip { position: absolute; pointer-events: none; background: rgba(20,20,20,0.85); color: #fff; padding: 4px 7px; border-radius: 4px; font: 12px ui-monospace, monospace; display: none; }
+  #legend { position: absolute; left: 10px; bottom: 10px; background: rgba(255,255,255,0.85); padding: 6px 8px; border-radius: 6px; font-size: 12px; }
+</style>
+<script type="importmap">
+{ "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+               "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/" } }
+</script>
+</head>
+<body>
+<div id="wrap">
+  <div id="view"><div id="tip"></div>
+    <div id="legend">Drag: rotate &middot; right-drag: pan &middot; wheel: zoom &middot; hover a wire: its label &middot; click: select</div>
+  </div>
+  <div id="side">
+    <h1>Pytanyano v2: wire harness</h1>
+    <div class="hint">Flat layout for development; USB-C ports at the back edge for the box later.
+      All ESP32 joints on its top face. Ticks are kept in this browser; print
+      <a href="checklist.html">checklist.html</a> for pen marks and tape flags.</div>
+    <div class="bar">
+      <label><input type="checkbox" id="cbLabels"> all tape flags</label>
+      <label><input type="checkbox" id="cbBox"> box outline</label>
+      <label><input type="checkbox" id="cbDim"> dim finished wires</label>
+      <button id="btnTop">top view</button><button id="btn3d">3D view</button>
+    </div>
+    <div id="list"></div>
+  </div>
+</div>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const M = {"wires": [{"id": "P1", "label": "5V IN  adapter + > switch", "color": "#f07c12", "core": "or", "legs": [{"from": "adapter +", "to": "switch", "bundle": "", "cut": 70, "path": [[414.0, 10.0, 5.0], [414.0, 10.0, 7.5], [403.0, 23.5, 19.88], [392.0, 37.0, 16.5], [392.0, 37.0, 14.0]]}]}, {"id": "P2", "label": "5V  switch > amp strip", "color": "#f07c12", "core": "or", "legs": [{"from": "switch", "to": "amp strip 5V rail (C1)", "bundle": "", "cut": 75, "path": [[398.0, 37.0, 14.0], [398.0, 37.0, 16.5], [382.0, 50.5, 20.35], [366.0, 64.0, 16.5], [366.0, 64.0, 14.0]]}]}, {"id": "P3", "label": "GND IN  adapter - > amp strip", "color": "#7a4a22", "core": "br", "legs": [{"from": "adapter -", "to": "amp strip GND rail (C1)", "bundle": "", "cut": 130, "path": [[418.0, 10.0, 5.0], [418.0, 10.0, 7.5], [392.0, 45.0, 24.01], [366.0, 80.0, 16.5], [366.0, 80.0, 14.0]]}]}, {"id": "P4", "label": "5V  strip > ESP 5V + display VCC", "color": "#f07c12", "core": "or", "legs": [{"from": "amp strip 5V rail (C1)", "to": "splice by the ESP32", "bundle": "amps", "cut": 265, "path": [[366.0, 64.0, 14.0], [366.0, 64.0, 19.0], [364.07, 71.42, 18.0], [363.05, 78.74, 17.56], [363.09, 85.97, 19.1], [361.91, 92.5, 22.39], [354.0, 92.84, 23.83], [348.0, 91.01, 23.75], [342.0, 90.0, 22.23], [336.0, 90.64, 20.52], [330.0, 92.4, 20.03], [324.0, 93.83, 21.16], [318.0, 93.75, 22.99], [312.0, 92.23, 24.0], [306.0, 90.52, 23.36], [300.0, 90.03, 21.6], [293.33, 91.36, 20.09], [286.67, 93.33, 20.49], [280.0, 93.97, 22.4], [273.33, 92.64, 23.91], [266.67, 90.67, 23.51], [260.0, 90.03, 21.6], [253.2, 91.4, 20.08], [246.4, 93.39, 20.55], [239.6, 93.94, 22.52], [232.8, 92.48, 23.95], [226.0, 90.52, 23.36], [229.0, 60.0, 27.0], [229.0, 60.0, 22.0]]}, {"from": "splice by the ESP32", "to": "ESP 5V", "bundle": "", "cut": 50, "path": [[229.0, 60.0, 22.0], [229.0, 60.0, 24.5], [220.85, 55.94, 26.52], [212.7, 51.87, 19.0], [212.7, 51.87, 16.5]]}, {"from": "splice by the ESP32", "to": "display VCC", "bundle": "display", "cut": 260, "path": [[229.0, 60.0, 22.0], [229.0, 60.0, 27.0], [226.98, 58.0, 22.0], [225.75, 64.0, 19.59], [223.08, 70.0, 19.16], [221.16, 76.0, 21.08], [221.59, 82.0, 23.75], [224.0, 88.0, 24.98], [226.41, 94.0, 23.75], [226.84, 100.0, 21.08], [224.92, 106.0, 19.16], [222.27, 112.38, 19.6], [223.57, 119.39, 21.7], [227.72, 125.31, 23.42], [232.85, 130.56, 22.3], [236.07, 136.27, 18.81], [236.47, 143.07, 15.85], [236.03, 150.7, 15.87], [239.55, 157.06, 16.82], [245.33, 161.55, 17.14], [251.39, 164.88, 14.71], [255.44, 168.94, 10.15], [257.85, 175.67, 6.16], [255.27, 182.55, 6.18], [254.78, 189.55, 8.38], [257.21, 196.33, 9.86], [260.44, 202.77, 8.45], [261.54, 209.11, 4.9], [259.74, 215.68, 2.13], [250.0, 216.5, 6.0], [246.0, 216.5, 6.0]]}]}, {"id": "P5", "label": "GND  strip > ESP GND + display + knob", "color": "#7a4a22", "core": "br", "legs": [{"from": "amp strip GND rail (C1)", "to": "splice by the ESP32", "bundle": "amps", "cut": 245, "path": [[366.0, 80.0, 14.0], [366.0, 80.0, 19.0], [363.3, 78.83, 17.45], [363.31, 86.0, 19.29], [361.85, 92.42, 22.66], [354.0, 92.57, 23.93], [348.0, 90.77, 23.6], [342.0, 89.99, 21.95], [336.0, 90.86, 20.34], [330.0, 92.67, 20.1], [324.0, 93.93, 21.43], [318.0, 93.6, 23.23], [312.0, 91.95, 24.01], [306.0, 90.34, 23.14], [300.0, 90.1, 21.33], [293.33, 91.64, 20.02], [286.67, 93.53, 20.69], [280.0, 93.9, 22.67], [273.33, 92.36, 23.98], [266.67, 90.47, 23.31], [260.0, 90.1, 21.33], [253.2, 91.68, 20.01], [246.4, 93.59, 20.76], [239.6, 93.85, 22.79], [232.8, 92.2, 24.0], [233.0, 56.0, 27.0], [233.0, 56.0, 22.0]]}, {"from": "splice by the ESP32", "to": "ESP GND", "bundle": "", "cut": 50, "path": [[233.0, 56.0, 22.0], [233.0, 56.0, 24.5], [222.85, 52.66, 26.77], [212.7, 49.33, 19.0], [212.7, 49.33, 16.5]]}, {"from": "splice by the ESP32", "to": "display GND", "bundle": "display", "cut": 265, "path": [[233.0, 56.0, 22.0], [233.0, 56.0, 27.0], [226.51, 58.0, 20.39], [224.17, 64.0, 19.02], [221.69, 70.0, 20.11], [221.11, 76.0, 22.76], [222.92, 82.0, 24.78], [225.61, 88.0, 24.51], [226.98, 94.0, 22.17], [225.89, 100.0, 19.69], [223.24, 106.0, 19.11], [221.35, 112.86, 20.92], [224.25, 119.3, 23.23], [229.29, 124.74, 23.58], [233.69, 130.11, 20.93], [235.32, 136.39, 17.31], [234.89, 143.65, 15.78], [235.55, 151.53, 17.25], [240.44, 156.9, 18.24], [246.69, 160.56, 17.17], [251.85, 164.06, 13.32], [254.54, 169.11, 8.74], [256.17, 175.76, 6.14], [254.43, 182.74, 7.63], [255.63, 189.65, 9.83], [258.89, 196.24, 9.84], [261.25, 202.59, 6.98], [260.66, 209.01, 3.47], [258.06, 215.76, 2.18], [250.0, 213.96, 6.0], [246.0, 213.96, 6.0]]}, {"from": "splice by the ESP32", "to": "knob GND", "bundle": "knob", "cut": 245, "path": [[233.0, 56.0, 22.0], [233.0, 56.0, 27.0], [231.56, 64.0, 24.0], [230.92, 70.0, 22.74], [229.52, 76.0, 22.52], [228.52, 82.0, 23.52], [228.74, 88.0, 24.92], [230.0, 94.0, 25.56], [231.26, 100.0, 24.92], [231.48, 106.0, 23.52], [230.29, 111.6, 22.52], [233.2, 117.29, 22.28], [236.82, 122.51, 23.11], [241.48, 126.83, 23.85], [246.6, 130.64, 23.39], [251.19, 134.77, 21.71], [254.73, 139.76, 19.84], [257.62, 145.41, 19.0], [261.08, 151.15, 19.48], [266.82, 155.0, 20.31], [273.19, 157.82, 20.08], [279.21, 160.82, 18.29], [284.28, 165.04, 16.05], [288.77, 170.25, 14.94], [293.64, 175.2, 15.36], [299.59, 178.97, 16.15], [306.38, 180.94, 15.79], [312.77, 183.33, 13.89], [318.34, 187.14, 11.75], [320.54, 193.0, 17.0], [320.54, 193.0, 12.0]]}]}, {"id": "A1", "label": "BCLK  IO16 > amps", "color": "#2463d6", "core": "bl", "legs": [{"from": "ESP IO16", "to": "amp L BCLK", "bundle": "amps", "cut": 155, "path": [[212.7, 82.35, 16.5], [212.7, 82.35, 21.5], [226.0, 93.63, 20.82], [232.8, 93.82, 22.86], [239.6, 92.13, 24.01], [246.4, 90.3, 23.08], [253.2, 90.24, 21.03], [260.0, 92.0, 19.99], [266.67, 93.74, 20.99], [273.33, 93.74, 23.01], [280.0, 92.0, 24.01], [286.67, 90.26, 23.01], [293.33, 90.26, 20.99], [300.0, 92.0, 19.99], [299.92, 80.0, 21.5], [299.92, 80.0, 16.5]]}, {"from": "amp L BCLK", "to": "amp R BCLK", "bundle": "", "cut": 70, "path": [[299.92, 80.0, 16.5], [299.92, 80.0, 19.0], [318.92, 80.0, 22.54], [337.92, 80.0, 19.0], [337.92, 80.0, 16.5]]}]}, {"id": "A2", "label": "LRCLK  IO17 > amps", "color": "#a9c3f0", "core": "wbl", "legs": [{"from": "ESP IO17", "to": "amp L LRC", "bundle": "amps", "cut": 155, "path": [[212.7, 79.81, 16.5], [212.7, 79.81, 21.5], [226.0, 93.63, 23.18], [232.8, 91.75, 24.0], [239.6, 90.13, 22.74], [246.4, 90.45, 20.72], [253.2, 92.38, 20.02], [260.0, 93.91, 21.38], [266.67, 93.5, 23.35], [273.33, 91.58, 23.97], [280.0, 90.09, 22.62], [286.67, 90.5, 20.65], [293.33, 92.42, 20.03], [300.0, 93.91, 21.38], [297.38, 80.0, 21.5], [297.38, 80.0, 16.5]]}, {"from": "amp L LRC", "to": "amp R LRC", "bundle": "", "cut": 70, "path": [[297.38, 80.0, 16.5], [297.38, 80.0, 19.0], [316.38, 80.0, 22.54], [335.38, 80.0, 19.0], [335.38, 80.0, 16.5]]}]}, {"id": "A3", "label": "DIN  IO18 > amps", "color": "#1f9d3a", "core": "gr", "legs": [{"from": "ESP IO18", "to": "amp L DIN", "bundle": "amps", "cut": 155, "path": [[212.7, 77.27, 16.5], [212.7, 77.27, 21.5], [226.0, 91.38, 23.91], [232.8, 90.02, 22.38], [239.6, 90.72, 20.45], [246.4, 92.74, 20.13], [253.2, 94.0, 21.75], [260.0, 93.18, 23.63], [266.67, 91.18, 23.84], [273.33, 90.0, 22.21], [280.0, 90.82, 20.37], [286.67, 92.82, 20.16], [293.33, 94.0, 21.79], [300.0, 93.18, 23.63], [302.46, 80.0, 21.5], [302.46, 80.0, 16.5]]}, {"from": "amp L DIN", "to": "amp R DIN", "bundle": "", "cut": 70, "path": [[302.46, 80.0, 16.5], [302.46, 80.0, 19.0], [321.46, 80.0, 22.54], [340.46, 80.0, 19.0], [340.46, 80.0, 16.5]]}]}, {"id": "D1", "label": "LED  3V3 > display LED", "color": "#a8dcb0", "core": "wgr", "legs": [{"from": "ESP 3V3", "to": "display LED", "bundle": "display", "cut": 190, "path": [[212.7, 100.13, 16.5], [212.7, 100.13, 21.5], [225.24, 100.0, 19.28], [222.53, 106.0, 19.4], [221.21, 112.99, 21.66], [224.79, 119.16, 23.75], [229.97, 124.47, 23.35], [233.8, 129.99, 20.18], [234.75, 136.55, 16.82], [234.23, 143.92, 16.06], [235.59, 151.76, 17.98], [241.0, 156.64, 18.69], [247.22, 160.08, 16.89], [251.81, 163.84, 12.59], [253.98, 169.37, 8.3], [255.47, 175.82, 6.44], [254.35, 182.82, 8.39], [256.25, 189.66, 10.27], [259.58, 196.17, 9.53], [250.0, 198.72, 6.0], [246.0, 198.72, 6.0]]}]}, {"id": "D2", "label": "T_IRQ  IO7 > display", "color": "#d2b49a", "core": "wbr", "legs": [{"from": "ESP IO7", "to": "display T_IRQ", "bundle": "display", "cut": 185, "path": [[212.7, 87.43, 16.5], [212.7, 87.43, 21.5], [223.58, 88.0, 19.05], [221.36, 94.0, 20.61], [221.32, 100.0, 23.32], [223.49, 106.0, 24.94], [226.02, 111.48, 24.13], [229.01, 117.27, 20.55], [229.23, 124.15, 17.78], [228.87, 131.57, 17.99], [230.71, 138.4, 20.27], [235.25, 144.13, 21.59], [240.16, 149.06, 19.83], [243.89, 153.32, 15.19], [245.52, 159.48, 11.56], [247.23, 166.56, 10.79], [251.12, 172.68, 11.84], [256.57, 176.32, 11.94], [259.68, 182.73, 10.17], [250.0, 183.48, 6.0], [246.0, 183.48, 6.0]]}]}, {"id": "D3", "label": "T_CS  IO8 > display", "color": "#f6c79a", "core": "wor", "legs": [{"from": "ESP IO8", "to": "display T_CS", "bundle": "display", "cut": 205, "path": [[212.7, 74.73, 16.5], [212.7, 74.73, 21.5], [222.05, 76.0, 19.74], [221.03, 82.0, 22.26], [222.46, 88.0, 24.56], [225.16, 94.0, 24.75], [226.91, 100.0, 22.68], [226.26, 106.0, 20.05], [223.66, 111.81, 19.04], [223.73, 119.16, 20.12], [226.49, 125.66, 22.45], [231.49, 131.13, 22.94], [235.99, 136.47, 20.39], [237.74, 142.7, 16.75], [237.07, 149.7, 15.18], [239.36, 156.66, 15.28], [244.11, 162.15, 16.31], [250.35, 165.88, 15.41], [255.64, 169.33, 11.69], [259.2, 175.69, 7.01], [256.68, 182.41, 5.43], [254.81, 189.39, 6.79], [250.0, 191.1, 6.0], [246.0, 191.1, 6.0]]}]}, {"id": "D4", "label": "DC  IO9 > display", "color": "#2463d6", "core": "bl", "legs": [{"from": "ESP IO9", "to": "display DC", "bundle": "display", "cut": 235, "path": [[212.7, 67.11, 16.5], [212.7, 67.11, 21.5], [221.14, 70.0, 21.16], [221.64, 76.0, 23.82], [224.09, 82.0, 24.98], [226.46, 88.0, 23.68], [226.81, 94.0, 21.0], [224.84, 100.0, 19.14], [222.18, 106.0, 19.64], [221.2, 113.04, 22.08], [225.14, 119.05, 23.97], [230.31, 124.32, 23.14], [233.78, 129.95, 19.75], [234.39, 136.66, 16.62], [233.91, 144.07, 16.29], [235.68, 151.83, 18.39], [241.34, 156.46, 18.87], [247.46, 159.82, 16.66], [251.71, 163.76, 12.18], [253.64, 169.55, 8.12], [255.12, 175.86, 6.69], [254.39, 182.86, 8.81], [256.64, 189.66, 10.45], [259.92, 196.13, 9.28], [261.26, 202.47, 5.8], [250.0, 206.34, 6.0], [246.0, 206.34, 6.0]]}]}, {"id": "D5", "label": "CS  IO10 > display", "color": "#a9c3f0", "core": "wbl", "legs": [{"from": "ESP IO10", "to": "display CS", "bundle": "display", "cut": 240, "path": [[212.7, 64.57, 16.5], [212.7, 64.57, 21.5], [221.14, 64.0, 22.84], [223.0, 70.0, 24.81], [225.68, 76.0, 24.46], [226.98, 82.0, 22.09], [225.82, 88.0, 19.64], [223.16, 94.0, 19.14], [221.19, 100.0, 21.0], [221.54, 106.0, 23.68], [224.02, 112.3, 24.97], [228.8, 117.59, 22.85], [231.03, 123.64, 19.16], [230.83, 130.75, 17.03], [230.8, 138.12, 17.96], [233.39, 144.68, 20.31], [238.67, 150.51, 20.87], [244.18, 153.88, 17.42], [247.3, 158.59, 12.75], [248.71, 165.11, 9.74], [250.81, 172.13, 9.6], [254.58, 176.29, 10.73], [257.66, 182.95, 11.29], [260.4, 189.32, 8.86], [260.38, 195.7, 5.23], [257.95, 202.39, 3.39], [255.91, 209.36, 4.53], [250.0, 211.42, 6.0], [246.0, 211.42, 6.0]]}]}, {"id": "D6", "label": "MOSI  IO11 > SDI + T_DIN", "color": "#1f9d3a", "core": "gr", "legs": [{"from": "ESP IO11", "to": "display SDI", "bundle": "display", "cut": 235, "path": [[212.7, 62.03, 16.5], [212.7, 62.03, 21.5], [222.05, 64.0, 24.26], [224.68, 70.0, 24.91], [226.75, 76.0, 23.16], [226.56, 82.0, 20.46], [224.26, 88.0, 19.03], [221.74, 94.0, 20.05], [221.09, 100.0, 22.68], [222.84, 106.0, 24.75], [225.53, 111.7, 24.54], [229.13, 117.29, 21.22], [229.84, 123.96, 18.02], [229.34, 131.35, 17.54], [230.55, 138.39, 19.61], [234.63, 144.33, 21.39], [239.84, 149.45, 20.29], [244.13, 153.37, 15.82], [246.08, 159.13, 11.74], [247.55, 166.17, 10.33], [250.88, 172.63, 11.2], [255.91, 176.33, 11.76], [259.21, 182.81, 10.65], [260.61, 189.14, 7.2], [259.04, 195.67, 4.22], [256.42, 202.53, 4.05], [250.0, 203.8, 6.0], [246.0, 203.8, 6.0]]}, {"from": "display SDI", "to": "display T_DIN", "bundle": "", "cut": 40, "path": [[246.0, 203.8, 6.0], [246.0, 203.8, 8.5], [246.0, 196.18, 10.22], [246.0, 188.56, 8.5], [246.0, 188.56, 6.0]]}]}, {"id": "D7", "label": "SCK  IO12 > SCK + T_CLK", "color": "#a8dcb0", "core": "wgr", "legs": [{"from": "ESP IO12", "to": "display SCK", "bundle": "display", "cut": 245, "path": [[212.7, 59.49, 16.5], [212.7, 59.49, 21.5], [223.58, 58.0, 24.95], [226.14, 64.0, 24.08], [226.94, 70.0, 21.49], [225.32, 76.0, 19.32], [222.61, 82.0, 19.36], [221.05, 88.0, 21.58], [221.92, 94.0, 24.14], [224.51, 100.0, 24.94], [226.68, 106.0, 23.32], [226.43, 110.96, 20.61], [226.29, 118.04, 18.36], [226.19, 125.42, 19.18], [228.65, 132.03, 21.53], [233.53, 137.57, 22.3], [238.21, 142.87, 20.01], [239.73, 148.18, 16.39], [241.15, 154.68, 13.33], [243.22, 161.71, 13.16], [247.69, 167.42, 14.23], [253.87, 171.3, 13.66], [259.71, 175.99, 10.26], [259.76, 182.37, 6.61], [257.35, 189.05, 4.71], [255.27, 196.02, 5.8], [255.95, 202.96, 8.1], [250.0, 201.26, 6.0], [246.0, 201.26, 6.0]]}, {"from": "display SCK", "to": "display T_CLK", "bundle": "", "cut": 35, "path": [[246.0, 201.26, 6.0], [246.0, 201.26, 8.5], [246.0, 197.45, 9.61], [246.0, 193.64, 8.5], [246.0, 193.64, 6.0]]}]}, {"id": "D8", "label": "MISO  IO13 > SDO + T_DO", "color": "#d2b49a", "core": "wbr", "legs": [{"from": "ESP IO13", "to": "display SDO", "bundle": "display", "cut": 235, "path": [[212.7, 56.95, 16.5], [212.7, 56.95, 21.5], [225.24, 58.0, 24.72], [226.93, 64.0, 22.59], [226.2, 70.0, 19.98], [223.66, 76.0, 19.03], [221.4, 82.0, 20.53], [221.28, 88.0, 23.24], [223.41, 94.0, 24.93], [226.02, 100.0, 24.2], [226.97, 106.0, 21.66], [225.29, 111.25, 19.41], [224.78, 118.64, 18.8], [225.87, 125.71, 20.8], [229.85, 131.7, 22.66], [235.01, 136.97, 21.78], [238.44, 142.61, 18.37], [238.51, 148.71, 15.36], [239.97, 155.74, 13.9], [243.27, 162.23, 14.76], [248.91, 166.88, 15.25], [255.04, 170.24, 13.08], [259.95, 175.81, 8.6], [258.43, 182.34, 5.58], [255.8, 189.19, 5.34], [255.06, 196.19, 7.46], [250.0, 196.18, 6.0], [246.0, 196.18, 6.0]]}, {"from": "display SDO", "to": "display T_DO", "bundle": "", "cut": 35, "path": [[246.0, 196.18, 6.0], [246.0, 196.18, 8.5], [246.0, 191.1, 9.81], [246.0, 186.02, 8.5], [246.0, 186.02, 6.0]]}]}, {"id": "D9", "label": "RST  IO14 > display RESET", "color": "#f6c79a", "core": "wor", "legs": [{"from": "ESP IO14", "to": "display RESET", "bundle": "display", "cut": 270, "path": [[212.7, 54.41, 16.5], [212.7, 54.41, 21.5], [226.51, 52.0, 23.61], [226.78, 58.0, 20.92], [224.76, 64.0, 19.11], [222.11, 70.0, 19.69], [221.02, 76.0, 22.17], [222.39, 82.0, 24.51], [225.08, 88.0, 24.78], [226.89, 94.0, 22.76], [226.31, 100.0, 20.11], [223.83, 106.0, 19.02], [221.59, 112.72, 20.39], [223.92, 119.37, 22.74], [228.74, 124.95, 23.64], [233.49, 130.24, 21.47], [235.67, 136.31, 17.78], [235.44, 143.44, 15.7], [235.63, 151.29, 16.72], [240.06, 157.03, 17.8], [246.24, 160.93, 17.27], [251.77, 164.3, 13.86], [254.92, 168.98, 9.18], [256.75, 175.72, 6.04], [254.63, 182.68, 7.07], [255.24, 189.63, 9.38], [258.3, 196.28, 9.96], [261.06, 202.65, 7.54], [261.06, 209.04, 3.91], [250.0, 208.88, 6.0], [246.0, 208.88, 6.0]]}]}, {"id": "K1", "label": "3V3  > knob VCC", "color": "#1f9d3a", "core": "gr", "legs": [{"from": "ESP 3V3", "to": "knob VCC", "bundle": "knob", "cut": 210, "path": [[212.7, 102.67, 16.5], [212.7, 102.67, 21.5], [229.22, 100.0, 22.65], [228.45, 106.0, 23.84], [229.26, 112.74, 25.15], [234.37, 116.6, 25.01], [239.15, 120.59, 23.53], [242.91, 125.38, 21.58], [245.87, 130.94, 20.45], [248.94, 136.55, 20.68], [252.95, 141.45, 21.64], [257.88, 145.51, 22.03], [262.76, 149.16, 21.07], [268.27, 152.77, 18.82], [272.91, 157.66, 17.05], [277.5, 162.89, 16.85], [282.9, 167.21, 17.69], [289.14, 170.28, 17.96], [295.39, 173.06, 16.65], [300.64, 176.72, 14.38], [305.92, 181.16, 12.79], [311.29, 185.78, 12.84], [317.41, 189.22, 13.77], [315.46, 193.0, 17.0], [315.46, 193.0, 12.0]]}]}, {"id": "K2", "label": "VOL  IO4 > knob OUT", "color": "#2463d6", "core": "bl", "legs": [{"from": "ESP IO4", "to": "knob OUT", "bundle": "knob", "cut": 220, "path": [[212.7, 95.05, 16.5], [212.7, 95.05, 21.5], [229.22, 94.0, 25.35], [230.63, 100.0, 25.42], [231.52, 106.0, 24.32], [230.83, 111.19, 22.96], [233.75, 116.8, 21.96], [236.89, 122.36, 22.32], [241.01, 127.17, 23.28], [246.0, 131.16, 23.55], [250.99, 135.01, 22.45], [255.11, 139.52, 20.51], [258.24, 144.89, 19.0], [261.3, 150.74, 18.82], [266.55, 155.25, 19.6], [272.71, 158.47, 20.05], [279.02, 161.2, 18.98], [284.58, 164.76, 16.75], [289.24, 169.6, 14.93], [293.81, 174.85, 14.65], [299.32, 179.32, 15.47], [306.0, 181.65, 15.86], [312.68, 183.64, 14.62], [318.64, 186.72, 12.37], [318.0, 193.0, 17.0], [318.0, 193.0, 12.0]]}]}, {"id": "G1", "label": "GAIN L > GND L", "color": "#7a4a22", "core": "br", "legs": [{"from": "amp L GAIN", "to": "amp L GND", "bundle": "", "cut": 30, "path": [[305.0, 80.0, 16.5], [305.0, 80.0, 19.0], [307.54, 80.0, 19.91], [310.08, 80.0, 19.0], [310.08, 80.0, 16.5]]}]}, {"id": "G2", "label": "GAIN R > GND R", "color": "#7a4a22", "core": "br", "legs": [{"from": "amp R GAIN", "to": "amp R GND", "bundle": "", "cut": 30, "path": [[343.0, 80.0, 16.5], [343.0, 80.0, 19.0], [345.54, 80.0, 19.91], [348.08, 80.0, 19.0], [348.08, 80.0, 16.5]]}]}, {"id": "G3", "label": "5V  rail > amp L + amp R VIN", "color": "#f07c12", "core": "or", "legs": [{"from": "amp strip 5V rail (C1)", "to": "amp R VIN", "bundle": "", "cut": 50, "path": [[366.0, 64.0, 14.0], [366.0, 64.0, 16.5], [358.31, 72.0, 21.29], [350.62, 80.0, 19.0], [350.62, 80.0, 16.5]]}, {"from": "amp R VIN", "to": "amp L VIN", "bundle": "", "cut": 70, "path": [[350.62, 80.0, 16.5], [350.62, 80.0, 19.0], [331.62, 80.0, 22.54], [312.62, 80.0, 19.0], [312.62, 80.0, 16.5]]}]}, {"id": "G4", "label": "GND  rail > amp L + amp R GND", "color": "#7a4a22", "core": "br", "legs": [{"from": "amp strip GND rail (C1)", "to": "amp R GND", "bundle": "", "cut": 45, "path": [[366.0, 80.0, 14.0], [366.0, 80.0, 16.5], [357.04, 80.0, 20.95], [348.08, 80.0, 19.0], [348.08, 80.0, 16.5]]}, {"from": "amp R GND", "to": "amp L GND", "bundle": "", "cut": 70, "path": [[348.08, 80.0, 16.5], [348.08, 80.0, 19.0], [329.08, 80.0, 22.54], [310.08, 80.0, 19.0], [310.08, 80.0, 16.5]]}]}, {"id": "S1", "label": "SPK L  amp L > speaker L", "color": "#c62828", "core": "spk", "legs": [{"from": "amp L OUT+", "to": "speaker L +", "bundle": "spkL", "cut": 500, "path": [[301.0, 60.0, 22.0], [306.0, 52.0, 18.0], [291.0, 40.0, 12.0], [61.0, 40.0, 12.0], [53.0, 120.0, 20.0], [53.0, 180.0, 30.0], [47.0, 196.0, 30.0]]}, {"from": "amp L OUT-", "to": "speaker L -", "bundle": "spkL", "cut": 500, "path": [[309.0, 60.0, 22.0], [304.0, 52.0, 18.0], [289.0, 40.0, 12.0], [59.0, 40.0, 12.0], [51.0, 120.0, 20.0], [51.0, 180.0, 30.0], [57.0, 196.0, 30.0]]}]}, {"id": "S2", "label": "SPK R  amp R > speaker R", "color": "#c62828", "core": "spk", "legs": [{"from": "amp R OUT+", "to": "speaker R +", "bundle": "spkR", "cut": 285, "path": [[339.0, 60.0, 22.0], [344.0, 52.0, 18.0], [361.0, 44.0, 12.0], [421.0, 60.0, 12.0], [411.0, 140.0, 20.0], [403.0, 180.0, 30.0], [397.0, 196.0, 30.0]]}, {"from": "amp R OUT-", "to": "speaker R -", "bundle": "spkR", "cut": 285, "path": [[347.0, 60.0, 22.0], [342.0, 52.0, 18.0], [359.0, 44.0, 12.0], [419.0, 60.0, 12.0], [409.0, 140.0, 20.0], [401.0, 180.0, 30.0], [407.0, 196.0, 30.0]]}]}], "parts": {"esp": {"c": [200.0, 76.0], "pin1y": 102.67, "xs": 212.7, "xo": 187.3, "sig": ["3V3", "3V3", "RST", "IO4", "IO5", "IO6", "IO7", "IO15", "IO16", "IO17", "IO18", "IO8", "IO3", "IO46", "IO9", "IO10", "IO11", "IO12", "IO13", "IO14", "5V", "GND"], "oth": ["GND", "TX", "RX", "IO1", "IO2", "IO42", "IO41", "IO40", "IO39", "IO38", "IO37", "IO36", "IO35", "IO0", "IO45", "IO48", "IO47", "IO21", "IO20", "IO19", "GND", "GND"]}, "disp": {"c": [205.0, 200.0], "hx": 246.0, "pins": ["VCC", "GND", "CS", "RESET", "DC", "SDI", "SCK", "LED", "SDO", "T_CLK", "T_CS", "T_DIN", "T_DO", "T_IRQ"]}, "amps": {"L": [305.0, 72.0], "R": [343.0, 72.0], "pins": ["LRC", "BCLK", "DIN", "GAIN", "SD", "GND", "VIN"]}, "knob": {"c": [318.0, 207.0]}, "points": {"S5V": [229.0, 60.0, 22.0], "SGND": [233.0, 56.0, 22.0], "RAIL5V": [366.0, 64.0, 14.0], "RAILGND": [366.0, 80.0, 14.0], "SW1": [392.0, 37.0, 14.0], "SW2": [398.0, 37.0, 14.0], "ADP+": [414.0, 10.0, 5.0], "ADP-": [418.0, 10.0, 5.0], "SPKL+": [47.0, 196.0, 30.0], "SPKL-": [57.0, 196.0, 30.0], "SPKR+": [397.0, 196.0, 30.0], "SPKR-": [407.0, 196.0, 30.0], "AMPL+": [301.0, 60.0, 22.0], "AMPL-": [309.0, 60.0, 22.0], "AMPR+": [339.0, 60.0, 22.0], "AMPR-": [347.0, 60.0, 22.0]}}, "extra": [["C1", "1000 uF 10 V on the amp strip, across the 5V / GND rails (stripe = GND)"], ["C2", "220 uF 10 V straight onto the ESP32's 5V and GND pins (they are neighbours), top face, stripe = GND"]]};
+const view = document.getElementById('view');
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(window.devicePixelRatio);
+renderer.shadowMap.enabled = true;
+view.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xe9e6df);
+const camera = new THREE.PerspectiveCamera(40, 1, 1, 5000);
+const controls = new OrbitControls(camera, renderer.domElement);
+// Model: x right, y towards the player, z up  ->  three: x, -z(depth)... we keep z up
+camera.up.set(0, 0, 1);
+const CENTER = new THREE.Vector3(225, -160, 0);
+function view3d() { camera.position.set(225, -560, 360); controls.target.copy(CENTER); controls.update(); }
+function viewTop() { camera.position.set(225, -162, 640); controls.target.copy(CENTER); controls.update(); }
+view3d();
+if (location.hash === '#top') viewTop();
+
+scene.add(new THREE.HemisphereLight(0xffffff, 0x8a7a66, 1.6));
+const sun = new THREE.DirectionalLight(0xffffff, 1.6);
+sun.position.set(150, -350, 500); sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -300, right: 300, top: 300, bottom: -300, near: 10, far: 1500 });
+sun.target.position.copy(CENTER); scene.add(sun); scene.add(sun.target);
+
+// The model's plan has y towards the player (a mirror of three's axes): everything sits in
+// a group flipped in y; texts are flipped back
+const world = new THREE.Group(); world.scale.y = -1; scene.add(world);
+const mat = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.7, metalness: 0.05, ...o });
+// A box from corner (x0, y0, z0) to (x1, y1, z1)
+function box(x0, y0, z0, x1, y1, z1, color, o) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0), mat(color, o));
+  m.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+  m.castShadow = m.receiveShadow = true; world.add(m); return m;
+}
+function cyl(x, y, z0, z1, r, color, o) {
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, z1 - z0, 24), mat(color, o));
+  m.rotation.x = Math.PI / 2; m.position.set(x, y, (z0 + z1) / 2);
+  m.castShadow = true; world.add(m); return m;
+}
+function text(str, x, y, z, size = 3, color = '#fff', rot = 0) {
+  const c = document.createElement('canvas'); const g = c.getContext('2d');
+  g.font = 'bold 48px system-ui'; const w = g.measureText(str).width + 8;
+  c.width = w; c.height = 60; g.font = 'bold 48px system-ui'; g.fillStyle = color; g.fillText(str, 4, 46);
+  const t = new THREE.CanvasTexture(c); t.anisotropy = 4;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(size * w / 60, size), new THREE.MeshBasicMaterial({ map: t, transparent: true }));
+  m.position.set(x, y, z); m.rotation.z = rot; m.scale.y = -1; world.add(m); return m;
+}
+
+// ---------------------------------------------------------------- base board, box
+box(0, 25, -8, 450, 355, 0, 0xc9a26b);
+const boxOutline = new THREE.Group();
+{
+  const g = new THREE.BoxGeometry(460, 340, 80);
+  const e = new THREE.LineSegments(new THREE.EdgesGeometry(g), new THREE.LineBasicMaterial({ color: 0x333333 }));
+  e.position.set(225, 190, 40); boxOutline.add(e);
+  const glass = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0x88aacc, transparent: true, opacity: 0.08, depthWrite: false }));
+  glass.position.copy(e.position); boxOutline.add(glass);
+  boxOutline.visible = false; world.add(boxOutline);
+}
+
+// ---------------------------------------------------------------- ESP32 on its perfboard
+const E = M.parts.esp, P = 2.54;
+const pin22y = E.pin1y - 21 * P, usbY = pin22y - 6.9;
+box(E.c[0] - 20, usbY, 10, E.c[0] + 20, E.pin1y + 1.5, 11.6, 0x2e8b3c);                // perfboard (ends before the antenna)
+for (const [x, y] of [[E.c[0] - 17, usbY + 4], [E.c[0] + 17, usbY + 4], [E.c[0] - 17, E.pin1y - 2], [E.c[0] + 17, E.pin1y - 2]])
+  cyl(x, y, 0, 10, 2.5, 0xdddddd, { metalness: 0.6 });                                  // standoffs
+box(E.c[0] - 14, usbY, 14.1, E.c[0] + 14, E.pin1y + 1.5, 15.7, 0x151515);              // the board
+box(E.xs - 1.3, pin22y - 1.3, 11.6, E.xs + 1.3, E.pin1y + 1.3, 14.1, 0x111111);       // header plastic
+box(E.xo - 1.3, pin22y - 1.3, 11.6, E.xo + 1.3, E.pin1y + 1.3, 14.1, 0x111111);
+box(E.xs - 21.6, E.pin1y - 17, 15.7, E.xs - 2.9, E.pin1y + 1, 18.9, 0xb9bcc0, { metalness: 0.8, roughness: 0.3 }); // module shield
+box(E.xs - 21.6, E.pin1y + 1, 15.7, E.xs - 2.9, E.pin1y + 7.4, 16.6, 0x1b1b1b);       // antenna end
+text('ANTENNA', E.xs - 12.2, E.pin1y + 4.3, 16.7, 2.6, '#ccc');
+for (const dx of [7.1, 18.5]) box(E.xs - dx - 4.5, usbY - 1.5, 15.7, E.xs - dx + 4.5, usbY + 7, 19, 0xc0c0c0, { metalness: 0.9, roughness: 0.25 });
+text('USB-C (to the box back)', E.c[0], usbY - 6, 16, 3.2, '#333');
+for (let k = 0; k < 22; k++) {
+  for (const [x, names] of [[E.xs, E.sig], [E.xo, E.oth]]) {
+    cyl(x, E.pin1y - k * P, 11.6, 16.5, 0.45, 0xd4a017, { metalness: 0.9, roughness: 0.3 });
+    const n = names[k];
+    text(n, x + (x === E.xs ? -5.2 : 5.2), E.pin1y - k * P, 15.75, 1.5, '#ddd');
+  }
+}
+// C2 on the 5V / GND pins
+cyl(E.xs - 4.5, (pin22y + pin22y + P) / 2, 15.7, 27, 3.15, 0x1e3f8f);
+text('C2', E.xs - 4.5, (pin22y + pin22y + P) / 2, 27.2, 2.5);
+
+// ---------------------------------------------------------------- display
+const D = M.parts.disp;
+for (const [x, y] of [[D.c[0] - 39, D.c[1] - 21], [D.c[0] + 33, D.c[1] - 21], [D.c[0] - 39, D.c[1] + 21], [D.c[0] + 33, D.c[1] + 21]])
+  cyl(x, y, 0, 12, 2.5, 0xdddddd, { metalness: 0.6 });
+box(D.c[0] - 43, D.c[1] - 25, 12, D.c[0] + 43, D.c[1] + 25, 13.6, 0xc8102e);
+box(D.c[0] - 36, D.c[1] - 24, 13.6, D.c[0] + 30, D.c[1] + 24, 16.5, 0xeeeeee);
+box(D.c[0] - 33, D.c[1] - 22, 16.5, D.c[0] + 28, D.c[1] + 22, 16.8, 0x0a0a20, { roughness: 0.15 });
+text('display (touch)', D.c[0] - 2, D.c[1], 17, 6, '#7fa7ff');
+box(D.hx - 1.3, D.c[1] - 19, 8.5, D.hx + 1.3, D.c[1] + 19, 12, 0x111111);
+D.pins.forEach((n, k) => {
+  const y = D.c[1] + 16.5 - k * P;
+  cyl(D.hx, y, 4, 12, 0.45, 0xd4a017, { metalness: 0.9 });
+  text(n, D.hx - 5.5, y, 13.7, 1.6, '#fff');
+});
+
+// ---------------------------------------------------------------- amps on their strip, C1
+const A = M.parts.amps;
+box(282, 50, 10, 376, 92, 11.6, 0x2e8b3c);
+for (const [x, y] of [[286, 54], [372, 54], [286, 88], [372, 88]]) cyl(x, y, 0, 10, 2.5, 0xdddddd, { metalness: 0.6 });
+for (const [side, c] of [['L', A.L], ['R', A.R]]) {
+  box(c[0] - 9.5, c[1] - 11, 14.1, c[0] + 9.5, c[1] + 9.5, 15.7, 0x5b2a86);
+  box(c[0] - 2.5, c[1] - 2, 15.7, c[0] + 2.5, c[1] + 3, 16.6, 0x111111);
+  box(c[0] - 7, c[1] - 11, 15.7, c[0] + 7, c[1] - 4, 25, 0x2e9e57);              // speaker terminal
+  box(c[0] - 9, c[1] + 6.8, 11.6, c[0] + 9, c[1] + 9.2, 14.1, 0x111111);
+  text('amp ' + side, c[0], c[1] + 1, 16.8, 3.4);
+  A.pins.forEach((n, k) => {
+    const x = c[0] - 7.62 + k * P;
+    cyl(x, c[1] + 8, 11.6, 16.5, 0.45, 0xd4a017, { metalness: 0.9 });
+    const t = text(n, x, c[1] + 4.5, 15.75, 1.3, '#eee'); t.rotation.z = Math.PI / 2;
+  });
+}
+cyl(366, 72, 11.6, 28, 5, 0x1e3f8f); text('C1', 366, 72, 28.2, 3);
+// switch and adapter lead
+box(388, 32, 0, 402, 42, 12, 0x222222); box(393, 35, 12, 397, 39, 20, 0x999999, { metalness: 0.7 });
+text('switch', 395, 46, 0.5, 4, '#333');
+{
+  const c = new THREE.CatmullRomCurve3([[418, -60, 4], [418, -10, 4], [416, 5, 4], [416, 10, 4]].map(p => new THREE.Vector3(...p)));
+  const m = new THREE.Mesh(new THREE.TubeGeometry(c, 40, 1.8, 10), mat(0x111111)); m.castShadow = true; world.add(m);
+  text('5 V adapter', 430, 0, 1, 4, '#333');
+}
+
+// ---------------------------------------------------------------- knob, speakers
+const K = M.parts.knob;
+box(K.c[0] - 11, K.c[1] - 14, 8, K.c[0] + 11, K.c[1] + 14, 9.6, 0x1f4fbf);
+for (const [x, y] of [[K.c[0] - 8, K.c[1] + 10], [K.c[0] + 8, K.c[1] + 10]]) cyl(x, y, 0, 8, 2, 0xdddddd);
+cyl(K.c[0], K.c[1] + 2, 9.6, 17, 8, 0xaaaaaa, { metalness: 0.7 });
+cyl(K.c[0], K.c[1] + 2, 17, 32, 7, 0x222222);
+text('volume', K.c[0], K.c[1] + 22, 0.5, 4, '#333');
+for (let k = 0; k < 3; k++) cyl(K.c[0] - P + k * P, K.c[1] - 14, 9, 12, 0.45, 0xd4a017, { metalness: 0.9 });
+for (const [x, side] of [[52, 'L'], [402, 'R']]) {
+  box(x - 30, 197, 0, x + 30, 330, 58, 0x1a1a1a);
+  cyl(x, 265, 58, 59, 24, 0x333333);
+  text('speaker ' + side, x, 300, 59.2, 5);
+}
+
+// ---------------------------------------------------------------- wires
+const wireMeshes = [];       // {mesh, w, leg}
+const flags = new THREE.Group(); scene.add(flags);
+for (const p of ['S5V', 'SGND']) {
+  const q = M.parts.points[p];
+  const s = cyl(q[0], q[1], q[2] - 3, q[2] + 3, 1.6, 0xf2d21b); s.rotation.x = 0; s.rotation.y = Math.PI / 2;
+}
+function flag(str, pos, dir) {
+  const c = document.createElement('canvas'); const g = c.getContext('2d');
+  g.font = '600 40px ui-monospace, monospace'; const w = Math.ceil(g.measureText(str).width) + 20;
+  c.width = w; c.height = 56; g.fillStyle = '#fffdf2'; g.fillRect(0, 0, w, 56); g.strokeStyle = '#999'; g.strokeRect(1, 1, w - 2, 54);
+  g.font = '600 40px ui-monospace, monospace'; g.fillStyle = '#111'; g.fillText(str, 10, 41);
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: true }));
+  const h = 3.4; sp.scale.set(h * w / 56, h, 1);
+  sp.position.set(pos.x, -pos.y, pos.z + 4); sp.center.set(0.5, 0);
+  flags.add(sp); return sp;
+}
+M.wires.forEach((w) => {
+  w.meshes = [];
+  w.legs.forEach((leg, li) => {
+    const pts = leg.path.map(p => new THREE.Vector3(...p));
+    const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal', 0.5);
+    const len = curve.getLength();
+    const m = new THREE.Mesh(new THREE.TubeGeometry(curve, Math.max(16, Math.round(len / 1.5)), 0.55, 8),
+      mat(w.color, { roughness: 0.45, emissive: 0x000000 }));
+    m.castShadow = true; m.userData = { w, leg }; world.add(m);
+    wireMeshes.push(m); w.meshes.push(m);
+    if (li === 0) {            // a flag near the wire's own pin
+      const t = Math.min(0.5, 18 / len);
+      w.flag = flag(w.id + ' ' + w.label, curve.getPointAt(t));
+    }
+  });
+});
+
+// ---------------------------------------------------------------- side list
+const KEY = 'pytanyano-harness-v1';
+const state = JSON.parse(localStorage.getItem(KEY) || '{}');
+const list = document.getElementById('list');
+let selected = null;
+function legDone(w, i) { return !!state[w.id + '/' + i]; }
+function wireDone(w) { return w.legs.every((_, i) => legDone(w, i)); }
+function render() {
+  list.innerHTML = '';
+  M.wires.forEach((w) => {
+    const d = document.createElement('div');
+    d.className = 'w' + (wireDone(w) ? ' done' : '') + (selected === w ? ' sel' : '');
+    d.innerHTML = `<div class="t"><span class="sw" style="background:${w.color}"></span>${w.id} ${w.label}</div>` +
+      w.legs.map((l, i) => `<div class="leg"><input type="checkbox" data-k="${w.id}/${i}" ${legDone(w, i) ? 'checked' : ''}>` +
+        `<span>${i ? '&#x2514; ' : ''}${l.from} &rarr; ${l.to}</span><span class="len">${l.cut} mm</span></div>`).join('');
+    d.onmouseenter = () => highlight(w); d.onmouseleave = () => highlight(selected);
+    d.onclick = (ev) => {
+      if (ev.target.tagName === 'INPUT') { state[ev.target.dataset.k] = ev.target.checked; localStorage.setItem(KEY, JSON.stringify(state)); render(); applyDim(); return; }
+      selected = selected === w ? null : w; render(); highlight(selected);
+    };
+    list.appendChild(d);
+  });
+}
+function applyDim() {
+  const dim = document.getElementById('cbDim').checked;
+  for (const w of M.wires) for (const m of w.meshes) { m.material.transparent = dim && wireDone(w); m.material.opacity = dim && wireDone(w) ? 0.25 : 1; }
+}
+function highlight(w) {
+  for (const x of M.wires) for (const m of x.meshes) m.material.emissive.setHex(w && x === w ? 0x555500 : 0x000000);
+  const all = document.getElementById('cbLabels').checked;
+  for (const x of M.wires) if (x.flag) x.flag.visible = w ? x === w : all;
+}
+render(); applyDim(); highlight(null);
+document.getElementById('cbLabels').onchange = () => highlight(selected);
+document.getElementById('cbBox').onchange = (e) => { boxOutline.visible = e.target.checked; };
+document.getElementById('cbDim').onchange = applyDim;
+document.getElementById('btnTop').onclick = viewTop;
+document.getElementById('btn3d').onclick = view3d;
+
+// hover / click on wires in 3D
+const ray = new THREE.Raycaster(), mouse = new THREE.Vector2(), tip = document.getElementById('tip');
+renderer.domElement.addEventListener('pointermove', (e) => {
+  const r = renderer.domElement.getBoundingClientRect();
+  mouse.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+  ray.setFromCamera(mouse, camera);
+  const hit = ray.intersectObjects(wireMeshes)[0];
+  if (hit) {
+    const { w, leg } = hit.object.userData;
+    tip.style.display = 'block'; tip.style.left = (e.clientX - r.left + 12) + 'px'; tip.style.top = (e.clientY - r.top + 12) + 'px';
+    tip.textContent = `${w.id} ${w.label}  |  ${leg.from} -> ${leg.to}  (${leg.cut} mm)`;
+  } else tip.style.display = 'none';
+});
+renderer.domElement.addEventListener('click', () => {
+  ray.setFromCamera(mouse, camera);
+  const hit = ray.intersectObjects(wireMeshes)[0];
+  selected = hit ? hit.object.userData.w : null; render(); highlight(selected);
+});
+
+function resize() {
+  const w = view.clientWidth, h = view.clientHeight;
+  renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', resize); resize();
+renderer.setAnimationLoop(() => { controls.update(); renderer.render(scene, camera); });
+</script>
+</body>
+</html>
