@@ -44,3 +44,5 @@ int net_log_rssi(void) { return g_state.wifi_state == WIFI_STATE_UP ? -58 : 0; }
 void gui_set_instrument(int idx) { g_state.instrument = idx; }
 void net_log_start_now(void) {}
 esp_err_t library_set_wifi_off(bool off) { (void)off; return 0; }
+bool library_wifi_auto_off(void) { return false; }
+void library_set_wifi_auto_off(bool on) { (void)on; }

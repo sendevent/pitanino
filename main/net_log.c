@@ -37,6 +37,7 @@
 #include "esp_timer.h"
 
 static const char *TAG = "NETLOG";
+#define WIFI_START_TRIES 2      // starts in a row that reset the board: then Wi-Fi goes off
 
 #define RING_SIZE 16384
 
@@ -307,8 +308,16 @@ void net_log_start(void)
     // Once: a radio calibration stored by a diagnostic build (another board's) goes; the
     // radio makes its own at its next start
     if (library_once("phy_clean")) esp_phy_erase_cal_data_in_nvs();
+    // Starts that reset the board (its supply can't take the radio's start): after
+    // WIFI_START_TRIES in a row Wi-Fi switches itself off, so the board can't loop
+    if (library_wifi_starting() >= WIFI_START_TRIES && !library_wifi_off()) {
+        ESP_LOGW(TAG, "Wi-Fi's start reset the board %d times: switched off", library_wifi_starting());
+        library_set_wifi_off(true);
+        library_set_wifi_auto_off(true);
+        library_set_wifi_starting(0);
+    }
     if (library_wifi_off()) {
-        g_state.wifi_state = WIFI_STATE_DISABLED;      // switched off in the settings
+        g_state.wifi_state = WIFI_STATE_DISABLED;      // switched off in the settings (or by itself)
         return;
     }
 
@@ -388,7 +397,10 @@ void net_log_start_now(void)
 #if DIAG_WIFI
     diag_step("wifi: start (radio calibration)");
 #endif
+    // Noted before the radio starts, cleared once it has: a reset in between leaves it
+    library_set_wifi_starting((uint8_t)(library_wifi_starting() + 1));
     if (err == ESP_OK) err = esp_wifi_start();
+    library_set_wifi_starting(0);
 #if DIAG_WIFI
     diag_step("wifi: start done");
 #endif

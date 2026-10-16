@@ -123,6 +123,7 @@ void dialog_instrument(void)
 static void turn_on_clicked(lv_event_t *e)
 {
     library_set_wifi_off(false);
+    library_set_wifi_auto_off(false);
     dialog_close();
     net_log_start_now();
     dialog_wifi();
@@ -166,6 +167,7 @@ static void wifi_fill(void)
         }
     } else if (state == WIFI_STATE_DISABLED) {
         strlcpy(buf[1], tr(S_WIFI_DISABLED), sizeof(buf[1]));
+        if (library_wifi_auto_off()) strlcpy(buf[2], tr(S_WIFI_AUTO_OFF), sizeof(buf[2]));
     } else if (state == WIFI_STATE_SKIPPED) {
         strlcpy(buf[1], tr(S_OFF_POWER), sizeof(buf[1]));
         strlcpy(buf[2], tr(S_WIFI_DIPPED), sizeof(buf[2]));

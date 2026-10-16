@@ -113,6 +113,13 @@ esp_err_t library_set_hint_modes(uint8_t mask);
 // from the settings blob, so its layout stays
 bool library_wifi_off(void);
 esp_err_t library_set_wifi_off(bool off);
+// Wi-Fi's start in progress, kept over a reset: a start that resets the board leaves it
+// set; after WIFI_START_TRIES such starts in a row Wi-Fi switches itself off (auto_off:
+// the dialog says why)
+uint8_t library_wifi_starting(void);
+void library_set_wifi_starting(uint8_t n);
+bool library_wifi_auto_off(void);
+void library_set_wifi_auto_off(bool on);
 // True the first time a one-off job with this key runs on this board (then never again)
 bool library_once(const char *key);
 uint8_t library_lang(void);

@@ -410,6 +410,37 @@ static esp_err_t save_u8(const char *key, uint8_t v)
     return err;
 }
 
+static uint8_t get_u8(const char *key)
+{
+    nvs_handle_t h;
+    uint8_t v = 0;
+    if (nvs_open(NVS_NS, NVS_READONLY, &h) == ESP_OK) {
+        if (nvs_get_u8(h, key, &v) != ESP_OK) v = 0;
+        nvs_close(h);
+    }
+    return v;
+}
+
+uint8_t library_wifi_starting(void)
+{
+    return get_u8("wifi_start");
+}
+
+void library_set_wifi_starting(uint8_t n)
+{
+    save_u8("wifi_start", n);
+}
+
+bool library_wifi_auto_off(void)
+{
+    return get_u8("wifi_auto") != 0;
+}
+
+void library_set_wifi_auto_off(bool on)
+{
+    save_u8("wifi_auto", on);
+}
+
 bool library_wifi_off(void)
 {
     return s_wifi_off != 0;

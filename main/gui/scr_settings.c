@@ -469,6 +469,7 @@ static void row_clicked(lv_event_t *e)
             // on: it starts now
             bool off = !library_wifi_off();
             library_set_wifi_off(off);
+            library_set_wifi_auto_off(false);
             if (off) net_log_stop();
             else net_log_start_now();
             refresh();
