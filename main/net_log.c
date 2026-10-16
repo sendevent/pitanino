@@ -15,6 +15,7 @@
 #include "freertos/semphr.h"
 #include "esp_log.h"
 #include "esp_wifi.h"
+#include "esp_phy_init.h"
 #include "esp_event.h"
 #include "esp_netif.h"
 #include "esp_netif_sntp.h"
@@ -217,6 +218,7 @@ static void start_ota_server(void)
 // a weak supply)
 static int s_failures;
 static esp_timer_handle_t s_retry;
+static bool s_started, s_stopped;     // Wi-Fi set up this boot; switched off since
 static bool s_boot_done, s_got_ip;
 
 static void retry_cb(void *arg)
@@ -234,7 +236,8 @@ static void mark_valid_if_ready(void)
 void net_log_boot_done(void)
 {
     s_boot_done = true;
-    if (g_state.wifi_state == WIFI_STATE_OFF || g_state.wifi_state == WIFI_STATE_SKIPPED) {
+    if (g_state.wifi_state == WIFI_STATE_OFF || g_state.wifi_state == WIFI_STATE_SKIPPED ||
+        g_state.wifi_state == WIFI_STATE_DISABLED) {
         esp_ota_mark_app_valid_cancel_rollback();     // no Wi-Fi this boot: nothing to wait for
     } else {
         mark_valid_if_ready();
@@ -260,6 +263,10 @@ static void on_wifi_event(void *arg, esp_event_base_t base, int32_t id, void *da
         midi_log_note(t);
 #endif
         g_state.wifi_attempts++;
+        if (s_stopped) {                           // switched off: no retries
+            g_state.wifi_state = WIFI_STATE_DISABLED;
+            return;
+        }
         uint32_t ms = nu_backoff_ms(s_failures++);
         if (s_retry && esp_timer_start_once(s_retry, (uint64_t)ms * 1000) == ESP_OK) return;
         esp_wifi_connect();
@@ -297,6 +304,13 @@ void net_log_start(void)
     const char *ssid = set->wifi_ssid[0] ? set->wifi_ssid : CONFIG_PYT_WIFI_SSID;
     if (strlen(ssid) == 0) return;
     strlcpy(g_state.wifi_ssid, ssid, sizeof(g_state.wifi_ssid));   // (shown also when skipped)
+    // Once: a radio calibration stored by a diagnostic build (another board's) goes; the
+    // radio makes its own at its next start
+    if (library_once("phy_clean")) esp_phy_erase_cal_data_in_nvs();
+    if (library_wifi_off()) {
+        g_state.wifi_state = WIFI_STATE_DISABLED;      // switched off in the settings
+        return;
+    }
 
     // Starting the radio draws current peaks that can brown out a board with a weak
     // 3.3 V supply. If that is why we just reset, stay off so the instrument still works
@@ -312,15 +326,33 @@ void net_log_start(void)
     net_log_start_now();
 }
 
+void net_log_stop(void)
+{
+    g_state.wifi_state = WIFI_STATE_DISABLED;
+    g_state.wifi_ip[0] = '\0';
+    if (!s_started || s_stopped) return;
+    if (s_retry) esp_timer_stop(s_retry);
+    s_stopped = true;                              // (set first: the disconnect event mustn't retry)
+    esp_wifi_stop();
+}
+
 void net_log_start_now(void)
 {
-    static bool started;
-    if (started) return;
+    if (s_started) {
+        if (s_stopped) {                           // switched on again: the radio only
+            s_stopped = false;
+            g_state.wifi_state = WIFI_STATE_CONNECTING;
+            g_state.wifi_attempts = 0;
+            g_state.wifi_reason = 0;
+            if (esp_wifi_start() != ESP_OK) g_state.wifi_state = WIFI_STATE_OFF;
+        }
+        return;
+    }
     const app_settings_t *set = library_settings();
     const char *ssid = set->wifi_ssid[0] ? set->wifi_ssid : CONFIG_PYT_WIFI_SSID;
     const char *pass = set->wifi_ssid[0] ? set->wifi_pass : CONFIG_PYT_WIFI_PASSWORD;
     if (strlen(ssid) == 0) return;
-    started = true;
+    s_started = true;
     g_state.wifi_state = WIFI_STATE_CONNECTING;
 
     s_lock = xSemaphoreCreateMutex();

@@ -19,6 +19,7 @@ lv_color_t wifi_color(void)
     case WIFI_STATE_UP: return COL_TEAL;
     case WIFI_STATE_CONNECTING: return COL_DIM;
     case WIFI_STATE_SKIPPED: return COL_DIM;      // off on purpose (weak power): no alarm
+    case WIFI_STATE_DISABLED: return COL_LINE;    // switched off
     default: return COL_LINE;
     }
 }

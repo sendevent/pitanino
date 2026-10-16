@@ -109,6 +109,12 @@ esp_err_t library_set_hint_modes(uint8_t mask);
 #define LIBRARY_NOTES_AUTO     0       // solfège for Russian, letters otherwise
 #define LIBRARY_NOTES_LETTERS  1
 #define LIBRARY_NOTES_SOLFEGE  2
+// Wi-Fi switched off in the settings (a board whose supply can't start it): kept apart
+// from the settings blob, so its layout stays
+bool library_wifi_off(void);
+esp_err_t library_set_wifi_off(bool off);
+// True the first time a one-off job with this key runs on this board (then never again)
+bool library_once(const char *key);
 uint8_t library_lang(void);
 esp_err_t library_set_lang(uint8_t lang);
 uint8_t library_note_names(void);

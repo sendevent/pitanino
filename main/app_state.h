@@ -17,6 +17,7 @@ typedef enum {
     WIFI_STATE_CONNECTING,
     WIFI_STATE_UP,           // wifi_ip is valid
     WIFI_STATE_SKIPPED,      // last reset was a brownout: Wi-Fi left off this boot
+    WIFI_STATE_DISABLED,     // switched off in the settings
 } wifi_state_t;
 
 // A diagnostic: the last non-key USB-MIDI packets on screen (1 only in test builds)

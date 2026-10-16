@@ -44,7 +44,7 @@ static int s_count;
 static bool s_fs_ok;
 static app_settings_t s_settings;
 static uint8_t s_hint_modes = LIBRARY_HINTS_DEFAULT;
-static uint8_t s_lang, s_note_names;
+static uint8_t s_lang, s_note_names, s_wifi_off;
 static uint8_t s_game = LIBRARY_GAME_DEFAULT;
 static library_beetles_t s_beetles;
 static touch_cal_t s_touch_cal;
@@ -324,6 +324,7 @@ static void load_settings(void)
     if (nvs_get_str(h, "name", s_settings.name, &n) != ESP_OK) s_settings.name[0] = '\0';
     if (nvs_get_u8(h, "hints", &s_hint_modes) != ESP_OK) s_hint_modes = LIBRARY_HINTS_DEFAULT;
     if (nvs_get_u8(h, "lang", &s_lang) != ESP_OK) s_lang = 0;
+    if (nvs_get_u8(h, "wifi_off", &s_wifi_off) != ESP_OK) s_wifi_off = 0;
     len = sizeof(s_beetles);
     if (nvs_get_blob(h, "beetles", &s_beetles, &len) != ESP_OK || len != sizeof(s_beetles)) {
         memset(&s_beetles, 0, sizeof(s_beetles));
@@ -407,6 +408,30 @@ static esp_err_t save_u8(const char *key, uint8_t v)
     if (err == ESP_OK) err = nvs_commit(h);
     nvs_close(h);
     return err;
+}
+
+bool library_wifi_off(void)
+{
+    return s_wifi_off != 0;
+}
+
+esp_err_t library_set_wifi_off(bool off)
+{
+    s_wifi_off = off;
+    return save_u8("wifi_off", off);
+}
+
+bool library_once(const char *key)
+{
+    nvs_handle_t h;
+    uint8_t done = 0;
+    if (nvs_open(NVS_NS, NVS_READONLY, &h) == ESP_OK) {
+        if (nvs_get_u8(h, key, &done) != ESP_OK) done = 0;
+        nvs_close(h);
+    }
+    if (done) return false;
+    save_u8(key, 1);
+    return true;
 }
 
 uint8_t library_lang(void)

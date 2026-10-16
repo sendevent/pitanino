@@ -45,7 +45,7 @@ Settings: tempo (40-150 %), which hand to practise (the other hand can play alon
 wait for notes, notes as score or roll, count-in, key hints per mode (the keys to
 press next, and faintly the ones after; holding the key strip toggles them while
 playing), sound, language (English, Russian, Montenegrin), note names (C D E or
-Do Re Mi / До Ре Ми), Wi-Fi (arrows between the fields and buttons; Enter types into a field with the on-screen keyboard, its ✓ goes on, Stop back), touch calibration (tap four crosses). The player's name
+Do Re Mi / До Ре Ми), Use Wi-Fi (off: the radio stays off, e.g. on a board whose supply can't start it), Wi-Fi (arrows between the fields and buttons; Enter types into a field with the on-screen keyboard, its ✓ goes on, Stop back), touch calibration (tap four crosses). The player's name
 for the greetings is set on the web page or typed with the piano (Settings >
 Player name: the white keys are A..Z). A new Game record (records are per level)
 asks who played the same way.

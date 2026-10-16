@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "app_state.h"
+#include "library.h"
 #include "net_log.h"
 #include "netutil.h"
 #include "synth.h"
@@ -119,6 +120,14 @@ void dialog_instrument(void)
 
 // --------------------------------------------------------------------------- Wi-Fi
 
+static void turn_on_clicked(lv_event_t *e)
+{
+    library_set_wifi_off(false);
+    dialog_close();
+    net_log_start_now();
+    dialog_wifi();
+}
+
 static void try_again_clicked(lv_event_t *e)
 {
     dialog_close();
@@ -155,6 +164,8 @@ static void wifi_fill(void)
             else if (why == NU_WIFI_BAD_PASSWORD) strlcpy(buf[2], tr(S_WIFI_BAD_PASS), sizeof(buf[2]));
             else snprintf(buf[2], sizeof(buf[2]), tr(S_WIFI_FAIL_CODE), reason);
         }
+    } else if (state == WIFI_STATE_DISABLED) {
+        strlcpy(buf[1], tr(S_WIFI_DISABLED), sizeof(buf[1]));
     } else if (state == WIFI_STATE_SKIPPED) {
         strlcpy(buf[1], tr(S_OFF_POWER), sizeof(buf[1]));
         strlcpy(buf[2], tr(S_WIFI_DIPPED), sizeof(buf[2]));
@@ -177,7 +188,10 @@ void dialog_wifi(void)
     s_wifi_shown = UINT32_MAX;
     wifi_fill();
     lv_obj_t *set;
-    if (g_state.wifi_state == WIFI_STATE_SKIPPED) {
+    if (g_state.wifi_state == WIFI_STATE_DISABLED) {
+        set = pill(c, 10, 120, 120, tr(S_TURN_ON), COL_SKY, COL_BG, turn_on_clicked, NULL);
+        pill(c, 138, 120, 130, tr(S_WIFI_SETTINGS), COL_SURFACE2, COL_TEXT, wifi_settings_clicked, NULL);
+    } else if (g_state.wifi_state == WIFI_STATE_SKIPPED) {
         // Off after a brownout: start it now (if the power dips again, the board
         // restarts and stays without Wi-Fi)
         set = pill(c, 10, 120, 120, tr(S_TRY_AGAIN_BTN), COL_SKY, COL_BG, try_again_clicked, NULL);

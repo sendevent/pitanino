@@ -14,6 +14,7 @@
 
 #include "app_state.h"
 #include "library.h"
+#include "net_log.h"
 #include "synth.h"
 #include "gui_internal.h"
 #include "theme.h"
@@ -24,7 +25,7 @@
 typedef enum {
     ROW_TEMPO, ROW_HANDS, ROW_WAIT, ROW_VIEW, ROW_COUNTIN, ROW_AUTOPLAY, ROW_HINTS, ROW_GAME_LEVEL, ROW_GAME_SOUNDS,
     ROW_SPEEDUP, ROW_INSTRUMENT, ROW_PLAYER, ROW_LANG, ROW_NOTES,
-    ROW_WIFI, ROW_TOUCH,
+    ROW_WIFI_ON, ROW_WIFI, ROW_TOUCH,
     ROW_COUNT
 } row_t;
 typedef enum { KIND_STEPPER, KIND_SEGMENTS, KIND_SWITCH, KIND_CHIPS, KIND_LINK } kind_t;
@@ -47,6 +48,7 @@ static const struct {
     [ROW_PLAYER] = {S_PLAYER_NAME, KIND_LINK},
     [ROW_LANG] = {S_LANGUAGE, KIND_SEGMENTS},
     [ROW_NOTES] = {S_NOTE_NAMES, KIND_SEGMENTS},
+    [ROW_WIFI_ON] = {S_USE_WIFI, KIND_SWITCH},
     [ROW_WIFI] = {S_WIFI, KIND_LINK},
     [ROW_TOUCH] = {S_TOUCH_SCREEN, KIND_LINK},
 };
@@ -248,6 +250,7 @@ static void refresh(void)
             break;
         }
         case ROW_WAIT: toggle(box, s->wait_for_notes); break;
+        case ROW_WIFI_ON: toggle(box, !library_wifi_off()); break;
         case ROW_VIEW: {
             const char *const names[3] = {tr(S_SEG_AUTO), tr(S_SEG_SCORE), tr(S_SEG_ROLL)};
             segments(box, ROW_VIEW, names, 3, s->view);
@@ -280,6 +283,7 @@ static void refresh(void)
             case WIFI_STATE_UP: snprintf(buf, sizeof(buf), "%s", g_state.wifi_ip); break;
             case WIFI_STATE_CONNECTING: snprintf(buf, sizeof(buf), "%s", tr(S_CONNECTING)); break;
             case WIFI_STATE_SKIPPED: snprintf(buf, sizeof(buf), "%s", tr(S_OFF_POWER)); break;
+            case WIFI_STATE_DISABLED: snprintf(buf, sizeof(buf), "%s", tr(S_WIFI_DISABLED)); break;
             default: snprintf(buf, sizeof(buf), "%s", tr(s->wifi_ssid[0] ? S_SET_NOT_RUNNING : S_NOT_SET)); break;
             }
             theme_label(box, FONT_14, g_state.wifi_state == WIFI_STATE_UP ? COL_TEAL : COL_DIM, buf);
@@ -460,7 +464,17 @@ static void row_clicked(lv_event_t *e)
     if (s_editing >= 0 && s_editing != (int)row) s_editing = -1;
     switch (s_rows[row].kind) {
     case KIND_SWITCH:
-        if (row == ROW_GAME_SOUNDS || row == ROW_SPEEDUP) {
+        if (row == ROW_WIFI_ON) {
+            // Off: the radio stops (a board whose supply can't take its start keeps it off);
+            // on: it starts now
+            bool off = !library_wifi_off();
+            library_set_wifi_off(off);
+            if (off) net_log_stop();
+            else net_log_start_now();
+            refresh();
+            break;
+        }
+                if (row == ROW_GAME_SOUNDS || row == ROW_SPEEDUP) {
             library_set_game(library_game() ^ (row == ROW_GAME_SOUNDS ? LIBRARY_GAME_SOUNDS : LIBRARY_GAME_SPEEDUP));
             refresh();
             break;
