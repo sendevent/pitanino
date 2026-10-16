@@ -159,6 +159,15 @@ moves straight across. The final layout: the 3D view's top view.</li>
 </ul>
 
 <h2>4. Move the wires, stage by stage</h2>
+<p><b>Make each stage's bundle first, then move the wires.</b> At the start of a stage, cut all
+of its pieces and flag them. Lay them side by side with the ESP32 ends level, tape them
+together 5 cm from that end, and twist the rest loosely, about one turn per 4 cm. Each wire
+leaves the bundle where the 3D view shows it, about 5 cm before its pin. Tape the bundle every
+5-7 cm, and just before each place where a wire leaves it. Leave the last 4-5 cm of every end
+untwisted, so each wire can still reach its own pin. The moving stays one wire at a time: the
+new wire is just already part of the bundle. Twisting uses about 3% of the length; the cut lengths
+include 15% slack. Pairs (the doubled power cores, the speaker leads): twist them tighter, by hand
+or with a drill (one end in the chuck, the other in a vice, spin slowly).</p>
 <p>For each row: take the old wire off (cut it ~1 cm from the main board, unsolder it from the part),
 cut the new piece to length, strip 8 mm at each end, tape its flag on, solder it, beep it end to end
 (and check it does <b>not</b> beep to its neighbours). &#x2514; = a branch: it starts where the row above ends.</p>
