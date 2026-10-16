@@ -165,6 +165,7 @@ keyboard plugs into the board's native "USB" port, powered via the bridged
 - [docs/SONG_FORMAT.md](docs/SONG_FORMAT.md): ABC and MIDI songs
 - [docs/wiring.md](docs/wiring.md): wiring, power findings, flashing
 - [docs/ROADMAP.md](docs/ROADMAP.md): plans
+- [docs/wifi_test_plan.md](docs/wifi_test_plan.md): main board Wi-Fi, external or internal (test plan)
 - `docs/kb/`: project knowledge base exported from earlier ChatGPT sessions
 (hardware decisions and the Keystation 61 repair log). Measurements there are
 reliable; the circuit interpretations are not verified.
