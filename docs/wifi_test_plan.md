@@ -16,6 +16,7 @@ the network in 1.8 s. See docs/wiring.md for every measurement so far.
 | EN/RST picking up RF | out | nothing is wired to RST (photo) |
 | Regulator too weak | unlikely | fails with the spare's regulator in parallel |
 | Antenna selection (R6 next to the u.FL) | out | macro photos 2026-10-16: the 0 Ohm sits in the same position on both modules (the spare works without a u.FL antenna, so that is the PCB antenna) |
+| Antenna surroundings (perfboard copper, nearby wiring) | out | test A 2026-10-16: the spare laid over the main board's pads next to its antenna (main unpowered, all installed) connected in 2 s, no reset; control run on the laptop the same |
 | Amps / speakers drawing or leaking | out | on laptop power the amps are unpowered (5V pin ~0.3 V), and the reset comes before the audio output starts (its pins float); the speakers only hang on the amps' outputs |
 
 ## What is open (all results so far fit both)
