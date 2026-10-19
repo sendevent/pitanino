@@ -1,0 +1,138 @@
+"""The enclosure's geometry, derived from params.json: one place for every size and hole.
+
+Used by build_cad.py (inside FreeCAD), templates.py and render.py (plain Python), so it
+must stay pure Python with no imports beyond the standard library.
+
+Coordinates in mm: x across (0 = the middle, + = right as the player sees it),
+y front to back (0 = the front of the chin, + = away from the player),
+z up (0 = the top of the base, so the base is below 0).
+"""
+import json
+import math
+import os
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def load(path=None):
+    with open(path or os.path.join(HERE, "params.json")) as f:
+        return Geom(json.load(f))
+
+
+class Geom:
+    def __init__(self, p):
+        self.p = p
+        P = p
+        a = math.radians(P["face_angle"])
+        self.sin, self.cos = math.sin(a), math.cos(a)
+        self.W, self.D, self.H = P["body_w"], P["body_d"], P["body_h"]
+        self.inner_w = self.W - 2 * P["side_t"]
+        self.xi = self.inner_w / 2                      # inner faces of the sides at +-xi
+        self.run = (self.H - P["chin_h"]) * math.tan(a)  # how far back the face's top edge is
+        self.face_len = (self.H - P["chin_h"]) / self.cos  # along the slope, outside
+        self.face_dy = P["face_t"] / self.cos           # face thickness measured horizontally
+        self.top_y0 = self.run + self.face_dy
+
+    # A point on the face: u along the slope from the outer foot, n into the box
+    def fp(self, u, n=0.0):
+        return (self.sin * u + self.cos * n, self.p["chin_h"] + self.cos * u - self.sin * n)
+
+    # ---- the wooden parts' side profiles (y, z), extruded across x
+    def side_profile(self):
+        P = self.p
+        return [(0, 0), (self.D, 0), (self.D, self.H), (self.run, self.H), (0, P["chin_h"])]
+
+    def chin_profile(self):
+        P = self.p
+        return [(0, 0), (P["chin_t"], 0), (P["chin_t"], P["chin_h"]), (0, P["chin_h"])]
+
+    def face_profile(self):
+        P = self.p
+        return [(0, P["chin_h"]), (self.face_dy, P["chin_h"]), (self.face_dy + self.run, self.H), (self.run, self.H)]
+
+    def top_profile(self):
+        P = self.p
+        return [(self.top_y0, self.H - P["top_t"]), (self.D, self.H - P["top_t"]), (self.D, self.H), (self.top_y0, self.H)]
+
+    def back_profile(self):
+        P = self.p
+        return [(self.D - P["back_t"], 0), (self.D, 0), (self.D, self.H - P["top_t"]), (self.D - P["back_t"], self.H - P["top_t"])]
+
+    # ---- screws through the sides (y, z): into the chin, face, top and back edges
+    def side_screws(self):
+        P = self.p
+        s = [(P["chin_t"] / 2, P["chin_h"] * 0.25), (P["chin_t"] / 2, P["chin_h"] * 0.75)]
+        s += [self.fp(self.face_len * f, P["face_t"] / 2) for f in (0.18, 0.5, 0.82)]
+        top_len = self.D - self.top_y0
+        s += [(self.top_y0 + top_len * f, self.H - P["top_t"] / 2) for f in (0.28, 0.74)]
+        bh = self.H - P["top_t"]
+        s += [(self.D - P["back_t"] / 2, bh * f) for f in (0.16, 0.55, 0.93)]
+        return s
+
+    # ---- the display window and the display (face-local: u along the slope, x across)
+    def window(self):
+        P = self.p
+        u0 = P["window_from_foot"]
+        return {"x0": -P["window_w"] / 2, "x1": P["window_w"] / 2, "u0": u0, "u1": u0 + P["window_h"]}
+
+    def window_mid_u(self):
+        w = self.window()
+        return (w["u0"] + w["u1"]) / 2
+
+    def display_screws(self):
+        """(x, u) of the 4 screws through the face into the display PCB's corner holes."""
+        P = self.p
+        mid = self.window_mid_u()
+        hx, hy = P["display_hole_pitch_x"] / 2, P["display_hole_pitch_y"] / 2
+        return [(sx * hx, mid + sy * hy) for sx in (-1, 1) for sy in (-1, 1)]
+
+    # ---- the base
+    def base_screws(self):
+        P = self.p
+        x = P["base_screw_x"]
+        return [(sx * x, y) for sx in (-1, 1) for y in (P["chin_t"] / 2, self.D - P["back_t"] / 2)]
+
+    def ear_x0(self, side):
+        """The ear's inner edge (side = -1 left, +1 right)."""
+        P = self.p
+        return side * (self.W / 2 + P["ear_gap"])
+
+    def ear_box(self, side):
+        P = self.p
+        x0 = self.ear_x0(side)
+        x1 = x0 + side * P["ear_w"]
+        xa, xb = min(x0, x1), max(x0, x1)
+        y0 = P["ear_foot_y0"]
+        y1 = y0 + P["ear_foot_d"]
+        return xa, xb, y0, y1
+
+    def ear_inserts(self):
+        out = []
+        for side in (-1, 1):
+            xa, xb, _, _ = self.ear_box(side)
+            for y in self.p["ear_insert_y"]:
+                out.append(((xa + xb) / 2, y))
+        return out
+
+    # ---- the cut list
+    def cut_list(self):
+        P = self.p
+        r = lambda v: round(v, 1)
+        ear_plate_h = P["ear_plate_h"]
+        return [
+            ("Side", 2, P["side_t"], f"{r(self.D)} x {r(self.H)} profile",
+             f"chin {r(P['chin_h'])} vertical, face to the top at y {r(self.run)}, flat top {r(self.D - self.run)}; square cuts",
+             f"{len(self.side_screws())} csk screws each into the panel edges"),
+            ("Chin", 1, P["chin_t"], f"{r(self.inner_w)} x {r(P['chin_h'])}", "square; knob and switch holes, counterbored inside",
+             "sides; 2 M4 inserts in the bottom edge"),
+            ("Face", 1, P["face_t"], f"{r(self.inner_w)} x {r(self.face_len)}",
+             f"foot bevel {r(P['face_angle'])} deg (the only angle); top square, planed flush; window {P['window_w']} x {P['window_h']}",
+             "sides"),
+            ("Top", 1, P["top_t"], f"{r(self.inner_w)} x {r(self.D - self.top_y0)}", "square, no holes", "sides"),
+            ("Back", 1, P["back_t"], f"{r(self.inner_w)} x {r(self.H - P['top_t'])}", "square; 3 jack holes",
+             "sides; 2 M4 inserts in the bottom edge"),
+            ("Base", 1, P["base_t"], f"{r(P['base_w'])} x {r(P['lip'] + self.D)}", "square, eased; clamp lip in front",
+             "4 M4 into the chin and back; 4 inserts for the ear feet"),
+            ("Ear plate", 2, P["ear_t"], f"{P['ear_w']} x {ear_plate_h}", "square", "2 screws up from the foot; speaker by its grommets"),
+            ("Ear foot", 2, P["ear_t"], f"{P['ear_w']} x {P['ear_foot_d']}", "square", "2 M4 thumb screws into the base wing"),
+        ]

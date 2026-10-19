@@ -1,0 +1,3 @@
+out/mesh.json
+out/*.FCBak
+__pycache__/
