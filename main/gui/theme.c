@@ -14,6 +14,7 @@ lv_color_t theme_mode_color(int mode)
     case 1: return COL_SKY;
     case 2: return COL_SUN;
     case 4: return COL_LILAC;            // Beetles
+    case 5: return COL_CORAL;            // the course
     default: return COL_PINK;
     }
 }

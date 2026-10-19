@@ -30,6 +30,7 @@ typedef enum {
     SCR_NAME,
     SCR_BEETLES,
     SCR_SPLASH,
+    SCR_COURSE,
     SCR_COUNT,
 } scr_id_t;
 
@@ -54,6 +55,7 @@ typedef struct {
     scr_id_t after_songs;         // where the song list goes after a pick
     bool open_wifi;               // settings: open the Wi-Fi editor right away
     bool name_for_record;         // the name screen signs a new Game record (else: Settings)
+    bool name_for_learner;        // ... names a new learner of the course
     bool last_saved;              // `last` is in the history (the name screen saves it later)
     bool new_record;              // the last run set the Game record for its level
     uint32_t prev_record;         // Game: the record score before this run, 0 none
@@ -63,7 +65,7 @@ typedef struct {
 extern gui_ctx_t g_gui;
 
 extern const gui_screen_t scr_home, scr_songs, scr_play, scr_summary, scr_settings, scr_add_songs,
-    scr_touch_cal, scr_name, scr_beetles, scr_splash;
+    scr_touch_cal, scr_name, scr_beetles, scr_splash, scr_course;
 
 void gui_show(scr_id_t id);
 uint32_t gui_now_ms(void);

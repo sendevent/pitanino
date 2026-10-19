@@ -25,5 +25,6 @@ int main(void)
     run_usbmidi_tests();
     run_uiutil_tests();
     run_beetles_tests();
+    run_course_tests();
     return UNITY_END();
 }

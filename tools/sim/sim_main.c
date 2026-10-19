@@ -57,6 +57,7 @@ int main(void)
         sim_beetles(langs[i].tag);
         sim_splash(langs[i].tag);
         sim_settings(langs[i].tag);
+        sim_course(langs[i].tag);
     }
     return 0;
 }

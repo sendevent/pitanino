@@ -1,0 +1,612 @@
+// The course: piano from the very beginning (components/course). Who's learning (each
+// learner has a place in it), the map of lessons, then a lesson: pages that explain
+// (the keys they speak of lit on the key strip) and tasks checked on the keyboard.
+//
+// Lessons that ask for exact keys (middle C, the hand positions) start by asking for
+// the leftmost white key: the keyboard's OCTAVE shift is undone from then on, as in
+// Beetles. Note names follow the setting (letters or Do Re Mi): {C}... in the texts.
+
+#include <limits.h>
+#include <stdio.h>
+#include <string.h>
+
+#include "esp_random.h"
+
+#include "app_state.h"
+#include "course.h"
+#include "library.h"
+#include "midi.h"
+#include "synth.h"
+#include "gui_internal.h"
+#include "theme.h"
+#include "uiutil.h"
+#include "views.h"
+#include "widgets.h"
+
+#define COL_COURSE   COL_SKY
+#define HINT_MS      8000              // a task's answer lights up after this long (or a wrong key)
+#define FEEDBACK_MS  1400
+#define EAR_GAP_MS   700               // the two notes of a higher/lower question
+#define EAR_LEN_MS   550
+
+typedef enum { ST_WHO, ST_MAP, ST_GATE, ST_LESSON, ST_DONE } state_t;
+
+static state_t s_state;
+static lv_obj_t *s_scr;
+static cs_run_t s_run;
+static int s_learner;
+static status_bar_t s_bar;
+static keystrip_t s_keys;
+static bottom_bar_t s_bottom;
+static lv_obj_t *s_text, *s_asked, *s_feedback, *s_dots, *s_ear_row;
+static uint32_t s_feedback_ms;
+static bool s_hint;                    // the answer is lit (a wrong key, or it took a while)
+static bool s_down[128], s_wrong[128];
+static int s_shown_step = -1;
+// The higher/lower notes: when they were started, which have sounded
+static uint32_t s_ear_ms;
+static int s_ear_phase;                // 0 none, 1 first on, 2 first off, 3 second on, 4 done
+
+static void show_who(void);
+static void show_map(void);
+static void start_lesson(int lesson);
+
+// --------------------------------------------------------------------------- texts
+
+// A text with its note names: {C} {D} ... become the names as the setting says
+static void co_text(i18n_str_t id, char *out, size_t len)
+{
+    static const char letters[] = "CDEFGAB";
+    static const int pcs[] = {0, 2, 4, 5, 7, 9, 11};
+    const char *s = tr(id);
+    size_t n = 0;
+    while (*s && n + 1 < len) {
+        const char *l = s[0] == '{' && s[1] && s[2] == '}' ? strchr(letters, s[1]) : NULL;
+        if (l && *l) {
+            const char *name = theme_note_letter(pcs[l - letters]);
+            for (; *name && n + 1 < len; name++) out[n++] = *name;
+            s += 3;
+        } else {
+            out[n++] = *s++;
+        }
+    }
+    out[n] = '\0';
+}
+
+static library_learner_t *learner(void)
+{
+    return &library_course()->l[s_learner];
+}
+
+// --------------------------------------------------------------------------- who's learning
+
+static void learner_clicked(lv_event_t *e)
+{
+    s_learner = (int)(intptr_t)lv_event_get_user_data(e);
+    library_course()->current = (uint8_t)s_learner;
+    library_course_save();
+    show_map();
+}
+
+static void new_learner_clicked(lv_event_t *e)
+{
+    g_gui.name_for_learner = true;
+    gui_show(SCR_NAME);
+}
+
+static void who_back_clicked(lv_event_t *e)
+{
+    gui_show(SCR_HOME);
+}
+
+// A row of the lists: a disc (number or symbol), a title, a dim note on the right
+static lv_obj_t *list_row(lv_obj_t *parent, const char *disc, lv_color_t disc_col, const char *title,
+                          lv_color_t title_col, const char *note)
+{
+    lv_obj_t *row = theme_button(parent, COL_SURFACE);
+    lv_obj_set_size(row, 304, 34);
+    lv_obj_t *d = theme_rect(row, 6, 4, 26, 26, disc_col, LV_RADIUS_CIRCLE);
+    lv_obj_center(theme_label(d, FONT_12, COL_BG, disc));
+    lv_obj_t *t = theme_label(row, FONT_14, title_col, title);
+    lv_obj_set_size(t, 190, 18);
+    lv_label_set_long_mode(t, LV_LABEL_LONG_DOT);
+    lv_obj_align(t, LV_ALIGN_LEFT_MID, 42, 0);
+    if (note) lv_obj_align(theme_label(row, FONT_12, COL_DIM, note), LV_ALIGN_RIGHT_MID, -10, 0);
+    return row;
+}
+
+static lv_obj_t *list_box(void)
+{
+    lv_obj_t *box = theme_box(s_scr);
+    lv_obj_set_pos(box, 0, 32);
+    lv_obj_set_size(box, 320, 208);
+    lv_obj_set_flex_flow(box, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(box, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_row(box, 4, 0);
+    lv_obj_set_style_pad_bottom(box, 6, 0);
+    lv_obj_add_flag(box, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_scroll_dir(box, LV_DIR_VER);
+    return box;
+}
+
+static void clean(void)
+{
+    lv_obj_clean(s_scr);
+    gui_modal_end();
+    s_text = s_asked = s_feedback = s_dots = s_ear_row = NULL;
+    s_bar.bar = NULL;
+    memset(&s_keys, 0, sizeof(s_keys));
+}
+
+static void show_who(void)
+{
+    s_state = ST_WHO;
+    clean();
+    lv_obj_t *back;
+    header_create(s_scr, tr(S_CO_WHO), who_back_clicked, &back);
+    lv_obj_t *box = list_box();
+    const library_course_t *c = library_course();
+    lv_obj_t *focus = NULL;
+    char note[32];
+    for (int i = 0; i < LIBRARY_LEARNERS; i++) {
+        if (!c->l[i].name[0]) continue;
+        int done = c->l[i].lessons_done;
+        snprintf(note, sizeof(note), "%d / %d", done, cs_lesson_count());
+        char initial[4] = {0};                         // its first letter (one or two bytes)
+        memcpy(initial, c->l[i].name, (c->l[i].name[0] & 0x80) ? 2 : 1);
+        lv_obj_t *row = list_row(box, initial, COL_COURSE, c->l[i].name, COL_TEXT, note);
+        lv_obj_add_event_cb(row, learner_clicked, LV_EVENT_CLICKED, (void *)(intptr_t)i);
+        if (i == c->current || !focus) focus = row;
+    }
+    lv_obj_t *add = list_row(box, LV_SYMBOL_PLUS, COL_SUN, tr(S_CO_NEW_LEARNER), COL_SUN, NULL);
+    lv_obj_add_event_cb(add, new_learner_clicked, LV_EVENT_CLICKED, NULL);
+    lv_group_focus_obj(focus ? focus : add);
+}
+
+// --------------------------------------------------------------------------- the map
+
+static void lesson_clicked(lv_event_t *e)
+{
+    start_lesson((int)(intptr_t)lv_event_get_user_data(e));
+}
+
+static void map_back_clicked(lv_event_t *e)
+{
+    show_who();
+}
+
+static void show_map(void)
+{
+    s_state = ST_MAP;
+    clean();
+    g_state.key_offset = 0;                     // the keyboard as it is, until a lesson asks
+    lv_obj_t *back;
+    lv_obj_t *hdr = header_create(s_scr, learner()->name, map_back_clicked, &back);
+    lv_obj_align(theme_label(hdr, FONT_12, COL_COURSE, tr(S_MODE_COURSE)), LV_ALIGN_RIGHT_MID, -10, 0);
+    lv_obj_t *box = list_box();
+    int done = learner()->lessons_done;
+    lv_obj_t *focus = NULL;
+    char title[64], num[12];
+    for (int i = 0; i < cs_lesson_count(); i++) {
+        co_text(cs_lesson(i)->title, title, sizeof(title));
+        bool passed = i < done, next = i == done, open = i <= done;
+        snprintf(num, sizeof(num), "%d", i + 1);
+        lv_obj_t *row = list_row(box, passed ? LV_SYMBOL_OK : num, passed ? COL_TEAL : next ? COL_SUN : COL_LINE,
+                                 title, open ? COL_TEXT : COL_MUTE, NULL);
+        if (open) {
+            lv_obj_add_event_cb(row, lesson_clicked, LV_EVENT_CLICKED, (void *)(intptr_t)i);
+        } else {
+            lv_obj_remove_flag(row, LV_OBJ_FLAG_CLICKABLE);
+            lv_group_remove_obj(row);
+        }
+        if (next || (!focus && i == cs_lesson_count() - 1)) focus = row;
+    }
+    lv_group_focus_obj(focus);
+    lv_obj_scroll_to_view(focus, LV_ANIM_OFF);
+}
+
+// --------------------------------------------------------------------------- a lesson
+
+static void update_keys(void)
+{
+    if (!s_keys.box) return;
+    uint8_t lit[128], st[128] = {0};
+    if (s_state == ST_GATE) {
+        st[UU_KEYBOARD_LO] = KEY_NEXT;
+    } else if (s_state == ST_LESSON) {
+        cs_lit_keys(&s_run, s_hint, lit);
+        for (int p = 0; p < 128; p++) {
+            if (lit[p]) st[p] = KEY_NEXT;
+        }
+    }
+    for (int p = 0; p < 128; p++) {
+        if (s_down[p]) st[p] = s_wrong[p] ? KEY_WRONG : KEY_HELD;
+    }
+    keystrip_update(&s_keys, st);
+}
+
+static void feedback(const char *text, lv_color_t bg)
+{
+    if (!s_feedback) return;
+    theme_set_text(lv_obj_get_child(s_feedback, 0), text);
+    theme_set_color(s_feedback, bg);
+    lv_obj_set_width(s_feedback, view_text_width(text, FONT_14) + 28);
+    lv_obj_align(s_feedback, LV_ALIGN_TOP_MID, 0, STRIP_Y - 30);
+    lv_obj_remove_flag(s_feedback, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_move_foreground(s_feedback);
+    s_feedback_ms = gui_now_ms() | 1;
+}
+
+static void ear_play(void)
+{
+    s_ear_ms = gui_now_ms();
+    s_ear_phase = 0;
+}
+
+static void ear_frame(uint32_t now)
+{
+    if (!s_ear_ms) return;
+    uint8_t a, b;
+    cs_ear_notes(&s_run, &a, &b);
+    uint32_t t = now - s_ear_ms;
+    if (s_ear_phase == 0) {
+        midi_post(0x90, a, 90);
+        s_ear_phase = 1;
+    } else if (s_ear_phase == 1 && t >= EAR_LEN_MS) {
+        midi_post(0x80, a, 0);
+        s_ear_phase = 2;
+    } else if (s_ear_phase == 2 && t >= EAR_GAP_MS) {
+        midi_post(0x90, b, 90);
+        s_ear_phase = 3;
+    } else if (s_ear_phase == 3 && t >= EAR_GAP_MS + EAR_LEN_MS) {
+        midi_post(0x80, b, 0);
+        s_ear_phase = 4;
+        s_ear_ms = 0;
+    }
+}
+
+// The page or the task as it is now: its text, the name asked, the dots, the buttons
+static void show_step(void)
+{
+    const cs_step_t *s = cs_step(&s_run);
+    if (!s || !s_text) return;
+    s_shown_step = s_run.step;
+    char buf[320];
+    co_text(s->text, buf, sizeof(buf));
+    theme_set_text(s_text, buf);
+    bool page = s->kind == CS_PAGE;
+    theme_set_text_color(s_text, page ? COL_TEXT : COL_COURSE);
+    theme_set_text(s_bottom.right, page ? tr(S_CO_GO_ON) : "");
+
+    if (s->kind == CS_NAME) {
+        theme_set_text(lv_obj_get_child(s_asked, 0), theme_note_letter(s_run.asked));
+        lv_obj_remove_flag(s_asked, LV_OBJ_FLAG_HIDDEN);
+    } else {
+        lv_obj_add_flag(s_asked, LV_OBJ_FLAG_HIDDEN);
+    }
+    if (s->kind == CS_EAR) lv_obj_remove_flag(s_ear_row, LV_OBJ_FLAG_HIDDEN);
+    else lv_obj_add_flag(s_ear_row, LV_OBJ_FLAG_HIDDEN);
+
+    // One dot per right answer the task needs, filled as they come
+    lv_obj_clean(s_dots);
+    if (!page) {
+        for (int i = 0; i < s->count; i++) {
+            theme_rect(s_dots, 0, 0, 10, 10, i < s_run.done ? COL_TEAL : COL_LINE, LV_RADIUS_CIRCLE);
+        }
+    }
+    // Lesson n · step m / all
+    char info[24];
+    snprintf(info, sizeof(info), "%d / %d", s_run.step + 1, cs_lesson(s_run.lesson)->n_steps);
+    status_bar_set_info(&s_bar, info);
+    update_keys();
+}
+
+static void lesson_done(void);
+
+static void after(cs_verdict_t v)
+{
+    switch (v) {
+    case CS_RIGHT:
+        s_hint = false;
+        feedback(tr(S_CO_RIGHT), COL_TEAL);
+        break;
+    case CS_WRONG:
+        s_hint = true;
+        feedback(tr(S_CO_WRONG), COL_CORAL);
+        break;
+    case CS_UNEVEN:
+        feedback(tr(S_CO_UNEVEN), COL_SUN);
+        break;
+    case CS_STEP_DONE:
+        s_hint = false;
+        if (cs_step(&s_run) && cs_step(&s_run)->kind != CS_PAGE) feedback(tr(S_CO_RIGHT), COL_TEAL);
+        break;
+    case CS_LESSON_DONE:
+        lesson_done();
+        return;
+    default:
+        return;
+    }
+    show_step();
+    const cs_step_t *s = cs_step(&s_run);
+    if (s && s->kind == CS_EAR && (v == CS_RIGHT || v == CS_STEP_DONE)) ear_play();
+}
+
+static void page_clicked(lv_event_t *e)
+{
+    if (s_state == ST_LESSON) after(cs_next(&s_run, gui_now_ms()));
+}
+
+static void lower_clicked(lv_event_t *e)
+{
+    after(cs_answer(&s_run, false, gui_now_ms()));
+}
+
+static void higher_clicked(lv_event_t *e)
+{
+    after(cs_answer(&s_run, true, gui_now_ms()));
+}
+
+static void again_clicked(lv_event_t *e)
+{
+    ear_play();
+}
+
+static void bar_clicked(lv_event_t *e)
+{
+    show_map();
+}
+
+static lv_obj_t *ear_button(lv_obj_t *row, const char *text, lv_color_t bg, lv_event_cb_t cb)
+{
+    lv_obj_t *b = theme_button(row, bg);
+    lv_obj_set_size(b, 96, 34);
+    lv_obj_center(theme_label(b, FONT_14, COL_TEXT, text));
+    lv_obj_add_event_cb(b, cb, LV_EVENT_CLICKED, NULL);
+    return b;
+}
+
+static void build_lesson(void)
+{
+    clean();
+    char title[64], full[80];
+    co_text(cs_lesson(s_run.lesson)->title, title, sizeof(title));
+    snprintf(full, sizeof(full), tr(S_CO_LESSON_N), s_run.lesson + 1);
+    strlcat(full, " \xC2\xB7 ", sizeof(full));           // " · "
+    strlcat(full, title, sizeof(full));
+    status_bar_create(&s_bar, s_scr, tr(S_MODE_COURSE), COL_COURSE, full);
+    lv_obj_add_flag(s_bar.bar, LV_OBJ_FLAG_CLICKABLE);    // a tap on the bar: back to the map
+    lv_obj_add_event_cb(s_bar.bar, bar_clicked, LV_EVENT_CLICKED, NULL);
+
+    // The page: tapping it goes on (pages only)
+    lv_obj_t *area = theme_box(s_scr);
+    lv_obj_set_pos(area, 0, STATUS_H);
+    lv_obj_set_size(area, 320, STRIP_Y - STATUS_H);
+    lv_obj_add_flag(area, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(area, page_clicked, LV_EVENT_CLICKED, NULL);
+    s_text = theme_label(area, FONT_16, COL_TEXT, "");
+    lv_obj_set_pos(s_text, 12, 8);
+    lv_obj_set_width(s_text, 296);
+    lv_label_set_long_mode(s_text, LV_LABEL_LONG_WRAP);
+
+    // The name asked, big
+    s_asked = theme_rect(area, 110, 66, 100, 46, COL_COURSE, 12);
+    lv_obj_center(theme_label(s_asked, FONT_20, COL_BG, ""));
+    lv_obj_add_flag(s_asked, LV_OBJ_FLAG_HIDDEN);
+    // Higher / lower: lower left, again, higher right (the arrows do the same)
+    s_ear_row = theme_box(area);
+    lv_obj_set_size(s_ear_row, 320, 40);
+    lv_obj_set_pos(s_ear_row, 0, 70);
+    lv_obj_set_flex_flow(s_ear_row, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(s_ear_row, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(s_ear_row, 8, 0);
+    char t[32];
+    snprintf(t, sizeof(t), LV_SYMBOL_DOWN " %s", tr(S_CO_LOWER));
+    ear_button(s_ear_row, t, COL_SURFACE2, lower_clicked);
+    ear_button(s_ear_row, LV_SYMBOL_REFRESH, COL_SURFACE2, again_clicked);
+    snprintf(t, sizeof(t), "%s " LV_SYMBOL_UP, tr(S_CO_HIGHER));
+    ear_button(s_ear_row, t, COL_SURFACE2, higher_clicked);
+    lv_obj_set_width(lv_obj_get_child(s_ear_row, 1), 50);
+    lv_obj_add_flag(s_ear_row, LV_OBJ_FLAG_HIDDEN);
+
+    s_dots = theme_box(area);
+    lv_obj_set_size(s_dots, 300, 12);
+    lv_obj_set_pos(s_dots, 10, 124);                   // (under the name asked or the buttons)
+    lv_obj_set_flex_flow(s_dots, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(s_dots, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(s_dots, 5, 0);
+
+    keystrip_create(&s_keys, s_scr);
+    if (cs_lesson(s_run.lesson)->exact_keys) keystrip_set_low(&s_keys, UU_KEYBOARD_LO);   // the shift undone
+    bottom_bar_create(&s_bottom, s_scr);
+    s_feedback = theme_rect(s_scr, 60, STRIP_Y - 30, 200, 24, COL_TEAL, 12);
+    lv_obj_center(theme_label(s_feedback, FONT_14, COL_BG, ""));
+    lv_obj_add_flag(s_feedback, LV_OBJ_FLAG_HIDDEN);
+}
+
+static void start_lesson(int lesson)
+{
+    memset(s_down, 0, sizeof(s_down));
+    memset(s_wrong, 0, sizeof(s_wrong));
+    s_hint = false;
+    s_ear_ms = 0;
+    s_ear_phase = 0;
+    s_shown_step = -1;
+    cs_start(&s_run, lesson, esp_random(), gui_now_ms());
+    build_lesson();
+    if (cs_lesson(lesson)->exact_keys) {
+        // First the keyboard's shift: its leftmost white key
+        s_state = ST_GATE;
+        theme_set_text(s_text, tr(S_PRESS_LEFTMOST));
+        theme_set_text_color(s_text, COL_COURSE);
+        update_keys();
+        return;
+    }
+    s_state = ST_LESSON;
+    show_step();
+}
+
+// --------------------------------------------------------------------------- lesson done
+
+static void next_clicked(lv_event_t *e)
+{
+    int next = s_run.lesson + 1;
+    if (next < cs_lesson_count()) start_lesson(next);
+    else show_map();
+}
+
+static void done_map_clicked(lv_event_t *e)
+{
+    show_map();
+}
+
+static void lesson_done(void)
+{
+    s_state = ST_DONE;
+    library_learner_t *l = learner();
+    if (l->lessons_done <= s_run.lesson) {
+        l->lessons_done = (uint8_t)(s_run.lesson + 1);
+        library_course_save();
+    }
+    clean();
+    g_state.key_offset = 0;
+    synth_sfx(SFX_CATCH);
+    mascot_create(s_scr, 136, 30, 48);
+    lv_obj_t *t = theme_label(s_scr, FONT_20, COL_TEAL, tr(S_CO_DONE));
+    lv_obj_align(t, LV_ALIGN_TOP_MID, 0, 96);
+    char title[64];
+    co_text(cs_lesson(s_run.lesson)->title, title, sizeof(title));
+    lv_obj_align(theme_label(s_scr, FONT_14, COL_DIM, title), LV_ALIGN_TOP_MID, 0, 126);
+
+    bool more = s_run.lesson + 1 < cs_lesson_count();
+    lv_obj_t *map = theme_button(s_scr, COL_SURFACE2);
+    lv_obj_set_size(map, more ? 120 : 200, 40);
+    lv_obj_align(map, more ? LV_ALIGN_BOTTOM_LEFT : LV_ALIGN_BOTTOM_MID, more ? 20 : 0, -20);
+    lv_obj_center(theme_label(map, FONT_14, COL_TEXT, LV_SYMBOL_LIST));
+    lv_obj_add_event_cb(map, done_map_clicked, LV_EVENT_CLICKED, NULL);
+    if (more) {
+        lv_obj_t *next = theme_button(s_scr, COL_TEAL);
+        lv_obj_set_size(next, 160, 40);
+        lv_obj_align(next, LV_ALIGN_BOTTOM_RIGHT, -20, -20);
+        lv_obj_center(theme_label(next, FONT_14, COL_BG, tr(S_CO_NEXT)));
+        lv_obj_add_event_cb(next, next_clicked, LV_EVENT_CLICKED, NULL);
+        lv_group_focus_obj(next);
+    }
+}
+
+// --------------------------------------------------------------------------- screen
+
+static void create(lv_obj_t *scr)
+{
+    s_scr = scr;
+    s_learner = library_course()->current;
+    if (!library_course()->l[s_learner].name[0]) s_learner = -1;
+    // Straight to the map of the one who learned last; nobody yet: who's learning
+    if (s_learner >= 0) show_map();
+    else show_who();
+}
+
+static void midi(uint8_t status, uint8_t d1, uint8_t d2, uint32_t t)
+{
+    uint8_t type = status & 0xF0;
+    d1 &= 0x7F;
+    if (type == 0x80 || (type == 0x90 && d2 == 0)) {
+        s_down[d1] = s_wrong[d1] = false;
+        update_keys();
+        return;
+    }
+    if (type != 0x90) return;
+    if (s_state == ST_GATE) {
+        int off = uu_start_offset(d1 - g_state.key_offset);
+        if (off == INT_MIN) return;                     // not the leftmost white key: ask again
+        g_state.key_offset = off;
+        s_state = ST_LESSON;
+        show_step();
+        return;
+    }
+    if (s_state == ST_DONE) {
+        next_clicked(NULL);
+        return;
+    }
+    if (s_state != ST_LESSON) return;
+    if (cs_lesson(s_run.lesson)->exact_keys) g_state.key_offset = uu_offset_follow(g_state.key_offset, d1);
+    const cs_step_t *s = cs_step(&s_run);
+    if (s && s->kind == CS_PAGE) {
+        after(cs_next(&s_run, gui_now_ms()));
+        return;
+    }
+    s_down[d1] = true;
+    cs_verdict_t v = cs_key(&s_run, d1, gui_now_ms());
+    s_wrong[d1] = v == CS_WRONG;
+    after(v);
+    update_keys();
+}
+
+static bool key(uint32_t k)
+{
+    if (s_state == ST_LESSON) {
+        const cs_step_t *s = cs_step(&s_run);
+        if (k == LV_KEY_ESC) {
+            show_map();
+            return true;
+        }
+        if (s && s->kind == CS_PAGE && (k == LV_KEY_ENTER || k == LV_KEY_RIGHT)) {
+            after(cs_next(&s_run, gui_now_ms()));
+            return true;
+        }
+        if (s && s->kind == CS_EAR) {
+            if (k == LV_KEY_LEFT || k == LV_KEY_DOWN) after(cs_answer(&s_run, false, gui_now_ms()));
+            else if (k == LV_KEY_RIGHT || k == LV_KEY_UP) after(cs_answer(&s_run, true, gui_now_ms()));
+            else if (k == LV_KEY_ENTER) ear_play();
+            return true;
+        }
+        return k != LV_KEY_LEFT;                        // left: back to the map (as Stop)
+    }
+    if (s_state == ST_GATE && k == LV_KEY_ESC) {
+        show_map();
+        return true;
+    }
+    if (s_state == ST_MAP && k == LV_KEY_ESC) {
+        show_who();
+        return true;
+    }
+    if (s_state == ST_DONE && k == LV_KEY_ESC) {
+        show_map();
+        return true;
+    }
+    return false;                                       // the lists: arrows and select; Stop from Who: home
+}
+
+static void frame(uint32_t now)
+{
+    if (s_bar.bar) status_bar_update(&s_bar);
+    if (s_state != ST_LESSON) return;
+    ear_frame(now);
+    // A task taking a while: its answer lights up
+    const cs_step_t *s = cs_step(&s_run);
+    if (s && s->kind != CS_PAGE && s->kind != CS_EAR && !s_hint && now - s_run.task_ms > HINT_MS) {
+        s_hint = true;
+        update_keys();
+    }
+    if (s_feedback_ms && now - s_feedback_ms > FEEDBACK_MS) {
+        s_feedback_ms = 0;
+        lv_obj_add_flag(s_feedback, LV_OBJ_FLAG_HIDDEN);
+    }
+    // The higher/lower task starts by playing its first pair
+    if (s && s->kind == CS_EAR && s_shown_step == s_run.step && s_run.done == 0 && !s_ear_ms && s_ear_phase == 0) {
+        ear_play();
+    }
+}
+
+static void leave(void)
+{
+    g_state.key_offset = 0;                             // elsewhere the keyboard is as it is
+    s_scr = NULL;
+    s_text = s_asked = s_feedback = s_dots = s_ear_row = NULL;
+    s_bar.bar = NULL;
+    memset(&s_keys, 0, sizeof(s_keys));
+    s_ear_ms = 0;
+    s_ear_phase = 0;
+}
+
+const gui_screen_t scr_course = {.create = create, .frame = frame, .midi = midi, .key = key, .leave = leave};

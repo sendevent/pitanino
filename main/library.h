@@ -80,6 +80,19 @@ typedef struct {
 library_beetles_t *library_beetles(void);
 esp_err_t library_beetles_save(void);
 
+// The course (components/course): each learner's place in it (own NVS key)
+#define LIBRARY_LEARNERS 4
+typedef struct {
+    char name[HISTORY_NAME_LEN];       // "" = a free place
+    uint8_t lessons_done;              // the next lesson to take
+} library_learner_t;
+typedef struct {
+    library_learner_t l[LIBRARY_LEARNERS];
+    uint8_t current;                   // who was learning last
+} library_course_t;
+library_course_t *library_course(void);
+esp_err_t library_course_save(void);
+
 // Forget all practice results: history, bests and records (a parent's "start over")
 esp_err_t library_reset_progress(void);
 

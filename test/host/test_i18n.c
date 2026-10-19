@@ -68,7 +68,7 @@ static void test_complete_and_formats_match(void)
                 TEST_ASSERT_EQUAL_STRING_MESSAGE(want, got, msg);
                 const char *e = strchr(s, '|');
                 size_t n = e ? (size_t)(e - s) : strlen(s);
-                TEST_ASSERT_TRUE_MESSAGE(n < 160, msg);   // fits trn's buffers
+                if (parts > 1) TEST_ASSERT_TRUE_MESSAGE(n < 160, msg);   // fits trn's buffers (one part: tr, no copy)
             }
         }
     }
@@ -184,6 +184,7 @@ static const struct {
     {S_HITS_N, "%lu"},
     {S_MISSED_N, "%lu"},
     {S_SPL_STARTS_IN, "%d"},
+    {S_CO_LESSON_N, "%d"},
     {S_STREAK_N, "%lu"},
     {S_SHORT_N, "%lu"},
     {S_RIGHT_N, "%lu"},

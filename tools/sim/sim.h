@@ -11,3 +11,4 @@ void sim_home(const char *tag);
 void sim_songs(const char *tag);
 void sim_splash(const char *tag);
 void sim_settings(const char *tag);
+void sim_course(const char *tag);

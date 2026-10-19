@@ -67,6 +67,21 @@ static void finish(bool save)
     // from the web page with characters the keys can't type)
     char name[NAME_LEN_MAX + 1];
     uu_name_tidy(s_name, name, sizeof(name));
+    if (g_gui.name_for_learner) {
+        // The course's new learner: a free place (all taken: the last one's)
+        if (save && name[0]) {
+            library_course_t *c = library_course();
+            int k = 0;
+            while (k < LIBRARY_LEARNERS - 1 && c->l[k].name[0]) k++;
+            memset(&c->l[k], 0, sizeof(c->l[k]));
+            strlcpy(c->l[k].name, name, sizeof(c->l[k].name));
+            c->current = (uint8_t)k;
+            library_course_save();
+        }
+        g_gui.name_for_learner = false;
+        gui_show(SCR_COURSE);
+        return;
+    }
     if (!s_edited) strlcpy(name, library_settings()->name, sizeof(name));
     // The player's name (greetings) changes only from Settings: whoever signs a record
     // names that record only (a sibling's record doesn't rename the device)
@@ -123,15 +138,16 @@ static void back_clicked(lv_event_t *e)
 static void create(lv_obj_t *scr)
 {
     lv_obj_t *back;
-    header_create(scr, tr(g_gui.name_for_record ? S_SIGN_RECORD : S_YOUR_NAME), back_clicked, &back);
+    header_create(scr, tr(g_gui.name_for_learner ? S_CO_NEW_LEARNER : g_gui.name_for_record ? S_SIGN_RECORD : S_YOUR_NAME),
+                  back_clicked, &back);
     // Keys mean letters and Done here: the back button keeps its tap, not the focus ring
     lv_group_remove_obj(back);
     s_open_ms = s_touched_ms = gui_now_ms();
     s_armed = false;
     s_edited = false;
     s_shown_left = -1;
-    // The current name, in capitals like the keys
-    uu_name_for_keys(library_settings()->name, s_name, sizeof(s_name));
+    // The current name, in capitals like the keys (a new learner: none yet)
+    uu_name_for_keys(g_gui.name_for_learner ? "" : library_settings()->name, s_name, sizeof(s_name));
 
     lv_obj_t *box = theme_rect(scr, 10, 38, 300, 42, COL_SURFACE, 10);
     lv_obj_set_style_border_color(box, COL_SUN, 0);
@@ -256,6 +272,7 @@ static void leave(void)
         g_gui.last_saved = true;
     }
     g_gui.name_for_record = false;
+    g_gui.name_for_learner = false;
 }
 
 const gui_screen_t scr_name = {.create = create, .frame = frame, .midi = midi, .key = key, .leave = leave};

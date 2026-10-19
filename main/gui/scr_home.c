@@ -8,6 +8,7 @@
 #include "beetles.h"
 #include "library.h"
 #include "synth.h"
+#include "course.h"
 #include "gui_internal.h"
 #include "theme.h"
 #include "views.h"
@@ -15,7 +16,7 @@
 
 static status_bar_t s_bar;
 static lv_obj_t *s_week;
-static lv_obj_t *s_gear, *s_tile[5], *s_song_row;     // for up/down: 2x2 tiles, Beetles below
+static lv_obj_t *s_gear, *s_tile[6], *s_song_row;     // for up/down: 2x2 tiles, Beetles and the course below
 static int s_week_shown;
 
 typedef struct {
@@ -31,31 +32,41 @@ static const tile_t s_tiles[] = {
     {PRACTICE_TRAIN, S_MODE_TRAIN, S_MODE_TRAIN_SUB, LV_SYMBOL_BELL},
     {PRACTICE_GAME, S_MODE_GAME, S_MODE_GAME_SUB, LV_SYMBOL_PLAY},
     {4, S_MODE_BEETLES, S_MODE_BEETLES_SUB, NULL},       // not a song mode: its own screen
+    {5, S_MODE_COURSE, S_MODE_COURSE_SUB, LV_SYMBOL_EDIT},   // the course: its own screen too
 };
 
-// The Beetles tile's right side: the newest open level, and "new level" until it is played
-static void beetles_level(lv_obj_t *tile)
+// The Beetles tile: the newest open level ("new level" in sun until it is played)
+static void beetles_where(char *out, size_t len, lv_color_t *col)
 {
     const library_beetles_t *bt = library_beetles();
-    lv_obj_t *box = theme_box(tile);
-    lv_obj_set_size(box, 150, 40);                     // (clear of the name and hint)
-    lv_obj_align(box, LV_ALIGN_RIGHT_MID, -8, 0);
-    lv_obj_set_flex_flow(box, LV_FLEX_FLOW_ROW);
-    lv_obj_set_flex_align(box, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_column(box, 6, 0);
     int newest = LV_MIN(bt->unlocked, bt_level_count() - 1);   // (all passed: the last)
     bool fresh = bt->unlocked > 0 && bt->unlocked < bt_level_count() && bt->best[bt->unlocked] == 255;
-    if (fresh) chip_create(box, tr(S_BT_NEW_LEVEL), FONT_10, COL_SUN, COL_BG, 16);
-    char lv[24];
-    snprintf(lv, sizeof(lv), tr(S_BT_LEVEL), newest + 1);
-    theme_label(box, fresh ? FONT_12 : FONT_14, COL_LILAC, lv);
-    theme_label(box, FONT_14, COL_DIM, LV_SYMBOL_RIGHT);
+    snprintf(out, len, tr(S_BT_LEVEL), newest + 1);
+    if (fresh) {
+        strlcat(out, " \xC2\xB7 ", len);                // " · "
+        strlcat(out, tr(S_BT_NEW_LEVEL), len);
+        *col = COL_SUN;
+    } else {
+        *col = COL_LILAC;
+    }
+}
+
+// The course tile: the lesson its last learner is at; false: nobody has started
+static bool course_where(char *out, size_t len)
+{
+    const library_course_t *c = library_course();
+    const library_learner_t *l = &c->l[c->current < LIBRARY_LEARNERS ? c->current : 0];
+    if (!l->name[0]) return false;
+    int next = l->lessons_done < cs_lesson_count() ? l->lessons_done + 1 : cs_lesson_count();
+    snprintf(out, len, tr(S_CO_LESSON_N), next);
+    return true;
 }
 
 static void tile_clicked(lv_event_t *e)
 {
     const tile_t *t = lv_event_get_user_data(e);
     if (t->mode == 4) gui_show(SCR_BEETLES);
+    else if (t->mode == 5) gui_show(SCR_COURSE);
     else gui_start_mode(t->mode);
 }
 
@@ -167,16 +178,16 @@ static void create(lv_obj_t *scr)
     lv_obj_set_size(s_week, 104, 40);
     build_week();
 
-    // 2x2 mode tiles and the Beetles tile under them; the last mode used has the focus
+    // 2x2 mode tiles, Beetles and the course under them; the last mode used has the focus
     lv_obj_t *focus = NULL;
-    for (int i = 0; i < 5; i++) {
+    for (int i = 0; i < 6; i++) {
         const tile_t *t = &s_tiles[i];
-        bool wide = i == 4;
+        bool low = i >= 4;                             // the lower row: a bit flatter
         lv_obj_t *b = theme_button(scr, COL_SURFACE);
         s_tile[i] = b;
-        lv_obj_set_pos(b, wide ? 8 : 8 + (i % 2) * 156, wide ? 158 : 66 + (i / 2) * 46);
-        lv_obj_set_size(b, wide ? 304 : 148, wide ? 40 : 42);
-        lv_obj_t *disc = theme_rect(b, 8, wide ? 7 : 8, 26, 26, theme_mode_color(t->mode), LV_RADIUS_CIRCLE);
+        lv_obj_set_pos(b, 8 + (i % 2) * 156, low ? 158 : 66 + (i / 2) * 46);
+        lv_obj_set_size(b, 148, low ? 40 : 42);
+        lv_obj_t *disc = theme_rect(b, 8, low ? 7 : 8, 26, 26, theme_mode_color(t->mode), LV_RADIUS_CIRCLE);
         if (t->symbol) {
             lv_obj_center(theme_label(disc, FONT_14, COL_BG, t->symbol));
         } else {
@@ -190,11 +201,20 @@ static void create(lv_obj_t *scr)
         lv_obj_set_pos(nm, 42, 2);
         lv_obj_set_width(nm, nw);
         lv_label_set_long_mode(nm, LV_LABEL_LONG_DOT);
-        lv_obj_t *hn = theme_label(b, FONT_12, COL_DIM, tr(t->hint));
+        // Beetles and the course: where you are in them instead of the hint
+        char where[40];
+        const char *hint = tr(t->hint);
+        lv_color_t hint_col = COL_DIM;
+        if (t->mode == 4) {
+            beetles_where(where, sizeof(where), &hint_col);
+            hint = where;
+        } else if (t->mode == 5 && course_where(where, sizeof(where))) {
+            hint = where;
+        }
+        lv_obj_t *hn = theme_label(b, FONT_12, hint_col, hint);
         lv_obj_set_pos(hn, 42, 21);
         lv_obj_set_width(hn, nw);
         lv_label_set_long_mode(hn, LV_LABEL_LONG_DOT);
-        if (wide) beetles_level(b);
         lv_obj_add_event_cb(b, tile_clicked, LV_EVENT_CLICKED, (void *)t);
         if (t->mode == g_gui.mode) focus = b;
     }
@@ -263,13 +283,12 @@ static bool key(uint32_t k)
     if (k != LV_KEY_UP && k != LV_KEY_DOWN) return false;
     lv_obj_t *f = lv_group_get_focused(lv_group_get_default());
     int i = -1;
-    for (int t = 0; t < 5; t++) {
+    for (int t = 0; t < 6; t++) {
         if (s_tile[t] == f) i = t;
     }
     lv_obj_t *to = NULL;
     bool on_bar = f == s_bar.kbd || f == s_gear || f == s_bar.wifi;
-    if (i == 4) to = k == LV_KEY_UP ? s_tile[2] : s_song_row;
-    else if (i >= 0) to = k == LV_KEY_UP ? (i >= 2 ? s_tile[i - 2] : s_bar.kbd) : (i < 2 ? s_tile[i + 2] : s_tile[4]);
+    if (i >= 0) to = k == LV_KEY_UP ? (i >= 2 ? s_tile[i - 2] : s_bar.kbd) : (i < 4 ? s_tile[i + 2] : s_song_row);
     else if (on_bar && k == LV_KEY_DOWN) to = s_tile[0];
     else if (f == s_song_row && k == LV_KEY_UP) to = s_tile[4];
     if (!to) return false;                  // elsewhere: the usual previous / next

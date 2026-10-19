@@ -47,6 +47,7 @@ static uint8_t s_hint_modes = LIBRARY_HINTS_DEFAULT;
 static uint8_t s_lang, s_note_names, s_wifi_off;
 static uint8_t s_game = LIBRARY_GAME_DEFAULT;
 static library_beetles_t s_beetles;
+static library_course_t s_course;
 static touch_cal_t s_touch_cal;
 static bool s_touch_cal_ok;
 static uint32_t s_hist_seq;
@@ -331,6 +332,12 @@ static void load_settings(void)
         memset(s_beetles.best, 255, sizeof(s_beetles.best));
     }
     // Damaged values: within the levels there are, percentages up to 100
+    len = sizeof(s_course);
+    if (nvs_get_blob(h, "course", &s_course, &len) != ESP_OK || len != sizeof(s_course)) {
+        memset(&s_course, 0, sizeof(s_course));
+    }
+    for (int i = 0; i < LIBRARY_LEARNERS; i++) s_course.l[i].name[HISTORY_NAME_LEN - 1] = '\0';
+    if (s_course.current >= LIBRARY_LEARNERS) s_course.current = 0;
     if (s_beetles.unlocked >= LIBRARY_BEETLE_LEVELS) s_beetles.unlocked = 0;
     for (int i = 0; i < LIBRARY_BEETLE_LEVELS; i++) {
         if (s_beetles.best[i] > 100) s_beetles.best[i] = 255;
@@ -507,6 +514,22 @@ void library_set_last_choice(const char *song, uint8_t mode)
 library_beetles_t *library_beetles(void)
 {
     return &s_beetles;
+}
+
+library_course_t *library_course(void)
+{
+    return &s_course;
+}
+
+esp_err_t library_course_save(void)
+{
+    nvs_handle_t h;
+    esp_err_t err = nvs_open(NVS_NS, NVS_READWRITE, &h);
+    if (err != ESP_OK) return err;
+    err = nvs_set_blob(h, "course", &s_course, sizeof(s_course));
+    if (err == ESP_OK) err = nvs_commit(h);
+    nvs_close(h);
+    return err;
 }
 
 esp_err_t library_beetles_save(void)
@@ -780,6 +803,8 @@ esp_err_t library_reset_progress(void)
     memset(&s_beetles, 0, sizeof(s_beetles));
     memset(s_beetles.best, 255, sizeof(s_beetles.best));
     library_beetles_save();
+    for (int i = 0; i < LIBRARY_LEARNERS; i++) s_course.l[i].lessons_done = 0;   // (the learners stay)
+    library_course_save();
     if (!s_fs_ok) return ESP_OK;
     bool ok = (remove(HISTORY_FILE) == 0 || errno == ENOENT);
     ok = (remove(RECORDS_FILE) == 0 || errno == ENOENT) && ok;
