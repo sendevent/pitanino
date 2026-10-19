@@ -1,0 +1,22 @@
+CONFIG_IDF_TARGET="esp32s3"
+CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
+CONFIG_FREERTOS_HZ=1000
+
+# The log goes out through the native USB port (the laptop's cable while testing)
+CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y
+CONFIG_ESP_CONSOLE_SECONDARY_NONE=y
+
+# The instrument's partition table, so its settings (NVS) and the piano bank stay put
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="../../partitions.csv"
+
+# PSRAM (N16R8: 8 MB octal), only to report it; a board without it still boots
+CONFIG_SPIRAM=y
+CONFIG_SPIRAM_MODE_OCT=y
+CONFIG_SPIRAM_IGNORE_NOTFOUND=y
+
+# The radio check keeps out of the instrument's NVS: no stored calibration
+# CONFIG_ESP_PHY_CALIBRATION_AND_DATA_STORAGE is not set
+
+# The checks run in the main task: Wi-Fi start and scan need more than the default stack
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=8192

@@ -8,6 +8,11 @@
 #                                   (hold BOOT, tap RST first; main board: adapter OFF)
 #   ./build.sh ota <ip> [main|spare]   install over Wi-Fi (board must run Wi-Fi firmware)
 #   ./build.sh log <ip>             follow the Wi-Fi log
+#   ./build.sh selftest             build and flash the hardware self-test (tools/selftest)
+#                                   through the native "USB" port in download mode; its log
+#                                   comes out of the same port after RST
+#   ./build.sh selftest-log         read back the self-test's own log from flash (all runs,
+#                                   also those on the adapter alone), in download mode
 set -e
 cd "$(dirname "$0")"
 
@@ -73,7 +78,24 @@ case "${1:-build}" in
         [ -n "$2" ] || { echo "usage: $0 log <ip>" >&2; exit 1; }
         python3 tools/netlog.py "$2"
         ;;
+    selftest)
+        need_idf
+        PORT="${PORT:-/dev/ttyACM0}"
+        (cd tools/selftest && idf.py build && cd build && python -m esptool --chip esp32s3 -p "$PORT" \
+            -b 460800 --before no_reset --after no_reset write_flash "@flash_args")
+        echo "Done. Tap RST to start the self-test; reflash the instrument with flash-usb afterwards."
+        ;;
+    selftest-log)
+        # The runs' log the self-test keeps in flash (start of ota_1), read in download mode
+        need_idf
+        PORT="${PORT:-/dev/ttyACM0}"
+        out="tools/selftest/build/selftest-log.bin"
+        python -m esptool --chip esp32s3 -p "$PORT" -b 460800 --before no_reset --after no_reset \
+            read_flash 0x220000 0x40000 "$out"
+        python3 -c "import sys; d=open(sys.argv[1],'rb').read(); e=d.find(b'\xff'); \
+sys.stdout.write(d[:e if e >= 0 else len(d)].decode('utf-8','replace'))" "$out"
+        ;;
     *)
-        sed -n '2,10p' "$0"
+        sed -n '2,15p' "$0"
         ;;
 esac
