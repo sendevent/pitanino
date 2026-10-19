@@ -100,7 +100,7 @@ On power-up you hear a short C-E-G-C chime: the audio path works before any keyb
 
 ## Songs
 
-Nine songs are built in (`assets/songs`), listed easiest first: We Wish You a Merry Christmas, In the Hall of the Mountain King, Jingle Bells, Happy Birthday, Eine kleine Nachtmusik, Für Elise, Korobeiniki (the Tetris theme), Katyusha and the Turkish March. More can be uploaded on the web page as
+Eighteen songs are built in (`assets/songs`), listed easiest first: Seven Nation Army (riff), Du hast (riff), Bella Ciao, Oye Como Va (bass riff), We Wish You a Merry Christmas, In the Hall of the Mountain King, Sweet Dreams (bass riff), Jingle Bells, Happy Birthday, Eine kleine Nachtmusik, Mission: Impossible (bass riff), Für Elise, Korobeiniki (the Tetris theme), The Pink Panther, Megalovania, Katyusha, the Turkish March and The Entertainer. The riffs are left-hand songs. More can be uploaded on the web page as
 **ABC** text or **MIDI** files; see [docs/SONG_FORMAT.md](docs/SONG_FORMAT.md), including
 a prompt for getting ABC from an LLM.
 
