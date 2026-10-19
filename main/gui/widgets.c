@@ -13,12 +13,14 @@
 
 // --------------------------------------------------------------------------- status bar
 
+// Clearly apart on the small icon (the panel shows teal and grey about equally bright):
+// joined teal, joining sun (blinking, status_bar_update), off barely there
 lv_color_t wifi_color(void)
 {
     switch (g_state.wifi_state) {
     case WIFI_STATE_UP: return COL_TEAL;
-    case WIFI_STATE_CONNECTING: return COL_DIM;
-    case WIFI_STATE_SKIPPED: return COL_DIM;      // off on purpose (weak power): no alarm
+    case WIFI_STATE_CONNECTING: return COL_SUN;
+    case WIFI_STATE_SKIPPED: return COL_CORAL;    // off by itself (the power dipped under the radio)
     case WIFI_STATE_DISABLED: return COL_LINE;    // switched off
     default: return COL_LINE;
     }
@@ -167,6 +169,8 @@ void status_bar_update(status_bar_t *sb)
     snprintf(buf, sizeof(buf), LV_SYMBOL_VOLUME_MAX " %d%%", g_state.volume_pct);
     theme_set_text(sb->vol, buf);
     theme_set_text_color(sb->wifi, wifi_color());
+    bool blink = g_state.wifi_state == WIFI_STATE_CONNECTING && (lv_tick_get() / 500) % 2;
+    lv_obj_set_style_text_opa(sb->wifi, blink ? LV_OPA_30 : LV_OPA_COVER, 0);
     if (!lv_obj_has_flag(sb->kbd, LV_OBJ_FLAG_HIDDEN)) {
         bool on = g_state.usb_state == USB_STATE_CONNECTED;
         snprintf(buf, sizeof(buf), LV_SYMBOL_KEYBOARD "  %s", on ? theme_patch_name(g_state.instrument) : tr(S_NO_KEYS));
