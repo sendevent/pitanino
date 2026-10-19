@@ -55,6 +55,14 @@ static bool s_paging;                  // on from a page (a tap): no "Right!"
 static bool s_down[128], s_wrong[128];
 static int s_shown_step = -1;
 static int s_shown_step_beats = -1;            // the step the beat circles are for
+// CS_RHYTHM: the slot shown as now, the pass whose taps are shown (bits per lane), the
+// notes played while listening (and when to let them go), "your turn" said
+static int s_rh_slot = -2, s_rh_pass = -1;
+static uint16_t s_rh_hits[CS_RH_LANES];
+static int s_demo_slot = -1;
+static uint8_t s_demo_on[CS_RH_LANES];
+static uint32_t s_demo_off[CS_RH_LANES];
+static bool s_turn_said;
 // The higher/lower notes: when they were started, which have sounded
 static uint32_t s_ear_ms;
 static int s_ear_phase;                // 0 none, 1 first on, 2 first off, 3 second on, 4 done
@@ -65,7 +73,7 @@ static void start_lesson(int lesson);
 // --------------------------------------------------------------------------- texts
 
 // A text with its note names: {C} {D} ... become the names as the setting says
-static void co_text(i18n_str_t id, char *out, size_t len)
+void course_text(i18n_str_t id, char *out, size_t len)
 {
     static const char letters[] = "CDEFGAB";
     static const int pcs[] = {0, 2, 4, 5, 7, 9, 11};
@@ -83,6 +91,8 @@ static void co_text(i18n_str_t id, char *out, size_t len)
     }
     out[n] = '\0';
 }
+
+#define co_text course_text
 
 static library_learner_t *learner(void)
 {
@@ -119,8 +129,18 @@ static lv_obj_t *list_box(void)
     return box;
 }
 
+// The notes played while listening to a rhythm: off
+static void demo_off(void)
+{
+    for (int l = 0; l < CS_RH_LANES; l++) {
+        if (s_demo_on[l]) midi_post(0x80, s_demo_on[l], 0);
+        s_demo_on[l] = 0;
+    }
+}
+
 static void clean(void)
 {
+    demo_off();
     lv_obj_clean(s_scr);
     gui_modal_end();
     s_text = s_asked = s_feedback = s_dots = s_ear_row = s_legend = NULL;
@@ -333,10 +353,10 @@ static void pic_head(lv_layer_t *layer, int cx, int cy, lv_color_t c, bool hollo
 
 // A note on the staff at x (ledger lines, accidental: -1 flat, 1 sharp), its name under
 // the staff (NULL: none)
-static void pic_note(lv_layer_t *layer, int top, int staff, uint8_t pitch, int acc, int cx, lv_color_t c,
-                     const char *name)
+static void pic_note_key(lv_layer_t *layer, int top, int staff, int8_t fifths, uint8_t pitch, int acc, int cx,
+                         lv_color_t c, const char *name)
 {
-    notation_pos_t p = notation_place(pitch, (uint8_t)staff, 0, acc ? (int8_t)acc : SONG_ACC_NONE);
+    notation_pos_t p = notation_place(pitch, (uint8_t)staff, fifths, acc ? (int8_t)acc : SONG_ACC_NONE);
     int cy = top + 4 * PIC_GAP - p.step * PIC_GAP / 2;
     for (int k = 1; k <= p.ledger_below; k++) {
         int y = top + 4 * PIC_GAP + k * PIC_GAP;
@@ -358,6 +378,12 @@ static void pic_note(lv_layer_t *layer, int top, int staff, uint8_t pitch, int a
         if (y < cy + PIC_GAP) y = cy + PIC_GAP;
         view_text(layer, name, cx - 20, y, 40, FONT_12, c, LV_TEXT_ALIGN_CENTER);
     }
+}
+
+static void pic_note(lv_layer_t *layer, int top, int staff, uint8_t pitch, int acc, int cx, lv_color_t c,
+                     const char *name)
+{
+    pic_note_key(layer, top, staff, 0, pitch, acc, cx, c, name);
 }
 
 static void pic_staff(lv_layer_t *layer, int x1, int x2, int top)
@@ -433,6 +459,156 @@ static void pic_hand(lv_layer_t *layer, int ox, int oy)
     pic_level(layer, ox + 20, ox + 280, wrist_y);
 }
 
+
+// A quarter rest (a zigzag) or an eighth rest (a dot and a stroke) on the line at ly
+static void pic_rest(lv_layer_t *layer, int cx, int ly, bool quarter)
+{
+    if (quarter) {
+        static const int8_t z[][2] = {{-3, -14}, {3, -7}, {-3, -1}, {3, 5}, {-2, 4}, {1, 11}};
+        for (size_t i = 0; i + 1 < sizeof(z) / sizeof(z[0]); i++) {
+            pic_line(layer, cx + z[i][0], ly + z[i][1], cx + z[i + 1][0], ly + z[i + 1][1], COL_INK, 3);
+        }
+        return;
+    }
+    view_fill(layer, cx - 6, ly - 9, cx - 1, ly - 4, COL_INK, LV_RADIUS_CIRCLE);
+    pic_line(layer, cx - 2, ly - 5, cx + 4, ly - 8, COL_INK, 2);
+    pic_line(layer, cx + 4, ly - 8, cx - 1, ly + 8, COL_INK, 2);
+}
+
+// A rhythm: one line a hand, its notes and rests from the pattern (an eighth a slot),
+// the syllables under them (one hand) and the beats' numbers
+static void pic_rhythm(lv_layer_t *layer, const cs_step_t *s, int ox, int oy, int w)
+{
+    const char *lane[CS_RH_LANES];
+    int len[CS_RH_LANES];
+    int lanes = cs_rhythm_lanes(s, lane, len);
+    int x0 = ox + (lanes == 2 ? 34 : 22), sw = (w - (x0 - ox) - 14) / (len[0] ? len[0] : 1);
+    int stem = lanes == 2 ? 20 : 28, hw = 7, hh = 5;
+    for (int l = 0; l < lanes; l++) {
+        int ly = lanes == 2 ? oy + 34 + l * 36 : oy + 44;
+        pic_line(layer, ox + (lanes == 2 ? 26 : 10), ly, ox + w - 10, ly, COL_STAFF, 1);
+        if (lanes == 2) {
+            view_text(layer, tr(l ? S_CO_HAND_L : S_CO_HAND_R), ox + 6, ly - 9, 16, FONT_14, COL_INK_OTHER,
+                      LV_TEXT_ALIGN_CENTER);
+        }
+        const char *p = lane[l];
+        for (int k = 0; k < len[l];) {
+            int n = 1;
+            while (k + n < len[l] && p[k + n] == '-') n++;      // (a note or a rest goes on)
+            int cx = x0 + k * sw + hw;
+            if (p[k] == 'r') {
+                // Quarter rests on the beat, eighth rests otherwise
+                bool quarter = n >= 2 && k % 2 == 0;
+                pic_rest(layer, cx, ly, quarter);
+                if (quarter && n > 2) n = 2;
+                else if (!quarter) n = 1;
+                k += n;
+                continue;
+            }
+            if (p[k] != 'x') {
+                k++;
+                continue;
+            }
+            bool hollow = n >= 4;
+            if (hollow) view_frame(layer, cx - hw, ly - hh, cx + hw, ly + hh, COL_INK, 2, LV_RADIUS_CIRCLE);
+            else view_fill(layer, cx - hw, ly - hh, cx + hw, ly + hh, COL_INK, LV_RADIUS_CIRCLE);
+            if (n < 8) pic_line(layer, cx + hw - 1, ly, cx + hw - 1, ly - stem, COL_INK, 2);
+            if (n == 3) view_fill(layer, cx + hw + 3, ly - 2, cx + hw + 7, ly + 2, COL_INK, LV_RADIUS_CIRCLE);
+            if (n == 1) {
+                // A pair on a beat shares a beam; one alone has a flag
+                bool pair_first = k % 2 == 0 && k + 1 < len[l] && p[k + 1] == 'x' &&
+                                  (k + 2 >= len[l] || p[k + 2] != '-');
+                bool pair_second = k % 2 == 1 && p[k - 1] == 'x' && (k + 1 >= len[l] || p[k + 1] != '-');
+                if (pair_first) {
+                    int cx2 = cx + sw;
+                    for (int t = 0; t < 4; t++) {
+                        pic_line(layer, cx + hw - 1, ly - stem + t, cx2 + hw - 1, ly - stem + t, COL_INK, 1);
+                    }
+                } else if (!pair_second) {
+                    pic_line(layer, cx + hw - 1, ly - stem, cx + hw + 7, ly - stem + 9, COL_INK, 2);
+                }
+            }
+            if (lanes == 1) {
+                char syl[16];
+                snprintf(syl, sizeof(syl), "%s%s", tr(n == 1 ? S_CO_SYL_TI : S_CO_SYL_TA), n == 3 ? "-a" : "");
+                view_text(layer, syl, cx - 16, ly + 8, 32, FONT_14, COL_INK_NEXT, LV_TEXT_ALIGN_CENTER);
+            }
+            k += n;
+        }
+    }
+    // The beats: 1 2 3 4 under their slots
+    for (int b = 0; b * 2 < len[0]; b++) {
+        char num[8];
+        snprintf(num, sizeof(num), "%d", b % 4 + 1);
+        view_text(layer, num, x0 + b * 2 * sw + hw - 10, oy + (lanes == 2 ? 1 : 70), 20, FONT_12, COL_STAFF,
+                  LV_TEXT_ALIGN_CENTER);
+    }
+}
+
+// The fingers: `seq`'s keys on a little keyboard, the finger numbers over them (where the
+// thumb goes under, or a finger over it, in sun)
+static void pic_fingers(lv_layer_t *layer, const cs_step_t *s, int ox, int oy, int w)
+{
+    int n = 0, lo = 127, hi = 0;
+    while (s->seq && s->seq[n]) {
+        lo = LV_MIN(lo, s->seq[n]);
+        hi = LV_MAX(hi, s->seq[n]);
+        n++;
+    }
+    if (!n) return;
+    while (cs_group_of(lo)) lo--;
+    while (cs_group_of(hi)) hi++;
+    int whites = 0;
+    for (int p = lo; p <= hi; p++) whites += cs_group_of(p) == 0;
+    int kw = LV_MIN(30, (w - 20) / whites), x0 = ox + (w - kw * whites) / 2, ky = oy + 34, kh = 48;
+    // The key's x: white keys in a row, black ones over their gaps
+    int wx[128] = {0};
+    for (int p = lo, i = 0; p <= hi; p++) {
+        if (cs_group_of(p)) wx[p] = x0 + i * kw;
+        else wx[p] = x0 + i++ * kw + kw / 2;
+    }
+    bool up = s->seq[n - 1] >= s->seq[0];
+    for (int p = lo; p <= hi; p++) {
+        if (cs_group_of(p)) continue;
+        bool in = false;
+        for (int i = 0; i < n; i++) in |= s->seq[i] == p;
+        view_fill(layer, wx[p] - kw / 2 + 1, ky, wx[p] + kw / 2 - 1, ky + kh, in ? COL_SKY : COL_KEY_WHITE, 2);
+        view_frame(layer, wx[p] - kw / 2 + 1, ky, wx[p] + kw / 2 - 1, ky + kh, COL_INK, 1, 2);
+    }
+    for (int p = lo; p <= hi; p++) {
+        if (!cs_group_of(p)) continue;
+        bool in = false;
+        for (int i = 0; i < n; i++) in |= s->seq[i] == p;
+        view_fill(layer, wx[p] - kw / 3, ky, wx[p] + kw / 3, ky + kh * 6 / 10, in ? COL_SKY : COL_INK, 2);
+    }
+    for (int i = 0; i < n && s->fingers; i++) {
+        int f = s->fingers[i], prev = i ? s->fingers[i - 1] : f;
+        bool cross = i && (up ? f < prev : f > prev);
+        int cx = wx[s->seq[i]];
+        view_fill(layer, cx - 9, oy + 8, cx + 9, oy + 26, cross ? COL_SUN : COL_INK_NEXT, LV_RADIUS_CIRCLE);
+        char t[4];
+        snprintf(t, sizeof(t), "%d", f);
+        view_text(layer, t, cx - 9, oy + 9, 18, FONT_12, COL_PAPER, LV_TEXT_ALIGN_CENTER);
+    }
+}
+
+// A key signature after the clef: its sharps (F, C) or flats (B, E) where the treble staff
+// writes them; returns the x after it
+static int pic_key_sig(lv_layer_t *layer, int top, int x, int8_t fifths)
+{
+    static const uint8_t sharps[] = {77, 72}, flats[] = {71, 76};
+    int n = fifths < 0 ? -fifths : fifths;
+    for (int i = 0; i < n && i < 2; i++) {
+        uint8_t pitch = fifths > 0 ? sharps[i] : flats[i];
+        int cy = top + 4 * PIC_GAP - notation_place(pitch, STAFF_TREBLE, 0, SONG_ACC_NONE).step * PIC_GAP / 2;
+        const lv_image_dsc_t *g = fifths > 0 ? &glyph_sharp_big : &glyph_flat_big;
+        int ah = g->header.h * PIC_GAP / 20, aw = g->header.w * PIC_GAP / 20;
+        pic_glyph(layer, g, x, fifths < 0 ? cy - ah + PIC_GAP / 2 + 1 : cy - ah / 2, COL_INK);
+        x += aw + 3;
+    }
+    return x + 6;
+}
+
 static void pic_draw(lv_event_t *e)
 {
     const cs_step_t *s = cs_step(&s_run);
@@ -451,10 +627,18 @@ static void pic_draw(lv_event_t *e)
         else pic_hand(layer, ox, oy);
         return;
     }
+    if (s->pic == CS_PIC_RHYTHM) {
+        pic_rhythm(layer, s, ox, oy, w);
+        return;
+    }
+    if (s->pic == CS_PIC_FINGERS) {
+        pic_fingers(layer, s, ox, oy, w);
+        return;
+    }
     int top = oy + 18, x1 = ox + 10, x2 = a.x2 - 10;
     pic_staff(layer, x1, x2, top);
     int staff = s->pic == CS_PIC_BASS ? STAFF_BASS : STAFF_TREBLE, nx = x1 + 12;
-    if (s->pic == CS_PIC_TREBLE || s->pic == CS_PIC_ACC) {
+    if (s->pic == CS_PIC_TREBLE || s->pic == CS_PIC_ACC || s->pic == CS_PIC_KEY || s->pic == CS_PIC_CHORDS) {
         pic_glyph(layer, &glyph_treble_big, x1 + 4, top - 10 * PIC_GAP / 6 - 4 * PIC_GAP / 10, COL_INK);
         nx = x1 + 44;
     } else if (s->pic == CS_PIC_BASS) {
@@ -471,16 +655,41 @@ static void pic_draw(lv_event_t *e)
         pic_note(layer, top, STAFF_TREBLE, 61, -1, nx + 2 * (x2 - nx) / 3, COL_INK_OTHER, n);
         return;
     }
+    // Names under the notes on pages (a task reads them from the staff)
+    bool page = s->kind == CS_PAGE;
+    if (s->pic == CS_PIC_CHORDS) {
+        int chords = cs_chord_count(s);
+        for (int c = 0; c < chords; c++) {
+            uint8_t keys[CS_CHORD_MAX];
+            int k = cs_chord_keys(s, c, keys);
+            int cx = nx + (x2 - nx) * (2 * c + 1) / (2 * chords);
+            for (int i = 0; i < k; i++) {
+                pic_note(layer, top, STAFF_TREBLE, keys[i], 0, cx, COL_INK_NEXT,
+                         page && i == 0 ? theme_note_letter(keys[0] % 12) : NULL);
+            }
+        }
+        return;
+    }
+    int8_t fifths = s->pic == CS_PIC_KEY ? s->key_fifths : 0;
+    if (fifths) nx = pic_key_sig(layer, top, nx, fifths);
     int n = 0;
     while (s->seq && s->seq[n]) n++;
-    bool named = s->pic != CS_PIC_STAFF;
+    bool named = s->pic != CS_PIC_STAFF && page;
     for (int i = 0; i < n; i++) {
         int cx = nx + (x2 - nx) * (2 * i + 1) / (2 * n);
         uint8_t p = s->seq[i];
-        // Notes on the lines and in the spaces apart (no clef: no names)
-        lv_color_t c = named ? COL_INK_NEXT : notation_place(p, STAFF_TREBLE, 0, SONG_ACC_NONE).step % 2 ? COL_INK_DONE
-                                                                                                      : COL_INK_NEXT;
-        pic_note(layer, top, staff, p, 0, cx, c, named ? theme_note_letter(p % 12) : NULL);
+        // Notes on the lines and in the spaces apart (no clef: no names); a task: the notes
+        // played so far in teal
+        lv_color_t c = s->pic == CS_PIC_STAFF ? (notation_place(p, STAFF_TREBLE, 0, SONG_ACC_NONE).step % 2
+                                                     ? COL_INK_DONE
+                                                     : COL_INK_NEXT)
+                       : !page && i < s_run.seq_pos ? COL_INK_DONE
+                       : !page                      ? COL_INK
+                                                    : COL_INK_NEXT;
+        char nm[16] = "";
+        if (named && fifths < 0 && cs_group_of(p)) flat_name(p, nm, sizeof(nm));      // (B♭, not A♯)
+        else if (named) snprintf(nm, sizeof(nm), "%s", theme_note_letter(p % 12));
+        pic_note_key(layer, top, staff, fifths, p, 0, cx, c, named ? nm : NULL);
     }
 }
 
@@ -488,9 +697,48 @@ static void pic_draw(lv_event_t *e)
 
 // The beats: one big circle flashing on every tick (CS_BEAT); a circle a beat to hold,
 // filled as the key is held (CS_HOLD)
+// CS_RHYTHM: a cell an eighth, a row a hand: the notes' syllables, the rests dim
+static void rhythm_cells(const cs_step_t *s)
+{
+    const char *lane[CS_RH_LANES];
+    int len[CS_RH_LANES];
+    int lanes = cs_rhythm_lanes(s, lane, len);
+    lv_obj_set_layout(s_beats, LV_LAYOUT_NONE);
+    lv_obj_remove_flag(s_beats, LV_OBJ_FLAG_HIDDEN);
+    int cw = 300 / (len[0] ? len[0] : 1), ch = lanes == 2 ? 20 : 30;
+    for (int l = 0; l < lanes; l++) {
+        const char *p = lane[l];
+        for (int k = 0; k < len[l]; k++) {
+            int n = 1;
+            while (p[k] == 'x' && k + n < len[l] && p[k + n] == '-') n++;
+            int at = k;
+            while (at > 0 && p[at] == '-') at--;           // a rest goes on: a rest
+            bool rest = p[at] == 'r';
+            lv_obj_t *c = theme_rect(s_beats, k * cw + 1, lanes == 2 ? l * 23 : 6, cw - 3, ch,
+                                     rest ? COL_BG : COL_SURFACE2, 5);
+            lv_obj_set_style_border_color(c, COL_LINE, 0);
+            lv_obj_set_style_border_width(c, rest ? 1 : 0, 0);
+            const char *t = "";
+            char syl[16];
+            if (p[k] == 'x') {
+                snprintf(syl, sizeof(syl), "%s%s", tr(n == 1 ? S_CO_SYL_TI : S_CO_SYL_TA), n == 3 ? "-a" : "");
+                t = syl;
+            } else if (p[k] == 'r') {
+                t = "\xE2\x80\x94";                       // an em dash: silence
+            }
+            lv_obj_center(theme_label(c, FONT_12, p[k] == 'r' ? COL_DIM : COL_TEXT, t));
+        }
+    }
+}
+
 static void beats_show(const cs_step_t *s)
 {
     lv_obj_clean(s_beats);
+    lv_obj_set_flex_flow(s_beats, LV_FLEX_FLOW_ROW);
+    if (s->kind == CS_RHYTHM) {
+        rhythm_cells(s);
+        return;
+    }
     if (s->kind == CS_EVEN) {
         // One bar a press, as high as it was loud
         lv_obj_remove_flag(s_beats, LV_OBJ_FLAG_HIDDEN);
@@ -519,6 +767,92 @@ static void beats_show(const cs_step_t *s)
     }
 }
 
+static void feedback(const char *text, lv_color_t bg);
+
+// The cells as now: the slot sounding framed, this pass's taps teal
+static void rhythm_paint(const cs_step_t *s, int slot)
+{
+    const char *lane[CS_RH_LANES];
+    int len[CS_RH_LANES];
+    int lanes = cs_rhythm_lanes(s, lane, len);
+    for (int l = 0; l < lanes; l++) {
+        for (int k = 0; k < len[l]; k++) {
+            lv_obj_t *c = lv_obj_get_child(s_beats, l * len[0] + k);
+            if (!c) continue;
+            bool now_here = slot >= 0 && slot % len[l] == k;
+            bool hit = (s_rh_hits[l] >> k) & 1;
+            int at = k;
+            while (at > 0 && lane[l][at] == '-') at--;
+            bool rest = lane[l][at] == 'r';
+            theme_set_color(c, hit ? COL_TEAL : rest ? COL_BG : COL_SURFACE2);
+            lv_obj_set_style_border_color(c, now_here ? COL_SUN : COL_LINE, 0);
+            lv_obj_set_style_border_width(c, now_here ? 2 : rest ? 1 : 0, 0);
+        }
+    }
+}
+
+// The ticks; the bar to listen to played (high notes the right hand, low the left); then
+// the taps shown pass by pass
+static void rhythm_frame(const cs_step_t *s, uint32_t now)
+{
+    int k = cs_beat_index(&s_run, now);
+    if (k >= 0 && k != s_tick) {
+        s_tick = k;
+        synth_sfx(SFX_TICK);
+    }
+    const char *lane[CS_RH_LANES];
+    int len[CS_RH_LANES];
+    int lanes = cs_rhythm_lanes(s, lane, len);
+    for (int l = 0; l < lanes; l++) {
+        if (s_demo_on[l] && (int32_t)(now - s_demo_off[l]) >= 0) {
+            midi_post(0x80, s_demo_on[l], 0);
+            s_demo_on[l] = 0;
+        }
+    }
+    int32_t since = (int32_t)(now - s_run.beat_t0);
+    int demo = since < 0 ? -1 : since / CS_SLOT_MS;
+    int slot = cs_rhythm_slot(&s_run, now);
+    if (slot < 0 && demo >= 0 && demo != s_demo_slot && demo < len[0]) {
+        s_demo_slot = demo;
+        for (int l = 0; l < lanes; l++) {
+            if (lane[l][demo] != 'x') continue;
+            int n = 1;
+            while (demo + n < len[l] && lane[l][demo + n] == '-') n++;
+            if (s_demo_on[l]) midi_post(0x80, s_demo_on[l], 0);
+            s_demo_on[l] = l ? 48 : 72;
+            s_demo_off[l] = now + (uint32_t)n * CS_SLOT_MS - 60;
+            midi_post(0x90, s_demo_on[l], 80);
+        }
+    }
+    if (slot >= 0 && !s_turn_said) {
+        s_turn_said = true;
+        feedback(tr(S_CO_YOUR_TURN), COL_SKY);
+    }
+    int shown = slot >= 0 ? slot : demo >= 0 && demo < len[0] ? demo : -1;
+    int pass = slot >= 0 ? slot / len[0] : -1;
+    if (pass != s_rh_pass) {
+        s_rh_pass = pass;
+        memset(s_rh_hits, 0, sizeof(s_rh_hits));
+    }
+    if (shown != s_rh_slot) {
+        s_rh_slot = shown;
+        rhythm_paint(s, shown);
+    }
+}
+
+// A tap on a note's slot: its cell lit for this pass
+static void rhythm_tapped(const cs_step_t *s, uint8_t pitch)
+{
+    const char *lane[CS_RH_LANES];
+    int len[CS_RH_LANES];
+    int lanes = cs_rhythm_lanes(s, lane, len);
+    int l = lanes == 2 && pitch < 60 ? 1 : 0;
+    int k = s_run.rh_hit[l];
+    if (k < 0 || len[l] <= 0 || k / len[l] != s_rh_pass) return;
+    s_rh_hits[l] |= (uint16_t)(1u << (k % len[l]));
+    rhythm_paint(s, s_rh_slot);
+}
+
 static void beats_frame(uint32_t now)
 {
     const cs_step_t *s = cs_step(&s_run);
@@ -534,6 +868,8 @@ static void beats_frame(uint32_t now)
         if (!lit) s_flash_ms = 0;
         lv_obj_t *c = lv_obj_get_child(s_beats, 0);
         if (c) theme_set_color(c, lit ? COL_SUN : COL_SURFACE2);
+    } else if (s->kind == CS_RHYTHM) {
+        rhythm_frame(s, now);
     } else if (s->kind == CS_HOLD) {
         // A tick on every beat held (not past the note's time), the circles filled so far
         uint32_t held = s_run.holding ? now - s_run.hold_ms : 0;
@@ -645,6 +981,7 @@ static void show_step(void)
     show_legend(s);
     show_chip(s);
     if (s->pic) {
+        lv_obj_set_height(s_pic, page ? PIC_H : PIC_H - 14);       // (a task: its dots under it)
         lv_obj_remove_flag(s_pic, LV_OBJ_FLAG_HIDDEN);
         lv_obj_invalidate(s_pic);
     } else {
@@ -653,7 +990,13 @@ static void show_step(void)
     if (s_shown_step_beats != s_run.step) {
         s_shown_step_beats = s_run.step;
         s_tick = -1;
+        s_rh_slot = -2;
+        s_rh_pass = -1;
+        s_demo_slot = -1;
+        s_turn_said = false;
+        memset(s_rh_hits, 0, sizeof(s_rh_hits));
         beats_show(s);
+        if (s->kind == CS_RHYTHM) feedback(tr(S_CO_LISTEN), COL_SURFACE2);
     }
     even_bars(s);
     // Found by feel: the key strip covered
@@ -664,7 +1007,8 @@ static void show_step(void)
     if (s->kind == CS_EAR) lv_obj_remove_flag(s_ear_row, LV_OBJ_FLAG_HIDDEN);
     else lv_obj_add_flag(s_ear_row, LV_OBJ_FLAG_HIDDEN);
 
-    // One dot per right answer the task needs, filled as they come
+    // One dot per right answer the task needs, filled as they come (under a picture)
+    lv_obj_set_y(s_dots, s->pic ? PIC_Y + PIC_H - 10 : 124);
     lv_obj_clean(s_dots);
     if (!page && !hand && s->kind != CS_EVEN) {
         for (int i = 0; i < s->count; i++) {
@@ -689,11 +1033,24 @@ static void after(cs_verdict_t v)
         // (tapping along: the dots say it, a word on every tick would flicker)
         if (cs_step(&s_run) && cs_step(&s_run)->kind != CS_BEAT) feedback(tr(S_CO_RIGHT), COL_TEAL);
         break;
+    case CS_MISSED:
+        feedback(tr(S_CO_MISSED), COL_SUN);
+        break;
+    case CS_ON_REST:
+        feedback(tr(S_CO_ON_REST), COL_CORAL);
+        break;
+    case CS_LET_GO:
+        s_hint = true;
+        feedback(tr(S_CO_LET_GO), COL_SUN);
+        break;
+    case CS_SPREAD:
+        feedback(tr(S_CO_SPREAD), COL_SUN);
+        break;
     case CS_WRONG: {
         s_hint = true;
         const cs_step_t *s = cs_step(&s_run);
         int kind = s ? s->kind : CS_PAGE;
-        feedback(tr(kind == CS_BEAT ? S_CO_OFF_BEAT : kind == CS_BEETLES || kind == CS_SONG ? S_CO_NOT_YET
+        feedback(tr(kind == CS_BEAT || kind == CS_RHYTHM ? S_CO_OFF_BEAT : kind == CS_BEETLES || kind == CS_SONG ? S_CO_NOT_YET
                                                                                            : S_CO_WRONG),
                  kind == CS_BEETLES || kind == CS_SONG ? COL_SUN : COL_CORAL);
         break;
@@ -1033,7 +1390,8 @@ static void midi(uint8_t status, uint8_t d1, uint8_t d2, uint32_t t)
         return;
     }
     cs_verdict_t v = cs_key_vel(&s_run, d1, d2, gui_now_ms());
-    s_wrong[d1] = v == CS_WRONG || v == CS_SMUDGE;
+    s_wrong[d1] = v == CS_WRONG || v == CS_SMUDGE || v == CS_ON_REST || v == CS_LET_GO || v == CS_SPREAD;
+    if (s && s->kind == CS_RHYTHM && cs_step(&s_run) == s && !s_wrong[d1]) rhythm_tapped(s, d1);
     after(v);
     update_keys();
 }
@@ -1093,7 +1451,8 @@ static void frame(uint32_t now)
     }
     bool hints = s && !s->blind &&
                  (s->kind == CS_GROUP || s->kind == CS_NAME || s->kind == CS_EVERY || s->kind == CS_KEY ||
-                  s->kind == CS_SEQ || s->kind == CS_DETACH || s->kind == CS_EVEN);
+                  s->kind == CS_SEQ || s->kind == CS_DETACH || s->kind == CS_EVEN || s->kind == CS_HELD ||
+                  s->kind == CS_CHORD);
     if (hints && !s_hint && now - s_run.task_ms > HINT_MS) {
         s_hint = true;
         update_keys();
@@ -1110,6 +1469,7 @@ static void frame(uint32_t now)
 
 static void leave(void)
 {
+    demo_off();
     g_state.key_offset = 0;                             // elsewhere the keyboard is as it is
     s_scr = NULL;
     s_text = s_asked = s_feedback = s_dots = s_ear_row = s_legend = NULL;

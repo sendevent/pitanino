@@ -4,6 +4,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include "lvgl.h"
+#include "i18n.h"
 
 #include "song.h"
 #include "practice.h"
@@ -81,6 +82,8 @@ extern const gui_screen_t scr_home, scr_songs, scr_play, scr_summary, scr_settin
     scr_touch_cal, scr_name, scr_beetles, scr_splash, scr_course, scr_who;
 // A name's first letter (one UTF-8 character): the player's disc
 void who_initial(const char *name, char out[5]);
+// A course text with its note names ({C}... as the setting says): scr_course.c
+void course_text(i18n_str_t id, char *out, size_t len);
 
 void gui_show(scr_id_t id);
 uint32_t gui_now_ms(void);

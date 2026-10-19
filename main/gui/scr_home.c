@@ -193,7 +193,16 @@ static void create(lv_obj_t *scr)
     if (name[0]) snprintf(hi, sizeof(hi), tr(S_HI_NAME), name);
     else snprintf(hi, sizeof(hi), "%s", tr(S_HI));
     strlcat(hi, " ", sizeof(hi));
-    strlcat(hi, tr(S_WHAT_TO_PLAY), sizeof(hi));
+    // A course under way: today's lesson, else what shall we play
+    const library_learner_t *me = &library_course()->l[library_profile()];
+    if (me->name[0] && me->lessons_done > 0 && me->lessons_done < cs_lesson_count()) {
+        char title[64], today[96];
+        course_text(cs_lesson(me->lessons_done)->title, title, sizeof(title));
+        snprintf(today, sizeof(today), tr(S_CO_TODAY), title);
+        strlcat(hi, today, sizeof(hi));
+    } else {
+        strlcat(hi, tr(S_WHAT_TO_PLAY), sizeof(hi));
+    }
     lv_obj_t *h = theme_label(bubble, FONT_12, COL_TEXT, hi);
     lv_obj_set_width(h, 142);
     lv_label_set_long_mode(h, LV_LABEL_LONG_DOT);

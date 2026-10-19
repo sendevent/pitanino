@@ -17,6 +17,15 @@ void sim_home(const char *tag)
         snprintf(n, sizeof(n), "%s_home%d", tag, i + 1);
         sim_shot(n);
     }
+    // A course under way: today's lesson in Pyta's bubble
+    library_learner_t *me = &library_course()->l[library_profile()];
+    uint8_t was = me->lessons_done;
+    me->lessons_done = 13;
+    lv_obj_clean(lv_screen_active());
+    create(lv_screen_active());
+    snprintf(n, sizeof(n), "%s_home_today", tag);
+    sim_shot(n);
+    me->lessons_done = was;
     // The status bar's dialogs
     lv_obj_clean(lv_screen_active());
     create(lv_screen_active());

@@ -105,6 +105,57 @@ void sim_course(const char *tag)
     g_gui.course_pct = 70;
     come_back();
     shot(tag, "9m_not_yet");
+    // Phase 3: every step of its lessons, the tasks caught in the middle
+    for (int lesson = 13; lesson < cs_lesson_count(); lesson++) {
+        for (int step = 0; step < cs_lesson(lesson)->n_steps; step++) {
+            start_lesson(lesson);
+            s_state = ST_LESSON;
+            cs_start_at(&s_run, lesson, step, 1, 0);
+            memset(s_down, 0, sizeof(s_down));
+            const cs_step_t *st = cs_step(&s_run);
+            show_step();
+            if (st->kind == CS_RHYTHM) {
+                // The third slot of the first pass: two taps so far (the right hand)
+                // The second pass, its fifth slot: the taps before it lit
+                uint32_t t = cs_rhythm_t0(&s_run) + 12 * CS_SLOT_MS + 10;
+                s_run.done = 1;
+                show_step();
+                beats_frame(t);
+                for (int k = 8; k < 12; k++) {
+                    const char *lane[CS_RH_LANES];
+                    int len[CS_RH_LANES];
+                    int lanes = cs_rhythm_lanes(st, lane, len);
+                    for (int l = 0; l < lanes; l++) {
+                        if (lane[l][k % len[l]] != 'x') continue;
+                        s_run.rh_hit[l] = k;
+                        rhythm_tapped(st, l ? 48 : 72);
+                    }
+                }
+            } else if (st->kind == CS_SEQ && st->pic) {
+                s_run.seq_pos = 3;                      // reading: three notes played
+                show_step();
+            } else if (st->kind == CS_HELD) {
+                s_run.holding = true;
+                s_run.seq_pos = 2;
+                s_down[st->arg] = true;
+                s_down[st->seq[1]] = true;
+                s_hint = true;
+                update_keys();
+            } else if (st->kind == CS_CHORD) {
+                uint8_t keys[CS_CHORD_MAX];
+                int n = cs_chord_keys(st, 0, keys);
+                for (int i = 0; i < n; i++) s_down[keys[i]] = true;
+                s_run.done = 1;
+                show_step();
+                feedback(tr(S_CO_SPREAD), COL_SUN);
+            }
+            char name[24];
+            snprintf(name, sizeof(name), "p3_%02d_%d", lesson + 1, step + 1);
+            shot(tag, name);
+            s_hint = false;
+        }
+    }
+    memset(s_down, 0, sizeof(s_down));
     start_lesson(6);                                    // the right hand: after the gate
     s_state = ST_LESSON;
     cs_next(&s_run, 1);
