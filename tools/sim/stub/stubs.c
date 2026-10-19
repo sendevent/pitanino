@@ -10,7 +10,7 @@ app_state_t g_state;
 gui_ctx_t g_gui;
 uint32_t sim_now_ms;
 static library_beetles_t s_bt;
-static app_settings_t s_settings;
+static app_settings_t s_settings = {.name = "ANNA"};
 
 uint32_t gui_now_ms(void) { return sim_now_ms; }
 void gui_toast(const char *text) {}
@@ -26,6 +26,15 @@ static library_course_t s_course = {.l = {{"ANNA", 3}, {"DENIS", 0}}, .current =
 library_course_t *library_course(void) { return &s_course; }
 esp_err_t library_course_save(void) { return ESP_OK; }
 esp_err_t library_beetles_save(void) { return ESP_OK; }
+int library_profile(void) { return s_course.current; }
+int library_profile_count(void)
+{
+    int n = 0;
+    for (int i = 0; i < LIBRARY_LEARNERS; i++) n += s_course.l[i].name[0] != 0;
+    return n;
+}
+void library_set_profile(int p) { s_course.current = (uint8_t)p; }
+int library_profile_add(const char *name) { return -1; }
 const app_settings_t *library_settings(void) { return &s_settings; }
 uint8_t library_game(void) { return 0; }
 esp_err_t library_history_add(history_rec_t *rec) { return ESP_OK; }

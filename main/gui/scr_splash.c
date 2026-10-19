@@ -11,6 +11,7 @@
 #include <stdio.h>
 
 #include "app_state.h"
+#include "library.h"
 #include "lcd.h"
 #include "touch.h"
 #include "gui_internal.h"
@@ -68,9 +69,11 @@ static row_state_t row(int r, char *text, size_t len)
     }
 }
 
+// Home, asking who's playing first when more than one player has a name
 static void start(void)
 {
-    gui_show(SCR_HOME);
+    g_gui.who_next = SCR_HOME;
+    gui_show(library_profile_count() > 1 ? SCR_WHO : SCR_HOME);
 }
 
 static void start_clicked(lv_event_t *e)

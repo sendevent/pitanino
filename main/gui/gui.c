@@ -91,6 +91,7 @@ static const gui_screen_t *const s_screens[SCR_COUNT] = {
     [SCR_BEETLES] = &scr_beetles,
     [SCR_SPLASH] = &scr_splash,
     [SCR_COURSE] = &scr_course,
+    [SCR_WHO] = &scr_who,
 };
 
 // "Plug in the keyboard": over every screen (top layer) while no keyboard is there,

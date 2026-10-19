@@ -18,9 +18,6 @@ void sim_course(const char *tag)
     lv_obj_clean(lv_screen_active());
     lv_obj_set_style_text_font(lv_screen_active(), FONT_12, 0);
     s_scr = lv_screen_active();
-    show_who();
-    shot(tag, "1_who");
-    s_learner = 0;
     show_map();
     shot(tag, "2_map");
     start_lesson(0);                                    // the first page: all black keys

@@ -197,7 +197,7 @@ static void create(lv_obj_t *scr)
 
     // Last runs of this song and mode
     history_rec_t hist[HISTORY_BARS];
-    int n = library_history_recent(song ? song->name : "", mode, hist, HISTORY_BARS);
+    int n = library_history_recent(song ? song->name : "", mode, library_profile(), hist, HISTORY_BARS);
     if (n > 1) {
         snprintf(buf, sizeof(buf), trn(S_LAST_RUNS, n), (long)n);
         lv_obj_set_pos(theme_label(scr, FONT_10, COL_DIM, buf), 98, 74);

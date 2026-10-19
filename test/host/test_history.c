@@ -9,12 +9,12 @@ static void test_round_trip(void)
     history_rec_t r = {.seq = 42, .mode = PRACTICE_TRAIN, .accuracy = 93, .timing_ms = -1, .duration_pct = 81,
                        .tempo_bpm = 88, .keys = 120, .elapsed_s = 95, .best_streak = 23, .score = 0,
                        .time = 1792042902, .early = 4, .on_time = 44, .late = 6, .dur_short = 3, .dur_good = 46,
-                       .dur_long = 5, .level = -1};
+                       .dur_long = 5, .level = -1, .profile = 2};
     strcpy(r.song, "ode_to_joy.abc");
     strcpy(r.player, "Anna M.");
     char line[HISTORY_LINE_MAX];
     size_t n = history_format(line, sizeof(line), &r);
-    TEST_ASSERT_EQUAL_STRING("42;2;ode_to_joy.abc;93;-1;81;88;120;95;23;0;1792042902;4;44;6;3;46;5;-1;Anna M.\n", line);
+    TEST_ASSERT_EQUAL_STRING("42;2;ode_to_joy.abc;93;-1;81;88;120;95;23;0;1792042902;4;44;6;3;46;5;-1;Anna M.;2\n", line);
     TEST_ASSERT_EQUAL_size_t(strlen(line), n);
     history_rec_t back;
     TEST_ASSERT_TRUE(history_parse(line, n, &back));
@@ -103,6 +103,13 @@ static void test_malformed(void)
     TEST_ASSERT_EQUAL_UINT16(6, r.dur_long);
     TEST_ASSERT_EQUAL_INT8(2, r.level);
     TEST_ASSERT_EQUAL_STRING("Bo", r.player);
+    TEST_ASSERT_EQUAL_INT8(-1, r.profile);
+    // The profile after the player; an older line has none
+    const char *prof = "1;3;s;1;1;1;1;1;1;1;1;9;1;2;3;4;5;6;2;Bo;3";
+    TEST_ASSERT_TRUE(history_parse(prof, strlen(prof), &r));
+    TEST_ASSERT_EQUAL_INT8(3, r.profile);
+    TEST_ASSERT_TRUE(history_parse("1;3;s;1;1;1;1;1;1;1;1;9;1;2;3;4;5;6;2;Bo", strlen("1;3;s;1;1;1;1;1;1;1;1;9;1;2;3;4;5;6;2;Bo"), &r));
+    TEST_ASSERT_EQUAL_INT8(-1, r.profile);
     // An empty player is fine
     TEST_ASSERT_TRUE(history_parse("1;3;s;1;1;1;1;1;1;1;1;9;1;2;3;4;5;6;0;", strlen("1;3;s;1;1;1;1;1;1;1;1;9;1;2;3;4;5;6;0;"), &r));
     TEST_ASSERT_EQUAL_INT8(0, r.level);

@@ -4,12 +4,13 @@
 //
 // Line format, ';'-separated, newline-terminated:
 //   seq;mode;song;accuracy;timing_ms;duration_pct;tempo_bpm;keys;elapsed_s;best_streak;score;
-//   time;early;on_time;late;short;good;long;level;player
+//   time;early;on_time;late;short;good;long;level;player;profile
 // Numbers that do not apply are -1. `song` never contains ';' or newlines. `time` is
 // Unix seconds (0: the clock was not set). `level` is the game level (0 easy, 1 normal,
 // 2 hard; -1 other modes), `player` the name (printable ASCII without ';', may be
-// empty). Lines from older firmware end after `score` (the later fields read as 0) or
-// after `long` (level -1: unknown, also for games; no player).
+// empty), `profile` the device's player profile (0..7, -1 unknown). Lines from older
+// firmware end after `score` (the later fields read as 0), after `long` (level -1:
+// unknown, also for games; no player) or after `player` (profile -1).
 #pragma once
 
 #include <stdbool.h>
@@ -45,6 +46,7 @@ typedef struct {
     uint16_t dur_short, dur_good, dur_long;
     int8_t level;                      // game level 0..2, Beetles level 0..15, -1 other modes
     char player[HISTORY_NAME_LEN];     // who played ("" unknown)
+    int8_t profile;                    // whose run it is on this device (0..7, -1 unknown)
 } history_rec_t;
 
 // A player name as history stores it: printable ASCII without ';' (others become '_')

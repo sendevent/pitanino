@@ -278,7 +278,7 @@ static void history_job(void *arg)
         return;
     }
     history_rec_t *runs = malloc(sizeof(history_rec_t) * HISTORY_SHOWN);
-    int n = runs ? library_history_recent(NULL, -1, runs, HISTORY_SHOWN) : 0;
+    int n = runs ? library_history_recent(NULL, -1, -1, runs, HISTORY_SHOWN) : 0;
     const app_settings_t *set = library_settings();
     size_t o = (size_t)snprintf(j->buf, j->cap,
                                 "{\"settings\":{\"tempo\":%d,\"hands\":%d,\"wait\":%s,\"count_in\":%s,"

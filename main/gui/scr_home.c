@@ -66,7 +66,10 @@ static void tile_clicked(lv_event_t *e)
 {
     const tile_t *t = lv_event_get_user_data(e);
     if (t->mode == 4) gui_show(SCR_BEETLES);
-    else if (t->mode == 5) gui_show(SCR_COURSE);
+    else if (t->mode == 5 && library_profile_count() == 0) {
+        g_gui.who_next = SCR_COURSE;               // the course needs a name first
+        gui_show(SCR_WHO);
+    } else if (t->mode == 5) gui_show(SCR_COURSE);
     else gui_start_mode(t->mode);
 }
 
@@ -134,6 +137,13 @@ static void build_week(void)
     }
 }
 
+// The player's initial (or the mascot's bubble): who's playing
+static void who_clicked(lv_event_t *e)
+{
+    g_gui.who_next = SCR_HOME;
+    gui_show(SCR_WHO);
+}
+
 static void create(lv_obj_t *scr)
 {
     g_gui.course_handoff = CO_HANDOFF_NONE;   // (a lesson's Beetles / song left for Home)
@@ -142,6 +152,21 @@ static void create(lv_obj_t *scr)
 
     // The bar's instrument, settings and Wi-Fi are buttons here (arrows: up from the tiles)
     status_bar_make_buttons(&s_bar);
+    // Who's playing (a player named): their initial in a disc, then the gear
+    if (library_profile_count() > 0) {
+        char initial[5];
+        who_initial(library_settings()->name, initial);
+        lv_obj_t *who = status_bar_add_icon(&s_bar, "", COL_BG, who_clicked);
+        lv_obj_set_size(who, 16, 16);
+        lv_obj_set_style_bg_color(who, COL_SKY, 0);
+        lv_obj_set_style_bg_opa(who, LV_OPA_COVER, 0);
+        lv_obj_set_style_radius(who, LV_RADIUS_CIRCLE, 0);
+        lv_obj_set_style_text_align(who, LV_TEXT_ALIGN_CENTER, 0);
+        lv_obj_set_style_text_font(who, FONT_10, 0);
+        lv_obj_set_style_pad_top(who, 2, 0);
+        theme_set_text(who, initial);
+        status_bar_focusable(who);
+    }
     s_gear = status_bar_add_icon(&s_bar, LV_SYMBOL_SETTINGS, COL_DIM, settings_clicked);
     status_bar_focusable(s_gear);
     // The bar's focus order as it looks: instrument, settings, Wi-Fi
@@ -154,6 +179,8 @@ static void create(lv_obj_t *scr)
     // Pyta says hello: a speech bubble (an outline, not a button)
     mascot_create(scr, 10, 27, 30);
     lv_obj_t *bubble = theme_rect(scr, 50, 24, 154, 38, COL_BG, 12);
+    lv_obj_add_flag(bubble, LV_OBJ_FLAG_CLICKABLE);    // (a tap: who's playing)
+    lv_obj_add_event_cb(bubble, who_clicked, LV_EVENT_CLICKED, NULL);
     lv_obj_set_style_bg_opa(bubble, LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_color(bubble, COL_LINE, 0);
     lv_obj_set_style_border_width(bubble, 1, 0);

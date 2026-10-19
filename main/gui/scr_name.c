@@ -68,18 +68,11 @@ static void finish(bool save)
     char name[NAME_LEN_MAX + 1];
     uu_name_tidy(s_name, name, sizeof(name));
     if (g_gui.name_for_learner) {
-        // The course's new learner: a free place (all taken: the last one's)
-        if (save && name[0]) {
-            library_course_t *c = library_course();
-            int k = 0;
-            while (k < LIBRARY_LEARNERS - 1 && c->l[k].name[0]) k++;
-            memset(&c->l[k], 0, sizeof(c->l[k]));
-            strlcpy(c->l[k].name, name, sizeof(c->l[k].name));
-            c->current = (uint8_t)k;
-            library_course_save();
-        }
+        // A new player: a free place, the current one from now on (who's playing has no
+        // "new" when all are taken). Skipped: back to the choice
         g_gui.name_for_learner = false;
-        gui_show(SCR_COURSE);
+        if (save && name[0] && library_profile_add(name) >= 0) gui_show(g_gui.who_next);
+        else gui_show(SCR_WHO);
         return;
     }
     if (!s_edited) strlcpy(name, library_settings()->name, sizeof(name));
@@ -138,7 +131,7 @@ static void back_clicked(lv_event_t *e)
 static void create(lv_obj_t *scr)
 {
     lv_obj_t *back;
-    header_create(scr, tr(g_gui.name_for_learner ? S_CO_NEW_LEARNER : g_gui.name_for_record ? S_SIGN_RECORD : S_YOUR_NAME),
+    header_create(scr, tr(g_gui.name_for_learner ? S_WHO_NEW : g_gui.name_for_record ? S_SIGN_RECORD : S_YOUR_NAME),
                   back_clicked, &back);
     // Keys mean letters and Done here: the back button keeps its tap, not the focus ring
     lv_group_remove_obj(back);

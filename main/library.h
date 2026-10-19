@@ -20,6 +20,7 @@
 
 #define LIBRARY_MAX_SONGS 64
 #define LIBRARY_NAME_LEN  40
+#define LIBRARY_LEARNERS  4                // player profiles (the course's learners)
 
 typedef struct {
     char name[LIBRARY_NAME_LEN];       // file name, e.g. "ode_to_joy.abc"
@@ -30,7 +31,9 @@ typedef struct {
     uint16_t bpm;
     uint16_t n_notes;
     uint8_t level;                     // 1 easy .. 3 hard (song_level)
-    int16_t best[4];                   // best accuracy per practice mode (any level), -1 = never played
+    int16_t best[4];                   // the current profile's best accuracy per practice mode (any
+                                       // level), -1 = never played
+    int16_t bests[LIBRARY_LEARNERS][4];   // ... every profile's
     int16_t game_best[3];              // Game: best accuracy per level (easy, normal, hard), -1 none
     uint32_t game_record[3];           // Game: top score per level, 0 none
     char game_holder[3][HISTORY_NAME_LEN];   // who made it ("" unknown)
@@ -66,8 +69,9 @@ esp_err_t library_delete(const char *name);
 
 // History
 esp_err_t library_history_add(history_rec_t *rec);   // fills rec->seq
-// Last `max` runs of a song (NULL = any) in a mode (-1 = any), oldest first
-int library_history_recent(const char *song, int mode, history_rec_t *out, int max);
+// Last `max` runs of a song (NULL = any) in a mode (-1 = any) by a profile (-1 = anyone's),
+// oldest first
+int library_history_recent(const char *song, int mode, int profile, history_rec_t *out, int max);
 
 // Beetles progress (own NVS key): levels unlocked, best % per level, how well each
 // note is known (the trainer asks the weak ones more)
@@ -80,8 +84,8 @@ typedef struct {
 library_beetles_t *library_beetles(void);
 esp_err_t library_beetles_save(void);
 
-// The course (components/course): each learner's place in it (own NVS key)
-#define LIBRARY_LEARNERS 4
+// The course (components/course): each learner's place in it (own NVS key). The learners
+// are the player profiles (below)
 typedef struct {
     char name[HISTORY_NAME_LEN];       // "" = a free place
     uint8_t lessons_done;              // the next lesson to take
@@ -92,6 +96,17 @@ typedef struct {
 } library_course_t;
 library_course_t *library_course(void);
 esp_err_t library_course_save(void);
+
+// Player profiles: who is playing. Each has its own course place, Beetles progress, song
+// bests, history and week, practice preferences (tempo, hands, waiting, count-in, the
+// other hand, the view) and the greeting name: library_settings() and library_beetles()
+// are the current profile's. Game records, Wi-Fi, the instrument, the language and the
+// screen are the device's. Nobody named yet: profile 0 (it gets the first name given)
+int library_profile(void);
+int library_profile_count(void);           // profiles with a name
+void library_set_profile(int p);
+// A new profile (a free place), made the current one; -1 when all places are taken
+int library_profile_add(const char *name);
 
 // Forget all practice results: history, bests and records (a parent's "start over")
 esp_err_t library_reset_progress(void);

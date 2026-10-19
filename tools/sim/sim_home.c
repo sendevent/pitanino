@@ -23,7 +23,7 @@ void sim_home(const char *tag)
     dialog_instrument();
     snprintf(n, sizeof(n), "%s_dlg_instrument", tag);
     sim_shot(n);
-    strcpy(g_state.wifi_ssid, "La Vida on C_EXT");
+    strcpy(g_state.wifi_ssid, "Home Wi-Fi");
     g_state.wifi_state = WIFI_STATE_CONNECTING;
     g_state.wifi_reason = 201;
     g_state.wifi_attempts = 3;

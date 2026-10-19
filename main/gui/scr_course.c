@@ -1,5 +1,5 @@
-// The course: piano from the very beginning (components/course). Who's learning (each
-// learner has a place in it), the map of lessons, then a lesson: pages that explain
+// The course: piano from the very beginning (components/course). The player (a profile:
+// scr_who.c) has a place in it: the map of lessons, then a lesson: pages that explain
 // (the keys they speak of lit on the key strip) and tasks checked on the keyboard.
 //
 // Lessons that ask for exact keys (middle C, the hand positions) start by asking for
@@ -35,12 +35,11 @@
 #define PIC_H        88
 #define FLASH_MS     160               // a tick's flash
 
-typedef enum { ST_WHO, ST_MAP, ST_GATE, ST_LESSON, ST_DONE } state_t;
+typedef enum { ST_MAP, ST_GATE, ST_LESSON, ST_DONE } state_t;
 
 static state_t s_state;
 static lv_obj_t *s_scr;
 static cs_run_t s_run;
-static int s_learner;
 static status_bar_t s_bar;
 static keystrip_t s_keys;
 static bottom_bar_t s_bottom;
@@ -60,7 +59,6 @@ static int s_shown_step_beats = -1;            // the step the beat circles are 
 static uint32_t s_ear_ms;
 static int s_ear_phase;                // 0 none, 1 first on, 2 first off, 3 second on, 4 done
 
-static void show_who(void);
 static void show_map(void);
 static void start_lesson(int lesson);
 
@@ -88,28 +86,7 @@ static void co_text(i18n_str_t id, char *out, size_t len)
 
 static library_learner_t *learner(void)
 {
-    return &library_course()->l[s_learner];
-}
-
-// --------------------------------------------------------------------------- who's learning
-
-static void learner_clicked(lv_event_t *e)
-{
-    s_learner = (int)(intptr_t)lv_event_get_user_data(e);
-    library_course()->current = (uint8_t)s_learner;
-    library_course_save();
-    show_map();
-}
-
-static void new_learner_clicked(lv_event_t *e)
-{
-    g_gui.name_for_learner = true;
-    gui_show(SCR_NAME);
-}
-
-static void who_back_clicked(lv_event_t *e)
-{
-    gui_show(SCR_HOME);
+    return &library_course()->l[library_profile()];
 }
 
 // A row of the lists: a disc (number or symbol), a title, a dim note on the right
@@ -172,31 +149,6 @@ static void key_name(int pitch, char *out, size_t len)
     snprintf(out, len, "%s / %s", sharp, flat);
 }
 
-static void show_who(void)
-{
-    s_state = ST_WHO;
-    clean();
-    lv_obj_t *back;
-    header_create(s_scr, tr(S_CO_WHO), who_back_clicked, &back);
-    lv_obj_t *box = list_box();
-    const library_course_t *c = library_course();
-    lv_obj_t *focus = NULL;
-    char note[32];
-    for (int i = 0; i < LIBRARY_LEARNERS; i++) {
-        if (!c->l[i].name[0]) continue;
-        int done = c->l[i].lessons_done;
-        snprintf(note, sizeof(note), "%d / %d", done, cs_lesson_count());
-        char initial[4] = {0};                         // its first letter (one or two bytes)
-        memcpy(initial, c->l[i].name, (c->l[i].name[0] & 0x80) ? 2 : 1);
-        lv_obj_t *row = list_row(box, initial, COL_COURSE, c->l[i].name, COL_TEXT, note);
-        lv_obj_add_event_cb(row, learner_clicked, LV_EVENT_CLICKED, (void *)(intptr_t)i);
-        if (i == c->current || !focus) focus = row;
-    }
-    lv_obj_t *add = list_row(box, LV_SYMBOL_PLUS, COL_SUN, tr(S_CO_NEW_LEARNER), COL_SUN, NULL);
-    lv_obj_add_event_cb(add, new_learner_clicked, LV_EVENT_CLICKED, NULL);
-    lv_group_focus_obj(focus ? focus : add);
-}
-
 // --------------------------------------------------------------------------- the map
 
 static void lesson_clicked(lv_event_t *e)
@@ -204,9 +156,11 @@ static void lesson_clicked(lv_event_t *e)
     start_lesson((int)(intptr_t)lv_event_get_user_data(e));
 }
 
+// Back: who's playing (another player's place), then on to the course again
 static void map_back_clicked(lv_event_t *e)
 {
-    show_who();
+    g_gui.who_next = SCR_COURSE;
+    gui_show(SCR_WHO);
 }
 
 static void show_map(void)
@@ -1007,19 +961,25 @@ static void come_back(void)
     else show_step();
 }
 
+// Nobody named yet: who's playing (a new player) first, then back here
+static void ask_who(void *arg)
+{
+    g_gui.who_next = SCR_COURSE;
+    gui_show(SCR_WHO);
+}
+
 static void create(lv_obj_t *scr)
 {
     s_scr = scr;
-    s_learner = library_course()->current;
-    if (!library_course()->l[s_learner].name[0]) s_learner = -1;
-    if (g_gui.course_handoff != CO_HANDOFF_NONE && s_learner >= 0 && cs_step(&s_run)) {
+    bool named = learner()->name[0] != '\0';
+    if (g_gui.course_handoff != CO_HANDOFF_NONE && named && cs_step(&s_run)) {
         come_back();
         return;
     }
     g_gui.course_handoff = CO_HANDOFF_NONE;
-    // Straight to the map of the one who learned last; nobody yet: who's learning
-    if (s_learner >= 0) show_map();
-    else show_who();
+    // Straight to the player's map
+    show_map();
+    if (!named) lv_async_call(ask_who, NULL);
 }
 
 static void midi(uint8_t status, uint8_t d1, uint8_t d2, uint32_t t)
@@ -1107,7 +1067,7 @@ static bool key(uint32_t k)
         return true;
     }
     if (s_state == ST_MAP && k == LV_KEY_ESC) {
-        show_who();
+        map_back_clicked(NULL);
         return true;
     }
     if (s_state == ST_DONE && k == LV_KEY_ESC) {

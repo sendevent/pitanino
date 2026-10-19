@@ -51,24 +51,40 @@ static library_course_t s_course;
 static touch_cal_t s_touch_cal;
 static bool s_touch_cal_ok;
 static uint32_t s_hist_seq;
-static uint32_t s_recent_times[RECENT_TIMES];   // ring of the newest runs' end times
-static int s_recent_n;
+// Per profile: a ring of the newest runs' end times, the runs so far
+static uint32_t s_recent_times[LIBRARY_LEARNERS][RECENT_TIMES];
+static int s_recent_n[LIBRARY_LEARNERS];
+static uint32_t s_runs[LIBRARY_LEARNERS];
 
 static int32_t local_day(time_t t);
+static void name_profile(const char *name);
+static void load_profile(void);
+
+// Whose run a record is: older lines (no profile) are the first profile's
+static int prof_of(const history_rec_t *r)
+{
+    return r->profile >= 0 && r->profile < LIBRARY_LEARNERS ? r->profile : 0;
+}
+
+static int cur(void)
+{
+    return s_course.current < LIBRARY_LEARNERS ? s_course.current : 0;
+}
 
 // One entry per day (the newest run of it), so a busy week keeps all its days
-static void remember_time(uint32_t t)
+static void remember_time(int p, uint32_t t)
 {
     if (t < CLOCK_VALID) return;
-    if (s_recent_n > 0) {
-        uint32_t *last = &s_recent_times[(s_recent_n - 1) % RECENT_TIMES];
+    uint32_t *times = s_recent_times[p];
+    if (s_recent_n[p] > 0) {
+        uint32_t *last = &times[(s_recent_n[p] - 1) % RECENT_TIMES];
         if (local_day((time_t)*last) == local_day((time_t)t)) {
             *last = t;
             return;
         }
     }
-    s_recent_times[s_recent_n % RECENT_TIMES] = t;
-    s_recent_n++;
+    times[s_recent_n[p] % RECENT_TIMES] = t;
+    s_recent_n[p]++;
 }
 
 static const app_settings_t s_default_settings = {
@@ -133,6 +149,7 @@ static void add_entry(const char *name, bool builtin, const uint8_t *data, size_
     strlcpy(e->name, name, sizeof(e->name));
     e->builtin = builtin;
     for (int m = 0; m < 4; m++) e->best[m] = -1;
+    memset(e->bests, 0xFF, sizeof(e->bests));          // (-1 each)
     for (int l = 0; l < 3; l++) e->game_best[l] = -1;
     song_t s;
     song_status_t st;
@@ -169,8 +186,10 @@ static bool note_result(const history_rec_t *r)
     if (idx < 0 || r->mode >= 4) return false;
     library_song_t *e = &s_songs[idx];
     bool changed = false;
-    if (r->accuracy > e->best[r->mode]) {
-        e->best[r->mode] = r->accuracy;
+    int p = prof_of(r);
+    if (r->accuracy > e->bests[p][r->mode]) {
+        e->bests[p][r->mode] = r->accuracy;
+        if (p == cur()) e->best[r->mode] = r->accuracy;
         changed = true;
     }
     if (r->mode != PRACTICE_GAME || r->level < 0 || r->level > 2) return changed;
@@ -197,20 +216,24 @@ static void save_records(void)
     bool ok = true;
     for (int i = 0; i < s_count && ok; i++) {
         const library_song_t *e = &s_songs[i];
-        // Follow and Train bests (Free play has no accuracy; Game's are per level below)
-        for (int m = PRACTICE_FOLLOW; m <= PRACTICE_TRAIN && ok; m++) {
-            if (e->best[m] < 0) continue;
-            history_rec_t r = {.mode = (uint8_t)m, .accuracy = e->best[m], .timing_ms = -1, .duration_pct = -1,
-                               .tempo_bpm = -1, .level = -1};
-            strlcpy(r.song, e->name, sizeof(r.song));
-            char line[HISTORY_LINE_MAX];
-            size_t n = history_format(line, sizeof(line), &r);
-            if (n) ok = fwrite(line, 1, n, f) == n;
+        // Follow and Train bests, each profile's (Free play has no accuracy; Game's are
+        // per level below, the device's)
+        for (int p = 0; p < LIBRARY_LEARNERS; p++) {
+            for (int m = PRACTICE_FOLLOW; m <= PRACTICE_TRAIN && ok; m++) {
+                if (e->bests[p][m] < 0) continue;
+                history_rec_t r = {.mode = (uint8_t)m, .accuracy = e->bests[p][m], .timing_ms = -1,
+                                   .duration_pct = -1, .tempo_bpm = -1, .level = -1, .profile = (int8_t)p};
+                strlcpy(r.song, e->name, sizeof(r.song));
+                char line[HISTORY_LINE_MAX];
+                size_t n = history_format(line, sizeof(line), &r);
+                if (n) ok = fwrite(line, 1, n, f) == n;
+            }
         }
         for (int l = 0; l < 3; l++) {
             if (e->game_best[l] < 0 && e->game_record[l] == 0) continue;
             history_rec_t r = {.mode = PRACTICE_GAME, .accuracy = e->game_best[l], .timing_ms = -1,
-                               .duration_pct = -1, .tempo_bpm = -1, .score = e->game_record[l], .level = (int8_t)l};
+                               .duration_pct = -1, .tempo_bpm = -1, .score = e->game_record[l], .level = (int8_t)l,
+                               .profile = -1};
             strlcpy(r.song, e->name, sizeof(r.song));
             strlcpy(r.player, e->game_holder[l], sizeof(r.player));
             char line[HISTORY_LINE_MAX];
@@ -257,7 +280,8 @@ static void apply_history_bests(void)
         history_rec_t r;
         if (history_parse(buf + i, j - i, &r)) {
             if (r.seq > s_hist_seq) s_hist_seq = r.seq;
-            remember_time(r.time);
+            remember_time(prof_of(&r), r.time);
+            s_runs[prof_of(&r)]++;
             note_result(&r);
         }
         i = j + 1;
@@ -268,7 +292,8 @@ static void apply_history_bests(void)
 static void scan(void)
 {
     s_count = 0;
-    s_recent_n = 0;
+    memset(s_recent_n, 0, sizeof(s_recent_n));
+    memset(s_runs, 0, sizeof(s_runs));
     for (int i = 0; i < g_builtin_song_count; i++) {
         add_entry(g_builtin_songs[i].name, true, g_builtin_songs[i].data, g_builtin_songs[i].len);
     }
@@ -326,22 +351,12 @@ static void load_settings(void)
     if (nvs_get_u8(h, "hints", &s_hint_modes) != ESP_OK) s_hint_modes = LIBRARY_HINTS_DEFAULT;
     if (nvs_get_u8(h, "lang", &s_lang) != ESP_OK) s_lang = 0;
     if (nvs_get_u8(h, "wifi_off", &s_wifi_off) != ESP_OK) s_wifi_off = 0;
-    len = sizeof(s_beetles);
-    if (nvs_get_blob(h, "beetles", &s_beetles, &len) != ESP_OK || len != sizeof(s_beetles)) {
-        memset(&s_beetles, 0, sizeof(s_beetles));
-        memset(s_beetles.best, 255, sizeof(s_beetles.best));
-    }
-    // Damaged values: within the levels there are, percentages up to 100
     len = sizeof(s_course);
     if (nvs_get_blob(h, "course", &s_course, &len) != ESP_OK || len != sizeof(s_course)) {
         memset(&s_course, 0, sizeof(s_course));
     }
     for (int i = 0; i < LIBRARY_LEARNERS; i++) s_course.l[i].name[HISTORY_NAME_LEN - 1] = '\0';
     if (s_course.current >= LIBRARY_LEARNERS) s_course.current = 0;
-    if (s_beetles.unlocked >= LIBRARY_BEETLE_LEVELS) s_beetles.unlocked = 0;
-    for (int i = 0; i < LIBRARY_BEETLE_LEVELS; i++) {
-        if (s_beetles.best[i] > 100) s_beetles.best[i] = 255;
-    }
     if (nvs_get_u8(h, "game", &s_game) != ESP_OK || LIBRARY_GAME_LEVEL(s_game) > LIBRARY_GAME_HARD) {
         s_game = LIBRARY_GAME_DEFAULT;
     }
@@ -355,6 +370,118 @@ static void load_settings(void)
 const app_settings_t *library_settings(void)
 {
     return &s_settings;
+}
+
+// --------------------------------------------------------------------------- profiles
+
+// A profile's practice preferences (own NVS key "prefsN"): app_settings_t's fields of
+// the same names
+typedef struct {
+    uint8_t tempo_pct, hands;
+    bool wait_for_notes, count_in, autoplay_other_hand;
+    uint8_t view;
+} prefs_t;
+
+// Profile 0 keeps the keys from before profiles ("beetles"): its progress stays
+static void beetles_key(int p, char *key, size_t len)
+{
+    if (p == 0) snprintf(key, len, "beetles");
+    else snprintf(key, len, "beetles%d", p);
+}
+
+static void prefs_key(int p, char *key, size_t len)
+{
+    snprintf(key, len, "prefs%d", p);
+}
+
+static void prefs_from(prefs_t *pr, const app_settings_t *s)
+{
+    *pr = (prefs_t){s->tempo_pct, s->hands, s->wait_for_notes, s->count_in, s->autoplay_other_hand, s->view};
+}
+
+static void prefs_to(app_settings_t *s, const prefs_t *pr)
+{
+    s->tempo_pct = pr->tempo_pct >= 40 && pr->tempo_pct <= 150 ? pr->tempo_pct : 100;
+    s->hands = pr->hands & PRACTICE_HANDS_BOTH ? pr->hands : PRACTICE_HANDS_BOTH;
+    s->wait_for_notes = pr->wait_for_notes;
+    s->count_in = pr->count_in;
+    s->autoplay_other_hand = pr->autoplay_other_hand;
+    s->view = pr->view <= 2 ? pr->view : 0;
+}
+
+// The current profile's progress and preferences into RAM; a profile never played
+// starts afresh (profile 0 with no preferences of its own: the device's settings, as
+// before profiles)
+static void load_profile(void)
+{
+    int p = cur();
+    memset(&s_beetles, 0, sizeof(s_beetles));         // nothing stored: level 1, never played
+    memset(s_beetles.best, 255, sizeof(s_beetles.best));
+    nvs_handle_t h;
+    bool open = nvs_open(NVS_NS, NVS_READONLY, &h) == ESP_OK;
+    char key[16];
+    beetles_key(p, key, sizeof(key));
+    size_t len = sizeof(s_beetles);
+    if (!open || nvs_get_blob(h, key, &s_beetles, &len) != ESP_OK || len != sizeof(s_beetles)) {
+        memset(&s_beetles, 0, sizeof(s_beetles));
+        memset(s_beetles.best, 255, sizeof(s_beetles.best));
+    }
+    // Damaged values: within the levels there are, percentages up to 100
+    if (s_beetles.unlocked >= LIBRARY_BEETLE_LEVELS) s_beetles.unlocked = 0;
+    for (int i = 0; i < LIBRARY_BEETLE_LEVELS; i++) {
+        if (s_beetles.best[i] > 100) s_beetles.best[i] = 255;
+    }
+    prefs_t pr;
+    prefs_key(p, key, sizeof(key));
+    len = sizeof(pr);
+    if (open && nvs_get_blob(h, key, &pr, &len) == ESP_OK && len == sizeof(pr)) {
+        prefs_to(&s_settings, &pr);
+    } else if (p != 0) {
+        prefs_from(&pr, &s_default_settings);
+        prefs_to(&s_settings, &pr);
+    }
+    if (open) nvs_close(h);
+    if (s_course.l[p].name[0]) strlcpy(s_settings.name, s_course.l[p].name, sizeof(s_settings.name));
+    else if (p != 0) s_settings.name[0] = '\0';
+    for (int i = 0; i < s_count; i++) memcpy(s_songs[i].best, s_songs[i].bests[p], sizeof(s_songs[i].best));
+}
+
+int library_profile(void)
+{
+    return cur();
+}
+
+int library_profile_count(void)
+{
+    int n = 0;
+    for (int i = 0; i < LIBRARY_LEARNERS; i++) n += s_course.l[i].name[0] != '\0';
+    return n;
+}
+
+void library_set_profile(int p)
+{
+    if (p < 0 || p >= LIBRARY_LEARNERS) return;
+    library_settings_flush();                       // the last one's preferences kept
+    if (p == cur()) return;
+    s_course.current = (uint8_t)p;
+    library_course_save();
+    load_profile();
+    ESP_LOGI(TAG, "profile %d", p);
+}
+
+int library_profile_add(const char *name)
+{
+    if (!name || !name[0]) return -1;
+    int k = 0;
+    while (k < LIBRARY_LEARNERS && s_course.l[k].name[0]) k++;
+    if (k >= LIBRARY_LEARNERS) return -1;
+    library_settings_flush();
+    memset(&s_course.l[k], 0, sizeof(s_course.l[k]));
+    strlcpy(s_course.l[k].name, name, sizeof(s_course.l[k].name));
+    s_course.current = (uint8_t)k;
+    library_course_save();
+    load_profile();
+    return k;
 }
 
 static bool s_settings_dirty;
@@ -381,11 +508,18 @@ esp_err_t library_settings_save(const app_settings_t *s)
     if (err != ESP_OK) return err;
     err = nvs_set_u8(h, "set_ver", SETTINGS_VER);
     if (err == ESP_OK) err = nvs_set_blob(h, "settings", s, sizeof(*s));
+    // ... and the current profile's preferences
+    prefs_t pr;
+    prefs_from(&pr, s);
+    char key[16];
+    prefs_key(cur(), key, sizeof(key));
+    if (err == ESP_OK) err = nvs_set_blob(h, key, &pr, sizeof(pr));
     if (err == ESP_OK) err = nvs_set_str(h, "wifi_ssid", s->wifi_ssid);
     if (err == ESP_OK) err = nvs_set_str(h, "wifi_pass", s->wifi_pass);
     if (err == ESP_OK) err = nvs_set_str(h, "name", s->name);
     if (err == ESP_OK) err = nvs_commit(h);
     nvs_close(h);
+    name_profile(s->name);
     return err;
 }
 
@@ -511,6 +645,16 @@ void library_set_last_choice(const char *song, uint8_t mode)
     nvs_close(h);
 }
 
+// The name in the settings is the current profile's: a new one names it (nobody named
+// yet: the first profile gets it), and renames it
+static void name_profile(const char *name)
+{
+    library_learner_t *l = &s_course.l[cur()];
+    if (!name[0] || strcmp(l->name, name) == 0) return;
+    strlcpy(l->name, name, sizeof(l->name));
+    library_course_save();
+}
+
 library_beetles_t *library_beetles(void)
 {
     return &s_beetles;
@@ -537,7 +681,9 @@ esp_err_t library_beetles_save(void)
     nvs_handle_t h;
     esp_err_t err = nvs_open(NVS_NS, NVS_READWRITE, &h);
     if (err != ESP_OK) return err;
-    err = nvs_set_blob(h, "beetles", &s_beetles, sizeof(s_beetles));
+    char key[16];
+    beetles_key(cur(), key, sizeof(key));
+    err = nvs_set_blob(h, key, &s_beetles, sizeof(s_beetles));
     if (err == ESP_OK) err = nvs_commit(h);
     nvs_close(h);
     return err;
@@ -594,6 +740,21 @@ esp_err_t library_init(void)
         nvs_flash_init();
     }
     load_settings();
+    // Before profiles: the name given is the first profile's, the settings its preferences
+    if (library_profile_count() == 0 && s_settings.name[0]) {
+        s_course.current = 0;
+        name_profile(s_settings.name);
+    }
+    nvs_handle_t h;
+    if (nvs_open(NVS_NS, NVS_READWRITE, &h) == ESP_OK) {
+        prefs_t pr;
+        size_t len = sizeof(pr);
+        if (nvs_get_blob(h, "prefs0", &pr, &len) != ESP_OK) {
+            prefs_from(&pr, &s_settings);
+            if (nvs_set_blob(h, "prefs0", &pr, sizeof(pr)) == ESP_OK) nvs_commit(h);
+        }
+        nvs_close(h);
+    }
 
     esp_vfs_littlefs_conf_t conf = {
         .base_path = FS_BASE,
@@ -621,6 +782,7 @@ esp_err_t library_init(void)
         ESP_LOGE(TAG, "storage not available (%s): only built-in songs", esp_err_to_name(err));
     }
     scan();
+    load_profile();
     return ESP_OK;
 }
 
@@ -641,16 +803,17 @@ static int32_t local_day(time_t t)
 
 uint32_t library_run_count(void)
 {
-    return s_hist_seq;
+    return s_runs[cur()];
 }
 
 int library_week_mask(void)
 {
     time_t now = time(NULL);
     if (now < (time_t)CLOCK_VALID) return -1;
-    int n = s_recent_n < RECENT_TIMES ? s_recent_n : RECENT_TIMES;
+    int p = cur();
+    int n = s_recent_n[p] < RECENT_TIMES ? s_recent_n[p] : RECENT_TIMES;
     int32_t days[RECENT_TIMES];
-    for (int i = 0; i < n; i++) days[i] = local_day((time_t)s_recent_times[i]);
+    for (int i = 0; i < n; i++) days[i] = local_day((time_t)s_recent_times[p][i]);
     return history_week_mask(days, n, local_day(now));
 }
 int library_count(void) { return s_count; }
@@ -743,6 +906,7 @@ song_err_t library_save(const char *name, const uint8_t *data, size_t len, song_
         memset(e, 0, sizeof(*e));
         strlcpy(e->name, name, sizeof(e->name));
         for (int m = 0; m < 4; m++) e->best[m] = -1;
+        memset(e->bests, 0xFF, sizeof(e->bests));
         for (int l = 0; l < 3; l++) e->game_best[l] = -1;
         describe(e, &s);
         s_count++;
@@ -793,16 +957,24 @@ esp_err_t library_reset_progress(void)
     for (int i = 0; i < s_count; i++) {
         library_song_t *e = &s_songs[i];
         for (int m = 0; m < 4; m++) e->best[m] = -1;
+        memset(e->bests, 0xFF, sizeof(e->bests));
         for (int l = 0; l < 3; l++) {
             e->game_best[l] = -1;
             e->game_record[l] = 0;
             e->game_holder[l][0] = '\0';
         }
     }
-    s_recent_n = 0;
+    memset(s_recent_n, 0, sizeof(s_recent_n));
+    memset(s_runs, 0, sizeof(s_runs));
+    // Every profile's Beetles afresh (the current one's last: it stays in RAM)
+    int p = cur();
     memset(&s_beetles, 0, sizeof(s_beetles));
     memset(s_beetles.best, 255, sizeof(s_beetles.best));
-    library_beetles_save();
+    for (int i = 0; i < LIBRARY_LEARNERS; i++) {
+        s_course.current = (uint8_t)i;
+        library_beetles_save();
+    }
+    s_course.current = (uint8_t)p;
     for (int i = 0; i < LIBRARY_LEARNERS; i++) s_course.l[i].lessons_done = 0;   // (the learners stay)
     library_course_save();
     if (!s_fs_ok) return ESP_OK;
@@ -814,9 +986,11 @@ esp_err_t library_reset_progress(void)
 esp_err_t library_history_add(history_rec_t *rec)
 {
     rec->seq = ++s_hist_seq;
+    rec->profile = (int8_t)cur();
     time_t now = time(NULL);
     rec->time = now >= (time_t)CLOCK_VALID ? (uint32_t)now : 0;
-    remember_time(rec->time);
+    remember_time(cur(), rec->time);
+    s_runs[cur()]++;
     if (note_result(rec)) save_records();
     if (!s_fs_ok) return ESP_ERR_INVALID_STATE;
     char line[HISTORY_LINE_MAX];
@@ -830,7 +1004,7 @@ esp_err_t library_history_add(history_rec_t *rec)
     return ok ? ESP_OK : ESP_FAIL;
 }
 
-int library_history_recent(const char *song, int mode, history_rec_t *out, int max)
+int library_history_recent(const char *song, int mode, int profile, history_rec_t *out, int max)
 {
     if (max <= 0) return 0;
     size_t len;
@@ -842,7 +1016,8 @@ int library_history_recent(const char *song, int mode, history_rec_t *out, int m
         size_t j = i;
         while (j < len && buf[j] != '\n') j++;
         history_rec_t r;
-        if (history_parse(buf + i, j - i, &r) && (!song || strcmp(r.song, song) == 0) && (mode < 0 || r.mode == mode)) {
+        if (history_parse(buf + i, j - i, &r) && (!song || strcmp(r.song, song) == 0) && (mode < 0 || r.mode == mode) &&
+            (profile < 0 || prof_of(&r) == profile)) {
             // Ring of the newest `max`, put in order below
             out[count % max] = r;
             count++;

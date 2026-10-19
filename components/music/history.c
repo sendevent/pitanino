@@ -71,11 +71,12 @@ size_t history_format(char *buf, size_t len, const history_rec_t *r)
         }
     }
     int level = r->level >= 0 && r->level <= 15 ? r->level : -1;
-    int n = snprintf(buf, len, "%lu;%u;%s;%d;%d;%d;%d;%lu;%lu;%lu;%lu;%lu;%u;%u;%u;%u;%u;%u;%d;%.16s\n", (unsigned long)r->seq,
+    int profile = r->profile >= 0 && r->profile <= 7 ? r->profile : -1;
+    int n = snprintf(buf, len, "%lu;%u;%s;%d;%d;%d;%d;%lu;%lu;%lu;%lu;%lu;%u;%u;%u;%u;%u;%u;%d;%.16s;%d\n", (unsigned long)r->seq,
                      (unsigned)r->mode, r->song, na(r->accuracy), na(r->timing_ms), na(r->duration_pct), na(r->tempo_bpm),
                      (unsigned long)r->keys, (unsigned long)r->elapsed_s, (unsigned long)r->best_streak,
                      (unsigned long)r->score, (unsigned long)r->time, r->early, r->on_time, r->late, r->dur_short,
-                     r->dur_good, r->dur_long, level, r->player);
+                     r->dur_good, r->dur_long, level, r->player, profile);
     if (n < 0 || (size_t)n >= len) {
         if (len) buf[0] = '\0';
         return 0;
@@ -152,6 +153,7 @@ bool history_parse(const char *line, size_t len, history_rec_t *r)
         if (i < 3 && !sep(&p, end)) return false;
     }
     r->level = -1;                                  // older lines: the game level is unknown
+    r->profile = -1;                                // ... and whose run it was
     if (p == end) return true;                      // a line from older firmware
     if (!sep(&p, end) || !num(&p, end, false, 0, 4294967295LL, &v)) return false;
     r->time = (uint32_t)v;
@@ -171,8 +173,12 @@ bool history_parse(const char *line, size_t len, history_rec_t *r)
         r->player[k++] = *p++;
     }
     r->player[k] = '\0';
-    // Fields added by newer firmware may follow: ignore them
-    return p == end || *p == ';';
+    if (p == end) return true;                      // no profile yet
+    if (*p != ';') return false;
+    // The profile; something else there (fields of a newer layout): ignored, as the rest
+    const char *q = p + 1;
+    if (num(&q, end, true, -1, 7, &v) && (q == end || *q == ';')) r->profile = (int8_t)v;
+    return true;
 }
 
 int history_medals(int best)
