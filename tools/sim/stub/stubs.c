@@ -37,7 +37,7 @@ static library_song_t s_song = {.title = "Für Elise (theme)", .level = 2, .buil
 int library_best(const library_song_t *e, int mode, int level) { return 86; }
 bool library_storage_ok(void) { return true; }
 int library_count(void) { return 8; }
-static library_song_t s_course_song = {.title = "Hot Cross Buns", .level = 1, .builtin = true, .ts_num = 4, .ts_den = 4, .bpm = 90};
+static library_song_t s_course_song = {.title = "Jingle Bells (chorus)", .level = 1, .builtin = true, .ts_num = 4, .ts_den = 4, .bpm = 90};
 const library_song_t *library_get(int idx) { return idx == 100 ? &s_course_song : &s_song; }
 int library_find(const char *name) { return 100; }
 int library_week_mask(void) { return 0x15; }

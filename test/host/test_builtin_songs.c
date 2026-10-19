@@ -36,7 +36,7 @@ static void test_all_parse(void)
         n++;
     }
     closedir(d);
-    TEST_ASSERT_TRUE(n >= 9);
+    TEST_ASSERT_TRUE(n >= 3);
 }
 
 // Für Elise: the theme twice (repeat with endings), right hand starting E5 D#5

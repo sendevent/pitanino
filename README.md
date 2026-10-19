@@ -100,7 +100,7 @@ On power-up you hear a short C-E-G-C chime: the audio path works before any keyb
 
 ## Songs
 
-Eight demo songs are built in (`assets/songs`). More can be uploaded on the web page as
+Three demo songs are built in (Jingle Bells, Happy Birthday, Für Elise) (`assets/songs`). More can be uploaded on the web page as
 **ABC** text or **MIDI** files; see [docs/SONG_FORMAT.md](docs/SONG_FORMAT.md), including
 a prompt for getting ABC from an LLM.
 

@@ -126,10 +126,11 @@ static const cs_step_t s_l11[] = {
 
 static const cs_step_t s_l12[] = {
     PAGE(S_CO_12P1, CS_LIT_NONE),
-    SONG(S_CO_SONG_FOLLOW, "01_hot_cross_buns.abc", 1, 80),
-    SONG(S_CO_SONG_FOLLOW, "02_mary_had_a_little_lamb.abc", 1, 80),
+    SONG(S_CO_SONG_FOLLOW, "06_jingle_bells.abc", 1, 80),
     PAGE(S_CO_12P2, CS_LIT_NONE),
-    SONG(S_CO_SONG_TRAIN, "01_hot_cross_buns.abc", 2, 70),
+    SONG(S_CO_SONG_TRAIN, "06_jingle_bells.abc", 2, 70),
+    PAGE(S_CO_12P3, CS_LIT_NONE),
+    SONG(S_CO_SONG_FOLLOW, "07_happy_birthday.abc", 1, 80),
 };
 
 #define LESSON(t, s, exact) {t, s, sizeof(s) / sizeof(s[0]), exact}

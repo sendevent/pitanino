@@ -317,7 +317,7 @@ static void test_handoffs(void)
     go_to(&r, find_lesson(CS_SONG), CS_SONG, 0);
     TEST_ASSERT_EQUAL(CS_WRONG, cs_result(&r, cs_step(&r)->count - 1, true, 1));
     TEST_ASSERT_EQUAL(CS_STEP_DONE, cs_result(&r, cs_step(&r)->count, false, 2));
-    TEST_ASSERT_EQUAL(CS_SONG, cs_step(&r)->kind);
+    TEST_ASSERT_EQUAL(CS_PAGE, cs_step(&r)->kind);               // then Train is explained
     go_to(&r, 0, CS_GROUP, 0);
     TEST_ASSERT_EQUAL(CS_IGNORED, cs_result(&r, 100, true, 1));   // not a hand-off
 }
