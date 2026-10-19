@@ -12,3 +12,8 @@ extern const lv_image_dsc_t glyph_double_sharp;   // 11x9
 extern const lv_image_dsc_t glyph_double_flat;   // 10x15
 extern const lv_image_dsc_t glyph_rest_quarter;   // 9x19
 extern const lv_image_dsc_t glyph_rest_eighth;   // 7x13
+extern const lv_image_dsc_t glyph_treble_big;   // 57x136
+extern const lv_image_dsc_t glyph_bass_big;   // 61x69
+extern const lv_image_dsc_t glyph_sharp_big;   // 34x49
+extern const lv_image_dsc_t glyph_flat_big;   // 29x45
+extern const lv_image_dsc_t glyph_natural_big;   // 28x48

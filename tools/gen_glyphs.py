@@ -5,7 +5,7 @@ C source: main/gui/glyphs.c and main/gui/glyphs.h.
 
     /usr/bin/python3 tools/gen_glyphs.py [--font /usr/share/fonts/truetype/noto/NotoMusic-Regular.ttf]
 
-Sizes are in pixels for a staff whose lines are GAP (6) px apart; regenerate if
+Sizes are in pixels for a staff whose lines are GAP (6) px apart (the _big ones: 20 px); regenerate if
 the staff geometry in main/gui/staff.c changes. A8 images are drawn recoloured, so one
 bitmap serves every colour (normal, played, hint).
 """
@@ -26,6 +26,13 @@ GLYPHS = [
     ("double_flat", 0x1D12B, 13),
     ("rest_quarter", 0x1D13D, 17),
     ("rest_eighth", 0x1D13E, 11),
+    # The same for a 20 px staff (Beetles' big note card scales these down: sharper
+    # than the small ones scaled up)
+    ("treble_big", 0x1D11E, 133),
+    ("bass_big", 0x1D122, 67),
+    ("sharp_big", 0x266F, 47),
+    ("flat_big", 0x266D, 43),
+    ("natural_big", 0x266E, 47),
 ]
 
 HERE = os.path.dirname(os.path.abspath(__file__))

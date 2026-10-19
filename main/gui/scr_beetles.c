@@ -26,12 +26,16 @@
 #include "views.h"
 #include "widgets.h"
 
-#define GAP          10                 // staff line distance: bigger than the score view's
+// The note card: one staff, only as wide as the clef and the note need, its line
+// distance as big as the level's highest and lowest notes (ledger lines too) allow
+// (layout_card). Length levels keep the small one: their beats go under it
+#define GAP          s_gap
+#define GAP_MIN      10
+#define GAP_MAX      20
 #define CAUGHT_MS    600                // the caught beetle shows where it sat
 #define SHAKE_MS     350
 #define VIEW_Y       STATUS_H
 #define VIEW_H       (STRIP_Y - STATUS_H)
-#define BEETLE_X     176                // where the beetle sits (from the view's left)
 #define BEAT_R       13                 // length levels: the beat circles
 #define BEAT_PITCH   34
 #define COL_BEAT_RIM lv_color_hex(0xB9B19C)
@@ -64,6 +68,10 @@ static lv_obj_t *s_instr_chip;
 static uint32_t s_instr_chip_ms;
 static int s_shown_instr;
 static bool s_kbd_was_on;
+static int s_gap = GAP_MIN;              // staff line distance this level
+static int s_staff_top;                  // its top line (from the view's top)
+static int s_staff_x0, s_staff_x1;       // its ends, the note's centre (from the view's left)
+static int s_note_x;
 
 static void show_levels(void);
 static void start_round(int level, bool gate);
@@ -138,6 +146,37 @@ static void view_refresh(uint32_t now)
     lv_obj_invalidate(s_view);
 }
 
+// The card's size and place for this level (the view is 320 wide, VIEW_H high)
+static void layout_card(void)
+{
+    const bt_level_t *lv = bt_level(s_level);
+    int lo = 0, hi = 8;                                  // the staff's own steps
+    for (int p = lv->lo; p <= lv->hi; p++) {
+        for (int staff = 0; staff < 2; staff++) {
+            bool used = lv->clef == BT_CLEF_BOTH ? (staff ? p <= 60 : p >= 60) : staff == (lv->clef == BT_CLEF_BASS);
+            if (!used) continue;
+            notation_pos_t np = notation_place((uint8_t)p, staff ? STAFF_BASS : STAFF_TREBLE, 0, SONG_ACC_NONE);
+            // a step either way: the beetle's own size, and the other spelling of a black key
+            if (np.step - 1 < lo) lo = np.step - 1;
+            if (np.step + 1 > hi) hi = np.step + 1;
+        }
+    }
+    if (lv->lengths) {
+        s_gap = GAP_MIN;
+        s_staff_top = 30;
+    } else {
+        int band_top = lv->find ? 56 : 34, band_bot = VIEW_H - 6;    // under the chips
+        int gap = 2 * (band_bot - band_top) / (hi - lo + 1);
+        s_gap = gap < GAP_MIN ? GAP_MIN : gap > GAP_MAX ? GAP_MAX : gap;
+        // the notes' whole span in the middle of the band
+        s_staff_top = (band_top + band_bot) / 2 - (16 - hi - lo) * s_gap / 4;
+    }
+    int w = 11 * s_gap + 12;
+    s_staff_x0 = 160 - w / 2;
+    s_staff_x1 = 160 + w / 2;
+    s_note_x = s_staff_x0 + 8 * s_gap + 6;
+}
+
 // --------------------------------------------------------------------------- drawing
 
 static void line(lv_layer_t *layer, int x1, int y1, int x2, int y2, lv_color_t c, int w)
@@ -153,15 +192,21 @@ static void line(lv_layer_t *layer, int x1, int y1, int x2, int y2, lv_color_t c
     lv_draw_line(layer, &d);
 }
 
-// The music glyphs are made for a 6 px staff: scaled up to this one
+// The music glyphs: made for a 20 px staff, scaled down to this one (positions are
+// worked out with the 6 px ones' sizes, the same shapes)
 static void glyph(lv_layer_t *layer, const lv_image_dsc_t *g, int x, int y, lv_color_t c)
 {
+    g = g == &glyph_treble ? &glyph_treble_big : g == &glyph_bass ? &glyph_bass_big
+      : g == &glyph_sharp ? &glyph_sharp_big : g == &glyph_flat ? &glyph_flat_big
+      : g == &glyph_natural ? &glyph_natural_big : g;
+    bool big = g == &glyph_treble_big || g == &glyph_bass_big || g == &glyph_sharp_big || g == &glyph_flat_big ||
+               g == &glyph_natural_big;
     lv_draw_image_dsc_t d;
     lv_draw_image_dsc_init(&d);
     d.src = g;
     d.recolor = c;
     d.recolor_opa = LV_OPA_COVER;
-    d.scale_x = d.scale_y = 256 * GAP / 6;
+    d.scale_x = d.scale_y = 256 * GAP / (big ? 20 : 6);
     d.pivot.x = 0;
     d.pivot.y = 0;
     lv_area_t a = {x, y, x + g->header.w - 1, y + g->header.h - 1};
@@ -180,15 +225,17 @@ static void circle(lv_layer_t *layer, int cx, int cy, int r, lv_color_t c, int w
 // (up below the middle line), a flag for an eighth, a dot for a dotted half.
 static void beetle(lv_layer_t *layer, int cx, int cy, lv_color_t body, uint8_t len, bool stem_up, bool on_line)
 {
-    int bw = GAP + 8, bh = GAP + 2;
+    // (sized for a 10 px staff, grown with it)
+    int bw = GAP + 8 * GAP / 10, bh = GAP + 2 * GAP / 10, u = GAP;
     for (int k = -1; k <= 1; k++) {
-        int lx = cx + k * 5;
-        line(layer, lx, cy - bh / 2, lx + k * 2 - 2, cy - bh / 2 - 4, COL_INK, 2);
-        line(layer, lx, cy + bh / 2, lx + k * 2 - 2, cy + bh / 2 + 4, COL_INK, 2);
+        int lx = cx + k * 5 * u / 10;
+        line(layer, lx, cy - bh / 2, lx + k * 2 - 2, cy - bh / 2 - 4 * u / 10, COL_INK, 2);
+        line(layer, lx, cy + bh / 2, lx + k * 2 - 2, cy + bh / 2 + 4 * u / 10, COL_INK, 2);
     }
-    line(layer, cx - bw / 2 - 2, cy - 2, cx - bw / 2 - 8, cy - 7, COL_INK, 1);   // antennae
-    line(layer, cx - bw / 2 - 2, cy + 2, cx - bw / 2 - 8, cy + 7, COL_INK, 1);
-    view_fill(layer, cx - bw / 2 - 5, cy - 3, cx - bw / 2 + 1, cy + 3, COL_INK, LV_RADIUS_CIRCLE);   // head
+    line(layer, cx - bw / 2 - 2, cy - 2, cx - bw / 2 - 8 * u / 10, cy - 7 * u / 10, COL_INK, u >= 16 ? 2 : 1);   // antennae
+    line(layer, cx - bw / 2 - 2, cy + 2, cx - bw / 2 - 8 * u / 10, cy + 7 * u / 10, COL_INK, u >= 16 ? 2 : 1);
+    view_fill(layer, cx - bw / 2 - 5 * u / 10, cy - 3 * u / 10, cx - bw / 2 + 1, cy + 3 * u / 10, COL_INK,
+              LV_RADIUS_CIRCLE);                                                                  // head
     bool hollow = len == BT_LEN_HALF || len == BT_LEN_DOTTED_HALF || len == BT_LEN_WHOLE;
     if (hollow) {
         view_fill(layer, cx - bw / 2, cy - bh / 2, cx + bw / 2, cy + bh / 2, COL_PAPER, LV_RADIUS_CIRCLE);
@@ -196,8 +243,9 @@ static void beetle(lv_layer_t *layer, int cx, int cy, lv_color_t body, uint8_t l
     } else {
         view_fill(layer, cx - bw / 2, cy - bh / 2, cx + bw / 2, cy + bh / 2, body, LV_RADIUS_CIRCLE);
         line(layer, cx - bw / 2 + 4, cy, cx + bw / 2 - 2, cy, COL_INK, 1);                    // the wings' seam
-        view_fill(layer, cx + 1, cy - bh / 2 + 2, cx + 3, cy - bh / 2 + 4, COL_INK, 1);       // spots
-        view_fill(layer, cx + 3, cy + 2, cx + 5, cy + 4, COL_INK, 1);
+        int sp = 2 * u / 10;                                                                  // spots
+        view_fill(layer, cx + 1, cy - bh / 2 + 2, cx + 1 + sp, cy - bh / 2 + 2 + sp, COL_INK, 1);
+        view_fill(layer, cx + 3, cy + 2, cx + 3 + sp, cy + 2 + sp, COL_INK, 1);
     }
     if (len && len != BT_LEN_WHOLE) {
         int sx = stem_up ? cx + bw / 2 - 1 : cx - bw / 2 + 1;
@@ -223,11 +271,11 @@ static int draw_note(lv_layer_t *layer, int top, const bt_note_t *n, int cx, lv_
     int cy = top + 4 * GAP - p.step * GAP / 2;
     for (int k = 1; k <= p.ledger_below; k++) {
         int y = top + 4 * GAP + k * GAP;
-        line(layer, cx - GAP - 4, y, cx + GAP + 4, y, COL_INK, 1);
+        line(layer, cx - GAP - 4, y, cx + GAP + 4, y, COL_INK, GAP >= 16 ? 2 : 1);
     }
     for (int k = 1; k <= p.ledger_above; k++) {
         int y = top - k * GAP;
-        line(layer, cx - GAP - 4, y, cx + GAP + 4, y, COL_INK, 1);
+        line(layer, cx - GAP - 4, y, cx + GAP + 4, y, COL_INK, GAP >= 16 ? 2 : 1);
     }
     const lv_image_dsc_t *acc = p.acc == ACC_SHARP ? &glyph_sharp : p.acc == ACC_FLAT ? &glyph_flat
                               : p.acc == ACC_NATURAL ? &glyph_natural : NULL;
@@ -273,7 +321,7 @@ static void draw_beats(lv_layer_t *layer, int ox, int y, const bt_note_t *n, boo
     uint32_t beat_ms = n->len == BT_LEN_EIGHTH ? BT_BEAT_MS / 2 : BT_BEAT_MS;
     bool over = (holding || caught) && held > want + bt_len_tolerance(want);
     int n_circles = beats + (over ? 1 : 0);
-    int x0 = ox + BEETLE_X - (n_circles - 1) * BEAT_PITCH / 2;
+    int x0 = ox + s_note_x - (n_circles - 1) * BEAT_PITCH / 2;
     lv_color_t fill = caught ? verdict_color(s_verdict) : COL_TEAL;
     for (int b = 0; b < beats; b++) {
         float part = 0;
@@ -307,23 +355,27 @@ static void draw_cb(lv_event_t *e)
     bool caught = caught_now(now);
     const bt_note_t *n = caught ? &s_caught : &s_round.cur;
     // Length levels: the staff higher, the beats under it
-    int top = oy + (lv->lengths ? 30 : 42);
-    for (int k = 0; k < 5; k++) line(layer, ox + 6, top + k * GAP, ox + w - 7, top + k * GAP, COL_STAFF, 1);
-    if (n->staff) glyph(layer, &glyph_bass, ox + 14, top - 2, COL_INK);
-    else glyph(layer, &glyph_treble, ox + 12, top - 10 * GAP / 6 - 4, COL_INK);
+    int top = oy + s_staff_top;
+    int line_w = GAP >= 16 ? 2 : 1;
+    for (int k = 0; k < 5; k++) {
+        line(layer, ox + s_staff_x0, top + k * GAP, ox + s_staff_x1, top + k * GAP, COL_STAFF, line_w);
+    }
+    if (n->staff) glyph(layer, &glyph_bass, ox + s_staff_x0 + GAP * 2 / 10 + 6, top - GAP / 5, COL_INK);
+    else glyph(layer, &glyph_treble, ox + s_staff_x0 + 6, top - 10 * GAP / 6 - 4 * GAP / 10, COL_INK);
 
-    int cx = ox + BEETLE_X, mid = ox + w / 2, len_chip_y = oy + 124;
-    // The chips go at the top, or under the staff when the beetle sits up there
+    int cx = ox + s_note_x, mid = ox + w / 2, len_chip_y = oy + 124;
+    // The chips go at the top (the card leaves room there), on length levels under the
+    // staff when the beetle sits up there
     notation_pos_t np = notation_place(n->pitch, n->staff ? STAFF_BASS : STAFF_TREBLE, 0, n->acc ? n->acc : SONG_ACC_NONE);
-    bool high = top + 4 * GAP - np.step * GAP / 2 - 26 < oy + 30;
-    int chip_y = !high ? oy + 6 : lv->lengths ? len_chip_y : top + 4 * GAP + 26;
+    bool high = lv->lengths && top + 4 * GAP - np.step * GAP / 2 - 26 < oy + 30;
+    int chip_y = !high ? oy + 6 : len_chip_y;
     char buf[64], name[16];
     if (caught) {
         lv_color_t c = verdict_color(s_verdict);
         int cy = draw_note(layer, top, n, cx, c);
         if (s_verdict == BT_RIGHT) {
-            circle(layer, cx, cy, 24, COL_RING, 2);
-            circle(layer, cx, cy, 16, COL_TEAL, 2);
+            circle(layer, cx, cy, 24 * GAP / 10, COL_RING, 2);
+            circle(layer, cx, cy, 16 * GAP / 10, COL_TEAL, 2);
             if (lv->find) {
                 note_name(n, name, sizeof(name));
                 char here[48];
@@ -350,8 +402,9 @@ static void draw_cb(lv_event_t *e)
         int cy = draw_note(layer, top, n, cx + dx, wrong ? COL_CORAL : COL_LILAC);
         if (dx) {
             for (int k = 0; k < 2; k++) {                // motion marks either side
-                line(layer, cx - 26 - k * 4, cy - 4, cx - 26 - k * 4, cy + 4, COL_CORAL, 2);
-                line(layer, cx + 24 + k * 4, cy - 4, cx + 24 + k * 4, cy + 4, COL_CORAL, 2);
+                int d = 26 * GAP / 10 + k * 4;
+                line(layer, cx - d, cy - 4, cx - d, cy + 4, COL_CORAL, 2);
+                line(layer, cx + d - 2, cy - 4, cx + d - 2, cy + 4, COL_CORAL, 2);
             }
         }
         if (s_octave_dir && !s_round.holding) {
@@ -799,6 +852,7 @@ static void start_round(int level, bool gate)
     s_octave_dir = 0;
     s_start_ms = gui_now_ms();
     bt_start(&s_round, level, esp_random(), library_beetles()->mastery, s_start_ms);
+    layout_card();
     s_note_no = s_round.asked;
     build_play();
 }
