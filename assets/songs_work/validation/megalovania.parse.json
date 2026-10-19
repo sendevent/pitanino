@@ -1,0 +1,19 @@
+{
+  "file": "assets/songs_work/scores/megalovania.abc",
+  "title": "Megalovania (opening)",
+  "meter": "4/4",
+  "bpm": 120.0,
+  "key_fifths": -1,
+  "notes": 40,
+  "bars": 4,
+  "level": 2,
+  "lowest": "A#3",
+  "highest": "D5",
+  "fits_c2_c6": true,
+  "hands": [
+    "R"
+  ],
+  "bar_sum_problems": [],
+  "preview_mid": "assets/songs_work/previews/megalovania.mid",
+  "preview_wav": "assets/songs_work/previews/megalovania.wav"
+}

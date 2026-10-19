@@ -1,0 +1,19 @@
+{
+  "file": "assets/songs_work/scores/du_hast.abc",
+  "title": "Du hast (riff)",
+  "meter": "4/4",
+  "bpm": 120.0,
+  "key_fifths": 1,
+  "notes": 64,
+  "bars": 8,
+  "level": 2,
+  "lowest": "E2",
+  "highest": "A2",
+  "fits_c2_c6": true,
+  "hands": [
+    "L"
+  ],
+  "bar_sum_problems": [],
+  "preview_mid": "assets/songs_work/previews/du_hast.mid",
+  "preview_wav": "assets/songs_work/previews/du_hast.wav"
+}

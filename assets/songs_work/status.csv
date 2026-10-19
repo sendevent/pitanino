@@ -1,0 +1,36 @@
+group,song,state,reference,next_action
+B,Puttin' on the Ritz,source_identified,freemidi.org 25715 (putting-on-the-ritz-artists-bands),download the reference (blocked here) then run make_scores.py
+B,Can-Can (Galop infernal),source_identified,IMSLP Orphée aux enfers (PDF; PD),find a PD MIDI/LilyPond (Mutopia) or transcribe from the IMSLP piano score
+B,The Entertainer,verified,Mutopia #263 (PD; 1902 edition; LilyPond + MIDI),done: A strain with pickup; installed as 12b_the_entertainer.abc
+B,Super Mario Bros. Overworld,source_identified,midiworld.com 5339 / 5340,download the reference (blocked here)
+B,Tu vuò fà l'americano,not_found,-,user supplies a score or MIDI
+B,Tarantella Napoletana,not_found,-,identify the variant; user supplies a score or MIDI
+B,Mambo Italiano,not_found,-,user supplies a score or MIDI
+B,"Sing, Sing, Sing",not_found,-,user supplies a score or MIDI
+B,Sonne,not_found,(not on freemidi's Rammstein pages),user supplies a score or MIDI
+B,Beggin',not_found,-,user supplies a score or MIDI
+C,Zitti e buoni,source_identified,midiworld.com 7130 (Måneskin; title not shown),download and check which song it is
+C,I Wanna Be Your Slave,not_found,-,user supplies a score or MIDI
+C,Becoming Insane,not_found,-,user supplies a score or MIDI
+C,Deeply Disturbed,not_found,-,user supplies a score or MIDI
+C,Орбит без сахара,not_found,-,user supplies a score or MIDI
+C,Pasadena (Maywood),not_found,-,user supplies a score or MIDI
+A,Seven Nation Army,verified,freemidi 17206 (track 2 ch 0 riff),installed as 01_seven_nation_army.abc (left hand)
+A,Du hast,verified,freemidi 6109 (bass ch 4),installed as 02_du_hast.abc (left hand)
+A,Bella Ciao,verified,freemidi 28739 (melody track 5),installed as 03_bella_ciao.abc
+A,Oye Como Va,verified,freemidi 6389 (bass ch 1),installed as 03b_oye_como_va.abc (left hand)
+A,Sweet Dreams,verified,freemidi 3131 (synth bass; transposed +15 to C minor),installed as 05b_sweet_dreams.abc (left hand)
+A,Mission: Impossible,verified,freemidi 8871 (synth bass; re-barred in 5/4),installed as 08b_mission_impossible.abc (left hand)
+A,Pink Panther,verified,freemidi 2079 (piano lead; +12),installed as 10b_pink_panther.abc
+A,Megalovania,verified,freemidi 25721 (saw lead),installed as 10c_megalovania.abc
+A,Smooth,source_acquired,freemidi 6380 (guitar track 11),extract the intro lick (bars 2-9) with make_scores.py
+A,La Bamba,source_acquired,freemidi 9622 (muted guitar track 3),extract the riff (bars 3-10 + pickup) with make_scores.py
+A,Mambo No. 5,source_acquired,freemidi 4587,find the horn hook track (not inspected)
+A,James Bond Theme,source_acquired,freemidi 2240,find the guitar/brass track (not inspected)
+A,Swan Lake,source_acquired,freemidi 12595 (oboe track 2),extract the theme (not inspected)
+A,Ode to Joy,source_acquired,freemidi 29221,reference deviates (first two notes merged); use a PD score (Mutopia)
+A,Fly Me to the Moon,source_acquired,freemidi 9381 (melody track 8),reference is a swing performance (offbeat rubato); pitches match but rhythm is not notation-grade: needs a lead sheet
+A,"New York, New York",source_acquired,freemidi 9384,same: performance phrasing; needs a lead sheet
+A,Mack the Knife,source_acquired,freemidi 13592,same: performance phrasing; needs a lead sheet
+A,When the Saints Go Marching In,source_acquired,freemidi 22363 (trumpet),same: swung offbeats; needs a lead sheet (PD tune)
+A,Misirlou,source_identified,midiworld.com 3844,download the reference (blocked here)

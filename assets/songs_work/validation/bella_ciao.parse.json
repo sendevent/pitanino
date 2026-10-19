@@ -1,0 +1,19 @@
+{
+  "file": "assets/songs_work/scores/bella_ciao.abc",
+  "title": "Bella Ciao",
+  "meter": "4/4",
+  "bpm": 120.0,
+  "key_fifths": -3,
+  "notes": 40,
+  "bars": 8,
+  "level": 2,
+  "lowest": "G3",
+  "highest": "C5",
+  "fits_c2_c6": true,
+  "hands": [
+    "R"
+  ],
+  "bar_sum_problems": [],
+  "preview_mid": "assets/songs_work/previews/bella_ciao.mid",
+  "preview_wav": "assets/songs_work/previews/bella_ciao.wav"
+}

@@ -49,3 +49,8 @@ main/diag_cal_data.inc
 *-backups/
 fp-info-cache
 _autosave-*
+
+# Reference scores/MIDIs used to check songs (private use only, not redistributed)
+assets/songs_work/references/
+# Audio previews (large; regenerate with tools/songcheck/songcheck.py check)
+assets/songs_work/previews/*.wav

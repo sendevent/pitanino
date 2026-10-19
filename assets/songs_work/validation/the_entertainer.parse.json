@@ -1,0 +1,19 @@
+{
+  "file": "assets/songs_work/scores/the_entertainer.abc",
+  "title": "The Entertainer (A strain)",
+  "meter": "2/4",
+  "bpm": 72.0,
+  "key_fifths": 0,
+  "notes": 79,
+  "bars": 17,
+  "level": 2,
+  "lowest": "D4",
+  "highest": "E5",
+  "fits_c2_c6": true,
+  "hands": [
+    "R"
+  ],
+  "bar_sum_problems": [],
+  "preview_mid": "assets/songs_work/previews/the_entertainer.mid",
+  "preview_wav": "assets/songs_work/previews/the_entertainer.wav"
+}
