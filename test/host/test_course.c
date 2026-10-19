@@ -126,7 +126,7 @@ static void test_sequences(void)
 {
     cs_run_t r;
     uint32_t t = 0;
-    cs_start(&r, 5, 1, t);                                      // the right hand
+    cs_start(&r, 6, 1, t);                                      // the right hand
     skip_pages(&r, &t);
     const uint8_t up[] = {60, 62, 64, 65, 67};
     // A wrong key starts that run over
@@ -305,7 +305,8 @@ static void test_handoffs(void)
                 TEST_ASSERT_TRUE(s->count > 0 && s->count <= 100);
             }
             if (s->kind == CS_BEETLES) TEST_ASSERT_TRUE(s->arg < 13);
-            if (s->kind == CS_PAGE && s->pic) TEST_ASSERT_TRUE(s->pic == CS_PIC_LENGTHS || s->seq);
+            if (s->kind == CS_PAGE && s->pic)
+                TEST_ASSERT_TRUE(s->pic == CS_PIC_LENGTHS || s->pic == CS_PIC_SIT || s->pic == CS_PIC_HAND || s->seq);
         }
     }
     cs_run_t r;
@@ -349,6 +350,99 @@ static void test_black_names(void)
     TEST_ASSERT_TRUE(flats[0] + flats[1] > 0);
 }
 
+// The lesson of sitting and touch: after middle C, before the right hand
+static int touch_lesson(void)
+{
+    for (int i = 0; i < cs_lesson_count(); i++) {
+        if (cs_lesson(i)->steps[0].pic == CS_PIC_SIT) return i;
+    }
+    return -1;
+}
+
+static void to_kind(cs_run_t *r, uint32_t *t, int kind)
+{
+    while (cs_step(r) && cs_step(r)->kind != kind) {
+        TEST_ASSERT_EQUAL(CS_PAGE, cs_step(r)->kind);
+        cs_next(r, (*t)++);
+    }
+    TEST_ASSERT_NOT_NULL(cs_step(r));
+}
+
+static void test_detach(void)
+{
+    int l = touch_lesson();
+    TEST_ASSERT_EQUAL_INT(5, l);
+    cs_run_t r;
+    uint32_t t = 0;
+    cs_start(&r, l, 1, t);
+    to_kind(&r, &t, CS_DETACH);
+    // C D with C still down: smudged, the run starts over
+    TEST_ASSERT_EQUAL(CS_RIGHT, cs_key(&r, 60, t));
+    TEST_ASSERT_EQUAL(CS_SMUDGE, cs_key(&r, 62, t));
+    TEST_ASSERT_EQUAL_INT(0, r.seq_pos);
+    cs_release(&r, 62, t);
+    TEST_ASSERT_EQUAL_INT(0, r.detach_down);                    // (C's note-off: no matter now)
+    cs_release(&r, 60, t);
+    // Any octave counts; each let go before the next
+    const uint8_t run[] = {48, 50, 52, 50, 48};
+    cs_verdict_t v = CS_IGNORED;
+    for (int k = 0; k < 2; k++) {
+        for (int i = 0; i < 5; i++) {
+            v = cs_key(&r, run[i], t += 300);
+            cs_release(&r, run[i], t += 100);
+        }
+    }
+    TEST_ASSERT_EQUAL(CS_STEP_DONE, v);
+    TEST_ASSERT_EQUAL(CS_EVEN, cs_step(&r)->kind);
+    uint8_t lit[128];
+    cs_lit_keys(&r, true, lit);                                 // the hint: every C
+    TEST_ASSERT_EQUAL_UINT8(1, lit[60]);
+    TEST_ASSERT_EQUAL_UINT8(1, lit[72]);
+}
+
+static void test_even(void)
+{
+    cs_run_t r;
+    uint32_t t = 0;
+    cs_start(&r, touch_lesson(), 1, t);
+    to_kind(&r, &t, CS_DETACH);
+    r.step++;                                                   // (on to the loudness task)
+    TEST_ASSERT_EQUAL(CS_EVEN, cs_step(&r)->kind);
+    TEST_ASSERT_EQUAL(CS_WRONG, cs_key_vel(&r, 62, 70, t));
+    // One far louder: that run starts over
+    const uint8_t loud[] = {60, 64, 110, 62, 66};
+    cs_verdict_t v = CS_IGNORED;
+    for (int i = 0; i < 5; i++) v = cs_key_vel(&r, 60, loud[i], t);
+    TEST_ASSERT_EQUAL(CS_UNEVEN_LOUD, v);
+    TEST_ASSERT_EQUAL_INT(0, r.done);
+    // Barely touched: too soft, however even
+    for (int i = 0; i < 5; i++) v = cs_key_vel(&r, 48, 8, t);
+    TEST_ASSERT_EQUAL(CS_UNEVEN_LOUD, v);
+    const uint8_t even[] = {70, 80, 64, 76, 72};
+    for (int i = 0; i < 5; i++) {
+        v = cs_key_vel(&r, 72, even[i], t);
+        TEST_ASSERT_EQUAL(i < 4 ? CS_RIGHT : CS_STEP_DONE, v);
+    }
+}
+
+static void test_blind(void)
+{
+    cs_run_t r;
+    uint32_t t = 0;
+    cs_start(&r, touch_lesson(), 1, t);
+    int blind = 0;
+    for (int k = 0; k < cs_lesson(r.lesson)->n_steps; k++) blind += cs_lesson(r.lesson)->steps[k].blind;
+    TEST_ASSERT_EQUAL_INT(2, blind);
+    while (!cs_step(&r)->blind) r.step++;
+    cs_step(&r);
+    r.done = 0;
+    r.asked = 0;
+    uint8_t lit[128];
+    cs_lit_keys(&r, true, lit);                                 // no hint, ever
+    for (int p = 0; p < 128; p++) TEST_ASSERT_EQUAL_UINT8(0, lit[p]);
+    TEST_ASSERT_EQUAL(CS_RIGHT, cs_key(&r, 48, t));
+}
+
 static void test_pages_light(void)
 {
     cs_run_t r;
@@ -378,5 +472,8 @@ void run_course_tests(void)
     RUN_TEST(test_hold);
     RUN_TEST(test_handoffs);
     RUN_TEST(test_black_names);
+    RUN_TEST(test_detach);
+    RUN_TEST(test_even);
+    RUN_TEST(test_blind);
     RUN_TEST(test_pages_light);
 }

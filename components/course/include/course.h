@@ -27,6 +27,10 @@ typedef enum {
     CS_BEETLES,             // pass Beetles level `arg` (0-based): the screen hands over to it
     CS_SONG,                // play the built-in `song` in practice mode `arg` (1 Follow, 2 Train)
                             // with at least `count` % right
+    CS_DETACH,              // play `seq`'s names in order (any octave), each key let go before
+                            // the next is pressed (else the run starts over), `count` runs
+    CS_EVEN,                // press the name `arg` (a pitch class) `count` times, all about
+                            // as loud (velocities within CS_EVEN_BAND)
 } cs_kind_t;
 
 // A page's picture (main/gui/scr_course.c draws them): a staff with the step's `seq`
@@ -38,11 +42,15 @@ typedef enum {
     CS_PIC_BASS,            // the bass clef
     CS_PIC_LENGTHS,         // whole, half, quarter: their beats
     CS_PIC_ACC,             // a sharp and a flat on the treble staff (C#, Db: one key)
+    CS_PIC_SIT,             // a child at the keyboard from the side: elbows level with the keys
+    CS_PIC_HAND,            // a hand from the side: round fingers, the wrist level
 } cs_pic_t;
 
 #define CS_BEAT_MS      750     // 80 beats a minute (as Beetles' lengths)
 #define CS_BEAT_LEAD_MS 1200    // the ticks start this long after the task
 #define CS_BEAT_TOL_MS  180     // a tap this close to a tick is on it
+#define CS_EVEN_BAND    24      // CS_EVEN: the loudest and softest press this close (MIDI velocity)
+#define CS_EVEN_MIN     12      // ... and none softer than this (a key barely touched)
 
 // Which keys a page lights up
 typedef enum {
@@ -72,6 +80,7 @@ typedef struct {
     const uint8_t *seq;     // CS_SEQ / CS_LIT_SEQ / pictures: MIDI notes, 0-terminated
     uint8_t pic;            // cs_pic_t (pages)
     const char *song;       // CS_SONG: the built-in song's file name
+    bool blind;             // a task found by feel: no key strip, no hints (eyes on the screen)
 } cs_step_t;
 
 typedef struct {
@@ -95,6 +104,8 @@ typedef enum {
     CS_LESSON_DONE,         // ... and it was the last one
     CS_SHORT,               // CS_HOLD: let go too early
     CS_LONG,                // ... held too long
+    CS_SMUDGE,              // CS_DETACH: a key pressed while the last one was still down
+    CS_UNEVEN_LOUD,         // CS_EVEN: the presses were not about as loud: that run starts over
 } cs_verdict_t;
 
 #define CS_SEQ_MAX 16
@@ -117,14 +128,17 @@ typedef struct {
     bool holding;                   // CS_HOLD: a key is down
     uint8_t hold_pitch;
     uint32_t hold_ms;               // ... since
+    uint8_t detach_down;            // CS_DETACH: the key still down (0 none)
+    uint8_t vel[CS_SEQ_MAX];        // CS_EVEN: this run's velocities
 } cs_run_t;
 
 void cs_start(cs_run_t *r, int lesson, uint32_t seed, uint32_t now);
 const cs_step_t *cs_step(const cs_run_t *r);
 // A page (or a note met): on to the next step (CS_STEP_DONE / CS_LESSON_DONE); a task: ignored
 cs_verdict_t cs_next(cs_run_t *r, uint32_t now);
-// A key pressed (MIDI, the keyboard's shift undone)
+// A key pressed (MIDI, the keyboard's shift undone); cs_key: at a middling velocity
 cs_verdict_t cs_key(cs_run_t *r, uint8_t pitch, uint32_t now);
+cs_verdict_t cs_key_vel(cs_run_t *r, uint8_t pitch, uint8_t velocity, uint32_t now);
 // CS_EAR: the answer (true: the second note is higher)
 cs_verdict_t cs_answer(cs_run_t *r, bool higher, uint32_t now);
 // A key let go (CS_HOLD judges the time held: CS_RIGHT / STEP_DONE..., CS_SHORT, CS_LONG)

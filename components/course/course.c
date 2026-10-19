@@ -21,31 +21,32 @@ static const uint8_t s_g4[] = {67, 0};
 static const uint8_t s_f3[] = {53, 0};
 static const uint8_t s_c3_g3[] = {48, 50, 52, 53, 55, 0};
 static const uint8_t s_c_sharp[] = {61, 0};
+static const uint8_t s_cdedc[] = {60, 62, 64, 62, 60, 0};
 
-#define PAGE(t, l) {CS_PAGE, l, t, 0, 0, 0, NULL, 0, NULL}
-#define PAGE_PCS(t, p) {CS_PAGE, CS_LIT_PCS, t, p, 0, 0, NULL, 0, NULL}
-#define PAGE_SEQ(t, s) {CS_PAGE, CS_LIT_SEQ, t, 0, 0, 0, s, 0, NULL}
-#define MEET(t, key) {CS_MEET, CS_LIT_MEET, t, 0, key, 0, NULL, 0, NULL}
-#define PAGE_PIC(t, pic, s) {CS_PAGE, CS_LIT_SEQ, t, 0, 0, 0, s, pic, NULL}
-#define BEETLES(t, level) {CS_BEETLES, CS_LIT_NONE, t, 0, level, 1, NULL, 0, NULL}
-#define SONG(t, file, mode, pct) {CS_SONG, CS_LIT_NONE, t, 0, mode, pct, NULL, 0, file}
+#define PAGE(t, l) {CS_PAGE, l, t, 0, 0, 0, NULL, 0, NULL, false}
+#define PAGE_PCS(t, p) {CS_PAGE, CS_LIT_PCS, t, p, 0, 0, NULL, 0, NULL, false}
+#define PAGE_SEQ(t, s) {CS_PAGE, CS_LIT_SEQ, t, 0, 0, 0, s, 0, NULL, false}
+#define MEET(t, key) {CS_MEET, CS_LIT_MEET, t, 0, key, 0, NULL, 0, NULL, false}
+#define PAGE_PIC(t, pic, s) {CS_PAGE, CS_LIT_SEQ, t, 0, 0, 0, s, pic, NULL, false}
+#define BEETLES(t, level) {CS_BEETLES, CS_LIT_NONE, t, 0, level, 1, NULL, 0, NULL, false}
+#define SONG(t, file, mode, pct) {CS_SONG, CS_LIT_NONE, t, 0, mode, pct, NULL, 0, file, false}
 #define BLACK_PCS (PC(1) | PC(3) | PC(6) | PC(8) | PC(10))
 
 static const cs_step_t s_l1[] = {
     PAGE(S_CO_1P1, CS_LIT_BLACK),
     PAGE(S_CO_1P2, CS_LIT_GROUP2),
-    {CS_GROUP, CS_LIT_NONE, S_CO_1T1, 0, 2, 3, NULL, 0, NULL},
+    {CS_GROUP, CS_LIT_NONE, S_CO_1T1, 0, 2, 3, NULL, 0, NULL, false},
     PAGE(S_CO_1P3, CS_LIT_GROUP3),
-    {CS_GROUP, CS_LIT_NONE, S_CO_1T2, 0, 3, 3, NULL, 0, NULL},
+    {CS_GROUP, CS_LIT_NONE, S_CO_1T2, 0, 3, 3, NULL, 0, NULL, false},
 };
 
 static const cs_step_t s_l2[] = {
     PAGE_PCS(S_CO_2P1, WHITE_PCS),
     MEET(S_CO_2P2, 60),
-    {CS_NAME, CS_LIT_NONE, S_CO_2T1, PC(0), 0, 3, NULL, 0, NULL},
+    {CS_NAME, CS_LIT_NONE, S_CO_2T1, PC(0), 0, 3, NULL, 0, NULL, false},
     MEET(S_CO_MEET_D, 62),
     MEET(S_CO_MEET_E, 64),
-    {CS_NAME, CS_LIT_NONE, S_CO_ASK, PC(0) | PC(2) | PC(4), 0, 6, NULL, 0, NULL},
+    {CS_NAME, CS_LIT_NONE, S_CO_ASK, PC(0) | PC(2) | PC(4), 0, 6, NULL, 0, NULL, false},
 };
 
 static const cs_step_t s_l3[] = {
@@ -54,37 +55,50 @@ static const cs_step_t s_l3[] = {
     MEET(S_CO_MEET_G, 67),
     MEET(S_CO_MEET_A, 69),
     MEET(S_CO_MEET_B, 71),
-    {CS_NAME, CS_LIT_NONE, S_CO_ASK, PC(5) | PC(7) | PC(9) | PC(11), 0, 6, NULL, 0, NULL},
+    {CS_NAME, CS_LIT_NONE, S_CO_ASK, PC(5) | PC(7) | PC(9) | PC(11), 0, 6, NULL, 0, NULL, false},
     PAGE_PCS(S_CO_3P2, WHITE_PCS),
-    {CS_NAME, CS_LIT_NONE, S_CO_ASK, WHITE_PCS, 0, 10, NULL, 0, NULL},
+    {CS_NAME, CS_LIT_NONE, S_CO_ASK, WHITE_PCS, 0, 10, NULL, 0, NULL, false},
 };
 
 static const cs_step_t s_l4[] = {
     PAGE_PCS(S_CO_4P1, PC(0)),
-    {CS_EVERY, CS_LIT_NONE, S_CO_4T1, 0, 0, 4, NULL, 0, NULL},
+    {CS_EVERY, CS_LIT_NONE, S_CO_4T1, 0, 0, 4, NULL, 0, NULL, false},
     PAGE(S_CO_4P2, CS_LIT_NONE),
-    {CS_EAR, CS_LIT_NONE, S_CO_4T2, 0, 0, 6, NULL, 0, NULL},
+    {CS_EAR, CS_LIT_NONE, S_CO_4T2, 0, 0, 6, NULL, 0, NULL, false},
 };
 
 static const cs_step_t s_l5[] = {
-    {CS_PAGE, CS_LIT_KEY, S_CO_5P1, 0, 60, 0, NULL, 0, NULL},
-    {CS_KEY, CS_LIT_NONE, S_CO_5T1, 0, 60, 3, NULL, 0, NULL},
-    {CS_SEQ, CS_LIT_NONE, S_CO_5T2, 0, 0, 2, s_mid_cde, 0, NULL},
+    {CS_PAGE, CS_LIT_KEY, S_CO_5P1, 0, 60, 0, NULL, 0, NULL, false},
+    {CS_KEY, CS_LIT_NONE, S_CO_5T1, 0, 60, 3, NULL, 0, NULL, false},
+    {CS_SEQ, CS_LIT_NONE, S_CO_5T2, 0, 0, 2, s_mid_cde, 0, NULL, false},
+};
+
+// How to sit, press and let go; the keys found by feel
+static const cs_step_t s_touch[] = {
+    PAGE_PIC(S_CO_TP1, CS_PIC_SIT, NULL),
+    PAGE_PIC(S_CO_TP2, CS_PIC_HAND, NULL),
+    PAGE(S_CO_TP3, CS_LIT_NONE),
+    {CS_DETACH, CS_LIT_NONE, S_CO_TT1, 0, 0, 2, s_cdedc, 0, NULL, false},
+    {CS_EVEN, CS_LIT_NONE, S_CO_TT2, 0, 0, 5, NULL, 0, NULL, false},
+    PAGE(S_CO_TP4, CS_LIT_NONE),
+    PAGE(S_CO_TP5, CS_LIT_GROUP2),
+    {CS_NAME, CS_LIT_NONE, S_CO_TT3, PC(0), 0, 3, NULL, 0, NULL, true},
+    {CS_NAME, CS_LIT_NONE, S_CO_TT4, PC(2) | PC(5) | PC(7), 0, 4, NULL, 0, NULL, true},
 };
 
 static const cs_step_t s_l6[] = {
     PAGE(S_CO_6P1, CS_LIT_NONE),
     PAGE_SEQ(S_CO_6P2, s_rh_up),
-    {CS_SEQ, CS_LIT_NONE, S_CO_6T1, 0, 0, 2, s_rh_up, 0, NULL},
-    {CS_SEQ, CS_LIT_NONE, S_CO_6T2, 0, 0, 2, s_rh_down, 0, NULL},
-    {CS_SEQ, CS_LIT_NONE, S_CO_STEADY, 0, 1, 2, s_rh_both, 0, NULL},
+    {CS_SEQ, CS_LIT_NONE, S_CO_6T1, 0, 0, 2, s_rh_up, 0, NULL, false},
+    {CS_SEQ, CS_LIT_NONE, S_CO_6T2, 0, 0, 2, s_rh_down, 0, NULL, false},
+    {CS_SEQ, CS_LIT_NONE, S_CO_STEADY, 0, 1, 2, s_rh_both, 0, NULL, false},
 };
 
 static const cs_step_t s_l7[] = {
     PAGE_SEQ(S_CO_7P1, s_lh_up),
-    {CS_SEQ, CS_LIT_NONE, S_CO_7T1, 0, 0, 2, s_lh_up, 0, NULL},
-    {CS_SEQ, CS_LIT_NONE, S_CO_7T2, 0, 0, 2, s_lh_down, 0, NULL},
-    {CS_SEQ, CS_LIT_NONE, S_CO_STEADY, 0, 1, 2, s_lh_both, 0, NULL},
+    {CS_SEQ, CS_LIT_NONE, S_CO_7T1, 0, 0, 2, s_lh_up, 0, NULL, false},
+    {CS_SEQ, CS_LIT_NONE, S_CO_7T2, 0, 0, 2, s_lh_down, 0, NULL, false},
+    {CS_SEQ, CS_LIT_NONE, S_CO_STEADY, 0, 1, 2, s_lh_both, 0, NULL, false},
 };
 
 // Phase 2: reading, lengths, black keys, the bass, songs - each ends in the mode that
@@ -101,20 +115,20 @@ static const cs_step_t s_l8[] = {
 
 static const cs_step_t s_l9[] = {
     PAGE(S_CO_9P1, CS_LIT_NONE),
-    {CS_BEAT, CS_LIT_NONE, S_CO_9T1, 0, 0, 8, NULL, 0, NULL},
+    {CS_BEAT, CS_LIT_NONE, S_CO_9T1, 0, 0, 8, NULL, 0, NULL, false},
     PAGE_PIC(S_CO_9P2, CS_PIC_LENGTHS, NULL),
-    {CS_HOLD, CS_LIT_NONE, S_CO_9T2, 0, 4, 2, NULL, 0, NULL},
-    {CS_HOLD, CS_LIT_NONE, S_CO_9T3, 0, 2, 2, NULL, 0, NULL},
-    {CS_HOLD, CS_LIT_NONE, S_CO_9T4, 0, 1, 3, NULL, 0, NULL},
+    {CS_HOLD, CS_LIT_NONE, S_CO_9T2, 0, 4, 2, NULL, 0, NULL, false},
+    {CS_HOLD, CS_LIT_NONE, S_CO_9T3, 0, 2, 2, NULL, 0, NULL, false},
+    {CS_HOLD, CS_LIT_NONE, S_CO_9T4, 0, 1, 3, NULL, 0, NULL, false},
     BEETLES(S_CO_9T5, 10),
 };
 
 static const cs_step_t s_l10[] = {
-    {CS_PAGE, CS_LIT_BLACK, S_CO_10P1, 0, 0, 0, NULL, 0, NULL},
+    {CS_PAGE, CS_LIT_BLACK, S_CO_10P1, 0, 0, 0, NULL, 0, NULL, false},
     PAGE_PIC(S_CO_10P2, CS_PIC_ACC, s_c_sharp),
-    {CS_NAME, CS_LIT_NONE, S_CO_ASK, BLACK_PCS, 0, 5, NULL, 0, NULL},
-    {CS_NAME, CS_LIT_NONE, S_CO_ASK, BLACK_PCS, 1, 5, NULL, 0, NULL},
-    {CS_NAME, CS_LIT_NONE, S_CO_ASK, BLACK_PCS, 2, 6, NULL, 0, NULL},
+    {CS_NAME, CS_LIT_NONE, S_CO_ASK, BLACK_PCS, 0, 5, NULL, 0, NULL, false},
+    {CS_NAME, CS_LIT_NONE, S_CO_ASK, BLACK_PCS, 1, 5, NULL, 0, NULL, false},
+    {CS_NAME, CS_LIT_NONE, S_CO_ASK, BLACK_PCS, 2, 6, NULL, 0, NULL, false},
     BEETLES(S_CO_10T1, 8),
 };
 
@@ -140,6 +154,7 @@ static const cs_lesson_t s_lessons[] = {
     LESSON(S_CO_L3, s_l3, false),
     LESSON(S_CO_L4, s_l4, false),
     LESSON(S_CO_L5, s_l5, true),
+    LESSON(S_CO_LT, s_touch, false),
     LESSON(S_CO_L6, s_l6, true),
     LESSON(S_CO_L7, s_l7, true),
     LESSON(S_CO_L8, s_l8, false),
@@ -237,6 +252,7 @@ static void begin_step(cs_run_t *r, uint32_t now)
     r->done = 0;
     r->octaves = 0;
     r->holding = false;
+    r->detach_down = 0;
     r->beat_t0 = now + CS_BEAT_LEAD_MS;
     r->last_beat = -1;
     ask(r, now);
@@ -289,6 +305,22 @@ static bool steady(const uint32_t *ms, int n)
 
 cs_verdict_t cs_key(cs_run_t *r, uint8_t pitch, uint32_t now)
 {
+    return cs_key_vel(r, pitch, 64, now);
+}
+
+// CS_EVEN: this run's presses about as loud, none barely touched
+static bool even(const uint8_t *vel, int n)
+{
+    uint8_t lo = 127, hi = 0;
+    for (int i = 0; i < n; i++) {
+        if (vel[i] < lo) lo = vel[i];
+        if (vel[i] > hi) hi = vel[i];
+    }
+    return lo >= CS_EVEN_MIN && hi - lo <= CS_EVEN_BAND;
+}
+
+cs_verdict_t cs_key_vel(cs_run_t *r, uint8_t pitch, uint8_t velocity, uint32_t now)
+{
     const cs_step_t *s = cs_step(r);
     if (!s) return CS_IGNORED;
     int pc = pitch % 12;
@@ -340,6 +372,42 @@ cs_verdict_t cs_key(cs_run_t *r, uint8_t pitch, uint32_t now)
         r->hold_pitch = pitch;
         r->hold_ms = now;
         return CS_IGNORED;
+    case CS_DETACH: {
+        if (r->detach_down) {
+            // Pressed with the last one still down: smudged, that run starts over
+            r->wrong++;
+            r->seq_pos = 0;
+            r->detach_down = pitch;
+            return CS_SMUDGE;
+        }
+        r->detach_down = pitch;
+        if (pc != s->seq[r->seq_pos] % 12) {
+            r->wrong++;
+            r->seq_pos = 0;
+            return CS_WRONG;
+        }
+        if (s->seq[++r->seq_pos]) return CS_RIGHT;
+        r->seq_pos = 0;
+        return count_right(r, now);
+    }
+    case CS_EVEN: {
+        if (pc != s->arg) {
+            r->wrong++;
+            return CS_WRONG;
+        }
+        int n = r->done < CS_SEQ_MAX ? r->done : CS_SEQ_MAX - 1;
+        r->vel[n] = velocity;
+        if (r->done + 1 < s->count) {
+            r->done++;
+            return CS_RIGHT;
+        }
+        if (!even(r->vel, n + 1)) {
+            r->wrong++;
+            r->done = 0;
+            return CS_UNEVEN_LOUD;
+        }
+        return advance(r, now);
+    }
     case CS_MEET:
         // The note met, anywhere: on; another key just sounds (the screen names it)
         return pc == s->arg % 12 ? advance(r, now) : CS_IGNORED;
@@ -392,6 +460,7 @@ static cs_verdict_t judge_hold(cs_run_t *r, uint32_t held, uint32_t now)
 cs_verdict_t cs_release(cs_run_t *r, uint8_t pitch, uint32_t now)
 {
     const cs_step_t *s = cs_step(r);
+    if (s && s->kind == CS_DETACH && pitch == r->detach_down) r->detach_down = 0;
     if (!s || s->kind != CS_HOLD || !r->holding || pitch != r->hold_pitch) return CS_IGNORED;
     return judge_hold(r, now - r->hold_ms, now);
 }
@@ -447,7 +516,7 @@ void cs_lit_keys(const cs_run_t *r, bool hint, uint8_t lit[128])
     const uint8_t *seq = s->seq;
     int key = s->arg;
     if (s->kind != CS_PAGE && s->kind != CS_MEET) {
-        if (!hint) return;
+        if (!hint || s->blind) return;
         // The answer, as a page would show it
         switch (s->kind) {
         case CS_GROUP: mode = s->arg == 2 ? CS_LIT_GROUP2 : CS_LIT_GROUP3; break;
@@ -455,6 +524,8 @@ void cs_lit_keys(const cs_run_t *r, bool hint, uint8_t lit[128])
         case CS_EVERY: mode = CS_LIT_PCS; pcs = (uint16_t)PC(s->arg); break;
         case CS_KEY: mode = CS_LIT_KEY; break;
         case CS_SEQ: mode = CS_LIT_KEY; key = s->seq[r->seq_pos]; break;   // the next one
+        case CS_DETACH: mode = CS_LIT_PCS; pcs = (uint16_t)PC(s->seq[r->seq_pos] % 12); break;
+        case CS_EVEN: mode = CS_LIT_PCS; pcs = (uint16_t)PC(s->arg); break;
         default: return;
         }
     }

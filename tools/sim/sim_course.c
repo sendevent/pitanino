@@ -58,15 +58,18 @@ void sim_course(const char *tag)
     shot(tag, "6_ear");
     // Phase 2: the pictures, the ticks, a hold, a hand-over, a black key asked as a flat
     static const struct { int lesson, step; const char *name; } pages[] = {
-        {7, 0, "9a_lines"}, {7, 1, "9b_treble"}, {7, 2, "9c_treble_c"}, {7, 3, "9d_beetles"},
-        {8, 1, "9e_beat"}, {8, 2, "9f_lengths"}, {8, 3, "9g_hold"}, {9, 1, "9h_acc"},
-        {10, 0, "9i_bass"}, {10, 1, "9j_bass_cg"}, {11, 1, "9k_song"},
+        {8, 0, "9a_lines"}, {8, 1, "9b_treble"}, {8, 2, "9c_treble_c"}, {8, 3, "9d_beetles"},
+        {9, 1, "9e_beat"}, {9, 2, "9f_lengths"}, {9, 3, "9g_hold"}, {10, 1, "9h_acc"},
+        {11, 0, "9i_bass"}, {11, 1, "9j_bass_cg"}, {12, 1, "9k_song"},
+        {5, 0, "t1_sit"}, {5, 1, "t2_hand"}, {5, 2, "t3_press"}, {5, 3, "t4_detach"}, {5, 6, "t6_feel"},
+        {5, 7, "t7_blind"},
     };
     for (size_t i = 0; i < sizeof(pages) / sizeof(pages[0]); i++) {
         start_lesson(pages[i].lesson);
         s_state = ST_LESSON;
         s_run.step = pages[i].step;
         s_run.holding = false;
+        if (cs_step(&s_run)->blind) s_run.asked = 0;
         show_step();
         if (cs_step(&s_run)->kind == CS_HOLD) {           // two beats held of four
             s_run.holding = true;
@@ -80,14 +83,24 @@ void sim_course(const char *tag)
         }
         shot(tag, pages[i].name);
     }
-    start_lesson(9);                                    // a black key named as a flat
+    start_lesson(5);                                    // as loud: one press too loud
+    s_state = ST_LESSON;
+    s_run.step = 4;
+    const uint8_t vel[] = {70, 76, 118, 66, 72};
+    memcpy(s_run.vel, vel, sizeof(vel));
+    s_even_missed = true;
+    show_step();
+    feedback(tr(S_CO_UNEVEN_LOUD), COL_SUN);
+    shot(tag, "t5_even");
+    s_even_missed = false;
+    start_lesson(10);                                   // a black key named as a flat
     s_state = ST_LESSON;
     s_run.step = 3;
     s_run.asked = 3;
     s_run.asked_flat = true;
     show_step();
     shot(tag, "9l_flat_asked");
-    start_lesson(7);                                    // back from Beetles, not passed yet
+    start_lesson(8);                                    // back from Beetles, not passed yet
     s_run.step = 3;
     g_gui.course_handoff = CO_HANDOFF_BEETLES;
     g_gui.course_result = true;
@@ -95,7 +108,7 @@ void sim_course(const char *tag)
     g_gui.course_pct = 70;
     come_back();
     shot(tag, "9m_not_yet");
-    start_lesson(5);                                    // the right hand: after the gate
+    start_lesson(6);                                    // the right hand: after the gate
     s_state = ST_LESSON;
     cs_next(&s_run, 1);
     show_step();

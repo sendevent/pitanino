@@ -46,6 +46,8 @@ static keystrip_t s_keys;
 static bottom_bar_t s_bottom;
 static lv_obj_t *s_text, *s_asked, *s_feedback, *s_dots, *s_ear_row, *s_legend;
 static lv_obj_t *s_pic, *s_go, *s_beats;      // a page's picture; a hand-over's button; the ticks
+static lv_obj_t *s_blind;                      // over the key strip: the keys are found by feel
+static bool s_even_missed;                     // CS_EVEN: the last run was uneven (its bars shown red)
 static int s_tick;                             // the last tick sounded (CS_BEAT) / beats held (CS_HOLD)
 static uint32_t s_flash_ms;
 static uint32_t s_feedback_ms;
@@ -145,7 +147,7 @@ static void clean(void)
     lv_obj_clean(s_scr);
     gui_modal_end();
     s_text = s_asked = s_feedback = s_dots = s_ear_row = s_legend = NULL;
-    s_pic = s_go = s_beats = NULL;
+    s_pic = s_go = s_beats = s_blind = NULL;
     s_bar.bar = NULL;
     memset(&s_keys, 0, sizeof(s_keys));
 }
@@ -427,6 +429,56 @@ static void pic_lengths(lv_layer_t *layer, int ox, int oy, int w)
     }
 }
 
+// A dashed level line (elbows / the wrist as high as the keys)
+static void pic_level(lv_layer_t *layer, int x1, int x2, int y)
+{
+    for (int x = x1; x < x2; x += 10) pic_line(layer, x, y, x + 5 < x2 ? x + 5 : x2, y, COL_SUN, 2);
+}
+
+// A child at the keyboard, from the side: the forearm level with the keys
+static void pic_sit(lv_layer_t *layer, int ox, int oy)
+{
+    int hip_x = ox + 100, hip_y = oy + 64, key_y = oy + 46;
+    view_fill(layer, ox + 66, hip_y + 2, ox + 126, hip_y + 7, COL_INK_OTHER, 2);              // the stool
+    pic_line(layer, ox + 72, hip_y + 7, ox + 72, oy + 84, COL_INK_OTHER, 3);
+    pic_line(layer, ox + 120, hip_y + 7, ox + 120, oy + 84, COL_INK_OTHER, 3);
+    pic_line(layer, hip_x, hip_y, ox + 94, oy + 26, COL_INK, 6);                             // the back
+    view_fill(layer, ox + 84, oy + 4, ox + 104, oy + 24, COL_INK, LV_RADIUS_CIRCLE);          // the head
+    pic_line(layer, hip_x, hip_y, ox + 136, hip_y, COL_INK, 6);                               // thigh, shin
+    pic_line(layer, ox + 136, hip_y, ox + 136, oy + 84, COL_INK, 6);
+    pic_line(layer, ox + 95, oy + 28, ox + 112, key_y, COL_INK, 5);                          // upper arm
+    pic_line(layer, ox + 112, key_y, ox + 160, key_y, COL_INK, 5);                           // forearm
+    view_fill(layer, ox + 158, key_y + 2, ox + 250, key_y + 12, COL_KEY_WHITE, 2);           // the keyboard
+    view_frame(layer, ox + 158, key_y + 2, ox + 250, key_y + 12, COL_INK, 1, 2);
+    view_fill(layer, ox + 158, key_y + 12, ox + 250, key_y + 20, COL_INK, 2);
+    pic_line(layer, ox + 204, key_y + 20, ox + 204, oy + 84, COL_INK, 3);                    // its stand
+    pic_level(layer, ox + 100, ox + 270, key_y);
+}
+
+// A hand from the side: round fingers over a ball, the wrist level, a fingertip on the key
+static void pic_hand(lv_layer_t *layer, int ox, int oy)
+{
+    int key_y = oy + 66, wrist_y = oy + 44;
+    view_fill(layer, ox + 30, key_y, ox + 270, key_y + 12, COL_KEY_WHITE, 2);
+    view_frame(layer, ox + 30, key_y, ox + 270, key_y + 12, COL_INK, 1, 2);
+    view_frame(layer, ox + 146, oy + 42, ox + 172, key_y - 2, COL_SKY, 2, LV_RADIUS_CIRCLE);   // the ball
+    // Forearm, wrist, the back of the hand up to the knuckle, the finger curving down
+    static const int16_t pts[][2] = {{30, 44}, {128, 44}, {150, 38}, {172, 37}, {186, 43}, {195, 53}, {198, 64}};
+    for (size_t i = 0; i + 1 < sizeof(pts) / sizeof(pts[0]); i++) {
+        lv_draw_line_dsc_t d;
+        lv_draw_line_dsc_init(&d);
+        d.color = COL_INK;
+        d.width = i == 0 ? 12 : 9;
+        d.round_start = d.round_end = 1;
+        d.p1.x = ox + pts[i][0];
+        d.p1.y = oy + pts[i][1];
+        d.p2.x = ox + pts[i + 1][0];
+        d.p2.y = oy + pts[i + 1][1];
+        lv_draw_line(layer, &d);
+    }
+    pic_level(layer, ox + 20, ox + 280, wrist_y);
+}
+
 static void pic_draw(lv_event_t *e)
 {
     const cs_step_t *s = cs_step(&s_run);
@@ -438,6 +490,11 @@ static void pic_draw(lv_event_t *e)
     view_fill(layer, ox, oy, a.x2, a.y2, COL_PAPER, 8);
     if (s->pic == CS_PIC_LENGTHS) {
         pic_lengths(layer, ox, oy, w);
+        return;
+    }
+    if (s->pic == CS_PIC_SIT || s->pic == CS_PIC_HAND) {
+        if (s->pic == CS_PIC_SIT) pic_sit(layer, ox, oy);
+        else pic_hand(layer, ox, oy);
         return;
     }
     int top = oy + 18, x1 = ox + 10, x2 = a.x2 - 10;
@@ -480,6 +537,17 @@ static void pic_draw(lv_event_t *e)
 static void beats_show(const cs_step_t *s)
 {
     lv_obj_clean(s_beats);
+    if (s->kind == CS_EVEN) {
+        // One bar a press, as high as it was loud
+        lv_obj_remove_flag(s_beats, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_set_flex_align(s_beats, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_END);
+        for (int i = 0; i < s->count; i++) {
+            lv_obj_t *b = theme_rect(s_beats, 0, 0, 18, 4, COL_LINE, 3);
+            lv_obj_set_style_border_width(b, 0, 0);
+        }
+        return;
+    }
+    lv_obj_set_flex_align(s_beats, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     int n = s->kind == CS_BEAT ? 1 : s->kind == CS_HOLD ? s->arg : 0;
     if (!n) {
         lv_obj_add_flag(s_beats, LV_OBJ_FLAG_HIDDEN);
@@ -524,6 +592,20 @@ static void beats_frame(uint32_t now)
             bool full = s_run.holding && (uint32_t)i * CS_BEAT_MS < held;
             if (c) theme_set_color(c, full ? (beats > s->arg ? COL_CORAL : COL_TEAL) : COL_SURFACE2);
         }
+    }
+}
+
+// CS_EVEN: the bars of this run (or the uneven one just missed, in red)
+static void even_bars(const cs_step_t *s)
+{
+    if (s->kind != CS_EVEN || !s_beats) return;
+    int shown = s_even_missed ? s->count : s_run.done;
+    for (int i = 0; i < s->count; i++) {
+        lv_obj_t *b = lv_obj_get_child(s_beats, i);
+        if (!b) continue;
+        bool on = i < shown;
+        lv_obj_set_height(b, on ? 4 + s_run.vel[i] * 36 / 127 : 4);
+        theme_set_color(b, !on ? COL_LINE : s_even_missed ? COL_CORAL : COL_TEAL);
     }
 }
 
@@ -619,12 +701,18 @@ static void show_step(void)
         s_tick = -1;
         beats_show(s);
     }
+    even_bars(s);
+    // Found by feel: the key strip covered
+    if (s_blind) {
+        if (s->blind) lv_obj_remove_flag(s_blind, LV_OBJ_FLAG_HIDDEN);
+        else lv_obj_add_flag(s_blind, LV_OBJ_FLAG_HIDDEN);
+    }
     if (s->kind == CS_EAR) lv_obj_remove_flag(s_ear_row, LV_OBJ_FLAG_HIDDEN);
     else lv_obj_add_flag(s_ear_row, LV_OBJ_FLAG_HIDDEN);
 
     // One dot per right answer the task needs, filled as they come
     lv_obj_clean(s_dots);
-    if (!page && !hand) {
+    if (!page && !hand && s->kind != CS_EVEN) {
         for (int i = 0; i < s->count; i++) {
             theme_rect(s_dots, 0, 0, 10, 10, i < s_run.done ? COL_TEAL : COL_LINE, LV_RADIUS_CIRCLE);
         }
@@ -643,6 +731,7 @@ static void after(cs_verdict_t v)
     switch (v) {
     case CS_RIGHT:
         s_hint = false;
+        s_even_missed = false;
         // (tapping along: the dots say it, a word on every tick would flicker)
         if (cs_step(&s_run) && cs_step(&s_run)->kind != CS_BEAT) feedback(tr(S_CO_RIGHT), COL_TEAL);
         break;
@@ -664,8 +753,18 @@ static void after(cs_verdict_t v)
     case CS_UNEVEN:
         feedback(tr(S_CO_UNEVEN), COL_SUN);
         break;
+    case CS_SMUDGE:
+        s_hint = true;
+        feedback(tr(S_CO_SMUDGE), COL_CORAL);
+        break;
+    case CS_UNEVEN_LOUD:
+        s_even_missed = true;
+        feedback(tr(S_CO_UNEVEN_LOUD), COL_SUN);
+        show_step();
+        return;
     case CS_STEP_DONE:
         s_hint = false;
+        s_even_missed = false;
         if (!s_paging && cs_step(&s_run) && cs_step(&s_run)->kind != CS_PAGE) feedback(tr(S_CO_RIGHT), COL_TEAL);
         break;
     case CS_LESSON_DONE:
@@ -807,6 +906,11 @@ static void build_lesson(void)
 
     keystrip_create(&s_keys, s_scr);
     if (cs_lesson(s_run.lesson)->exact_keys) keystrip_set_low(&s_keys, UU_KEYBOARD_LO);   // the shift undone
+    s_blind = theme_rect(s_scr, 0, STRIP_Y, 320, STRIP_H, COL_SURFACE, 0);
+    char feel[48];
+    snprintf(feel, sizeof(feel), LV_SYMBOL_EYE_CLOSE "  %s", tr(S_CO_FEEL));
+    lv_obj_center(theme_label(s_blind, FONT_14, COL_DIM, feel));
+    lv_obj_add_flag(s_blind, LV_OBJ_FLAG_HIDDEN);
     bottom_bar_create(&s_bottom, s_scr);
     s_feedback = theme_rect(s_scr, 60, STRIP_Y - 30, 200, 24, COL_TEAL, 12);
     lv_obj_center(theme_label(s_feedback, FONT_14, COL_BG, ""));
@@ -818,6 +922,7 @@ static void start_lesson(int lesson)
     memset(s_down, 0, sizeof(s_down));
     memset(s_wrong, 0, sizeof(s_wrong));
     s_hint = false;
+    s_even_missed = false;
     s_ear_ms = 0;
     s_ear_phase = 0;
     s_shown_step = -1;
@@ -967,8 +1072,8 @@ static void midi(uint8_t status, uint8_t d1, uint8_t d2, uint32_t t)
         update_keys();
         return;
     }
-    cs_verdict_t v = cs_key(&s_run, d1, gui_now_ms());
-    s_wrong[d1] = v == CS_WRONG;
+    cs_verdict_t v = cs_key_vel(&s_run, d1, d2, gui_now_ms());
+    s_wrong[d1] = v == CS_WRONG || v == CS_SMUDGE;
     after(v);
     update_keys();
 }
@@ -1026,8 +1131,9 @@ static void frame(uint32_t now)
         if (s_state != ST_LESSON) return;
         s = cs_step(&s_run);
     }
-    bool hints = s && (s->kind == CS_GROUP || s->kind == CS_NAME || s->kind == CS_EVERY || s->kind == CS_KEY ||
-                       s->kind == CS_SEQ);
+    bool hints = s && !s->blind &&
+                 (s->kind == CS_GROUP || s->kind == CS_NAME || s->kind == CS_EVERY || s->kind == CS_KEY ||
+                  s->kind == CS_SEQ || s->kind == CS_DETACH || s->kind == CS_EVEN);
     if (hints && !s_hint && now - s_run.task_ms > HINT_MS) {
         s_hint = true;
         update_keys();
@@ -1047,7 +1153,7 @@ static void leave(void)
     g_state.key_offset = 0;                             // elsewhere the keyboard is as it is
     s_scr = NULL;
     s_text = s_asked = s_feedback = s_dots = s_ear_row = s_legend = NULL;
-    s_pic = s_go = s_beats = NULL;
+    s_pic = s_go = s_beats = s_blind = NULL;
     s_bar.bar = NULL;
     memset(&s_keys, 0, sizeof(s_keys));
     s_ear_ms = 0;
