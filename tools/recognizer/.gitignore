@@ -1,0 +1,11 @@
+# The venv, and everything made from audio: clips, stems, MIDI, previews, songs in progress
+.venv/
+out/
+__pycache__/
+*.mp3
+*.wav
+*.flac
+*.m4a
+*.ogg
+*.opus
+*.webm

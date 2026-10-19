@@ -81,6 +81,23 @@ rhythm `>`/`<`, bar lines, repeats `|: :|` `[1 [2`.
 
 Full details are in `docs/SONG_FORMAT.md`. The limits are 4096 notes and 16 voices.
 
+## Status (built)
+
+`recognize` (wrapper for `recognize.py`) and `selftest.py` work end to end. Things the
+self-tests taught, so that they aren't undone:
+- Basic Pitch cuts a re-struck note with no gap, so same-pitch merging is decided by an
+  attack in the stem (an onset with a loudness rise), not by the gap. A drum hit leaking
+  into a melody stem lifts a held note a little: re-striking the same pitch needs a
+  bigger rise (`RESTRUCK`).
+- Skyline: a lower note is accompaniment only if a line note covers it and it is
+  quieter. Basic Pitch holds notes too long, so "still sounding" alone drops melody.
+- pYIN starts notes early (its window) or late (a slow swell): starts snap to the
+  nearest onset. Split on the note's own median pitch, so a slow glide still splits.
+- tflite-runtime (Basic Pitch on Python 3.10) needs numpy 1.x.
+- Demucs is seeded (it shifts randomly), and stems are cached per clip.
+- The ABC comes from `midiref.py abc` run on a grid-exact MIDI file the recognizer
+  writes. midiref itself is unchanged.
+
 ## Where results go
 
 - The work area is `../../assets/songs_work/`: scores, validation and previews. It's

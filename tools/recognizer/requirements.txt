@@ -1,0 +1,13 @@
+# Install torch first, from the CUDA index (see README.md):
+#   pip install torch==2.5.1 torchaudio==2.5.1 --index-url https://download.pytorch.org/whl/cu121
+torch==2.5.1
+torchaudio==2.5.1
+demucs==4.0.1
+basic-pitch==0.4.0
+# Basic Pitch runs on tflite-runtime here, which needs numpy 1.x
+numpy==1.26.4
+tflite-runtime==2.14.0
+librosa==0.11.0
+scipy==1.15.3
+soundfile==0.14.0
+resampy==0.4.2
