@@ -135,10 +135,13 @@ static void describe(library_song_t *e, const song_t *s)
     e->bpm = (uint16_t)(song_bpm(s) + 0.5f);
     e->n_notes = (uint16_t)s->n_notes;
     e->level = (uint8_t)song_level(s);
-    e->two_hands = false;
+    bool left = false, right = false;
     for (uint32_t i = 0; i < s->n_notes; i++) {
-        if (s->notes[i].staff == STAFF_BASS) e->two_hands = true;
+        if (s->notes[i].staff == STAFF_BASS) left = true;
+        else right = true;
     }
+    e->two_hands = left && right;
+    e->left_only = left && !right;
 }
 
 static void add_entry(const char *name, bool builtin, const uint8_t *data, size_t len)

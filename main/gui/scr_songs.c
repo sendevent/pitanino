@@ -131,7 +131,7 @@ static void fill_list(void)
         lv_label_set_long_mode(title, LV_LABEL_LONG_DOT);
         lv_obj_set_pos(title, 42, 4);
         char meta[96];
-        snprintf(meta, sizeof(meta), "%s   %d/%d   " LV_SYMBOL_BELL " %d%s%s", tr(e->two_hands ? S_BOTH_HANDS : S_RIGHT_HAND),
+        snprintf(meta, sizeof(meta), "%s   %d/%d   " LV_SYMBOL_BELL " %d%s%s", tr(e->two_hands ? S_BOTH_HANDS : e->left_only ? S_LEFT_HAND : S_RIGHT_HAND),
                  e->ts_num, e->ts_den, e->bpm, e->builtin ? "" : "   ", e->builtin ? "" : tr(S_UPLOADED));
         lv_obj_set_pos(theme_label(row, FONT_10, COL_DIM, meta), 42, 23);
 

@@ -26,7 +26,8 @@ typedef struct {
     char name[LIBRARY_NAME_LEN];       // file name, e.g. "ode_to_joy.abc"
     char title[SONG_TITLE_LEN];
     bool builtin;
-    bool two_hands;                    // has notes on the bass staff
+    bool two_hands;                    // has notes on both staves (the hands can be chosen)
+    bool left_only;                    // only bass-staff notes (a left-hand riff)
     uint8_t ts_num, ts_den;
     uint16_t bpm;
     uint16_t n_notes;
