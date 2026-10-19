@@ -550,12 +550,19 @@ static lv_obj_t *card(int x, int y, int w, int h)
     return p;
 }
 
+// The level list - or, for a lesson of the course, back to it
+static void leave_round(void)
+{
+    if (g_gui.course_handoff == CO_HANDOFF_BEETLES) gui_show(SCR_COURSE);
+    else show_levels();
+}
+
 static void result_clicked(lv_event_t *e)
 {
     int what = (int)(intptr_t)lv_event_get_user_data(e);
     if (what == 0) start_round(s_level, false);         // (the keyboard's shift is known)
     else if (what == 1) start_round(s_level + 1, false);
-    else show_levels();
+    else leave_round();
 }
 
 static void finish_round(void)
@@ -570,6 +577,11 @@ static void finish_round(void)
         level_up = s_level + 1 < bt_level_count();
     }
     library_beetles_save();
+    if (g_gui.course_handoff == CO_HANDOFF_BEETLES) {
+        g_gui.course_result = true;
+        g_gui.course_passed |= res.passed;
+        if (res.pct > g_gui.course_pct) g_gui.course_pct = (int16_t)res.pct;
+    }
     // Into the history like a practice run (the week view, the web page's progress)
     history_rec_t rec = {.mode = HISTORY_MODE_BEETLES, .accuracy = (int16_t)res.pct,
                          .timing_ms = (int16_t)(res.median_ms > 32767 ? 32767 : res.median_ms), .duration_pct = -1,
@@ -683,8 +695,17 @@ static void finish_round(void)
         }
     }
 
-    // Again, Next level (locked: dim, not in the focus order; none after the last), Levels
+    // Again, Next level (locked: dim, not in the focus order; none after the last), Levels.
+    // For the course: Again, and back to it
     lv_obj_t *again, *next = NULL;
+    if (g_gui.course_handoff == CO_HANDOFF_BEETLES) {
+        again = card_button(p, 8, 166, 140, LV_SYMBOL_REFRESH, tr(S_AGAIN), true, result_clicked, 0);
+        char back[40];
+        snprintf(back, sizeof(back), "%s", tr(S_CO_BACK_TO_COURSE));
+        next = card_button(p, 154, 166, 146, LV_SYMBOL_NEXT, back, true, result_clicked, 2);
+        lv_group_focus_obj(g_gui.course_passed ? next : again);
+        return;
+    }
     if (last) {
         again = card_button(p, 8, 166, 140, LV_SYMBOL_REFRESH, tr(S_AGAIN), true, result_clicked, 0);
         card_button(p, 154, 166, 146, LV_SYMBOL_LIST, tr(S_BT_LEVELS), true, result_clicked, 2);
@@ -881,7 +902,7 @@ static void pause_clicked(lv_event_t *e)
     int what = (int)(intptr_t)lv_event_get_user_data(e);
     if (what == 0) resume_round();
     else if (what == 2) start_round(s_level, s_gate);   // (the shift is known, unless still waiting)
-    else show_levels();
+    else leave_round();
 }
 
 // why: what to do about it (the keyboard unplugged or shifted), or NULL
@@ -898,7 +919,8 @@ static void pause_round(const char *why)
     // Resume (wide, focused); under it Restart (this level again) and Levels
     lv_obj_t *res = card_button(p, 10, 58, 236, LV_SYMBOL_PLAY, tr(S_BT_RESUME), true, pause_clicked, 0);
     card_button(p, 10, 100, 115, LV_SYMBOL_REFRESH, tr(S_RESTART), true, pause_clicked, 2);
-    card_button(p, 131, 100, 115, LV_SYMBOL_LIST, tr(S_BT_LEVELS), true, pause_clicked, 1);
+    i18n_str_t out = g_gui.course_handoff == CO_HANDOFF_BEETLES ? S_CO_BACK_TO_COURSE : S_BT_LEVELS;
+    card_button(p, 131, 100, 115, LV_SYMBOL_LIST, tr(out), true, pause_clicked, 1);
     lv_group_focus_obj(res);
 }
 
@@ -1035,7 +1057,10 @@ static void show_levels(void)
 static void create(lv_obj_t *scr)
 {
     s_scr = scr;
-    show_levels();
+    // A lesson of the course sent us: straight into its level (open or not: the lesson
+    // taught what it needs)
+    if (g_gui.course_handoff == CO_HANDOFF_BEETLES) start_round(g_gui.course_level, true);
+    else show_levels();
 }
 
 static void frame(uint32_t now)
@@ -1118,7 +1143,7 @@ static bool key(uint32_t k)
     }
     if (k != LV_KEY_ESC) return false;
     if (s_state == ST_LEVELS) gui_show(SCR_HOME);
-    else show_levels();                                 // Stop again in the pause, or the result
+    else leave_round();                                 // Stop again in the pause, or the result
     return true;
 }
 

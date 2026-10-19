@@ -32,9 +32,10 @@ static void next_clicked(lv_event_t *e)
     gui_toast(tr(S_CANT_OPEN));
 }
 
+// (handed over by the course: back to it)
 static void home_clicked(lv_event_t *e)
 {
-    gui_show(SCR_HOME);
+    gui_show(g_gui.course_handoff ? SCR_COURSE : SCR_HOME);
 }
 
 static lv_obj_t *button(lv_obj_t *parent, int x, int w, const char *text, lv_color_t bg, lv_color_t fg,
@@ -263,6 +264,15 @@ static void create(lv_obj_t *scr)
     // Buttons
     snprintf(buf, sizeof(buf), LV_SYMBOL_REFRESH "  %s", tr(S_AGAIN));
     lv_obj_t *again = button(scr, 8, 116, buf, COL_TEAL, COL_BG, FONT_16, again_clicked);
+    if (g_gui.course_handoff == CO_HANDOFF_SONG) {
+        // The course asked for this run: it hears how it went; on is back to it
+        g_gui.course_result = true;
+        if (r->accuracy > g_gui.course_pct) g_gui.course_pct = r->accuracy;
+        snprintf(buf, sizeof(buf), "%s  " LV_SYMBOL_NEXT, tr(S_CO_BACK_TO_COURSE));
+        lv_obj_t *back = button(scr, 134, 178, buf, COL_SKY, COL_BG, FONT_14, home_clicked);
+        lv_group_focus_obj(back);
+        return;
+    }
     snprintf(buf, sizeof(buf), "%s  " LV_SYMBOL_NEXT, tr(S_NEXT_SONG));
     if (!free_play) button(scr, 134, 124, buf, COL_SURFACE2, COL_TEXT, FONT_14, next_clicked);
     button(scr, 268, 44, LV_SYMBOL_HOME, COL_SURFACE2, COL_TEXT, FONT_16, home_clicked);

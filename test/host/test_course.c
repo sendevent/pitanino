@@ -1,4 +1,5 @@
 // The course: lessons, task checking, the keys lit
+#include <stdio.h>
 #include <string.h>
 #include "unity.h"
 #include "course.h"
@@ -215,6 +216,139 @@ static void test_meet(void)
     TEST_ASSERT_EQUAL_INT(66, sharp);
 }
 
+// Finds the first step of a kind in a lesson; the run is put there
+static void go_to(cs_run_t *r, int lesson, int kind, uint32_t t)
+{
+    cs_start(r, lesson, 3, t);
+    int k = 0;
+    while (k < cs_lesson(lesson)->n_steps && cs_lesson(lesson)->steps[k].kind != kind) k++;
+    TEST_ASSERT_TRUE(k > 0 && k < cs_lesson(lesson)->n_steps);
+    r->step = k - 1;                                            // the page before it: read
+    TEST_ASSERT_EQUAL(CS_PAGE, cs_step(r)->kind);
+    TEST_ASSERT_EQUAL(CS_STEP_DONE, cs_next(r, t));
+}
+
+static int find_lesson(int kind)
+{
+    for (int i = 0; i < cs_lesson_count(); i++) {
+        for (int k = 0; k < cs_lesson(i)->n_steps; k++) {
+            if (cs_lesson(i)->steps[k].kind == kind) return i;
+        }
+    }
+    return -1;
+}
+
+static void test_beat(void)
+{
+    cs_run_t r;
+    int l = find_lesson(CS_BEAT);
+    TEST_ASSERT_TRUE(l >= 7);                                    // (after the first seven: stored progress stays)
+    go_to(&r, l, CS_BEAT, 1000);
+    uint32_t t0 = 1000 + CS_BEAT_LEAD_MS;
+    TEST_ASSERT_EQUAL_INT(-1, cs_beat_index(&r, t0 - 1));
+    TEST_ASSERT_EQUAL_INT(0, cs_beat_index(&r, t0));
+    TEST_ASSERT_EQUAL_INT(2, cs_beat_index(&r, t0 + 2 * CS_BEAT_MS + 10));
+    TEST_ASSERT_EQUAL(CS_IGNORED, cs_key(&r, 60, 1000));          // before the ticks
+    TEST_ASSERT_EQUAL(CS_RIGHT, cs_key(&r, 60, t0 + 50));
+    TEST_ASSERT_EQUAL(CS_IGNORED, cs_key(&r, 60, t0 + 120));      // the same tick again
+    TEST_ASSERT_EQUAL(CS_RIGHT, cs_key(&r, 60, t0 + CS_BEAT_MS - 100));   // a bit early: fine
+    TEST_ASSERT_EQUAL(CS_WRONG, cs_key(&r, 60, t0 + CS_BEAT_MS + CS_BEAT_MS / 2));   // between ticks
+    TEST_ASSERT_EQUAL_INT(0, r.done);
+    // A tick left out starts the count over
+    cs_key(&r, 60, t0 + 3 * CS_BEAT_MS);
+    cs_key(&r, 60, t0 + 5 * CS_BEAT_MS);
+    TEST_ASSERT_EQUAL_INT(1, r.done);
+    cs_verdict_t v = CS_IGNORED;
+    int n = cs_step(&r)->count;
+    for (int k = 6; k < 5 + n; k++) v = cs_key(&r, 64, t0 + (uint32_t)k * CS_BEAT_MS + 30);
+    TEST_ASSERT_EQUAL(CS_STEP_DONE, v);
+}
+
+static void test_hold(void)
+{
+    cs_run_t r;
+    go_to(&r, find_lesson(CS_HOLD), CS_HOLD, 0);
+    TEST_ASSERT_EQUAL_UINT8(4, cs_step(&r)->arg);                // a whole note first
+    uint32_t want = cs_hold_want_ms(&r);
+    TEST_ASSERT_EQUAL_UINT32(4 * CS_BEAT_MS, want);
+    TEST_ASSERT_EQUAL(CS_IGNORED, cs_key(&r, 60, 1000));
+    TEST_ASSERT_TRUE(r.holding);
+    TEST_ASSERT_EQUAL(CS_IGNORED, cs_release(&r, 62, 1500));      // another key
+    TEST_ASSERT_EQUAL(CS_SHORT, cs_release(&r, 60, 1000 + want / 2));
+    cs_key(&r, 60, 5000);
+    TEST_ASSERT_EQUAL(CS_IGNORED, cs_tick(&r, 5000 + want + cs_hold_tolerance(want)));
+    TEST_ASSERT_EQUAL(CS_LONG, cs_tick(&r, 5000 + want + cs_hold_tolerance(want) + CS_BEAT_MS + 1));
+    TEST_ASSERT_FALSE(r.holding);
+    TEST_ASSERT_EQUAL(CS_IGNORED, cs_release(&r, 60, 9000));      // (already judged)
+    TEST_ASSERT_EQUAL_INT(2, r.wrong);
+    cs_key(&r, 60, 10000);
+    TEST_ASSERT_EQUAL(CS_RIGHT, cs_release(&r, 60, 10000 + want + 200));
+    cs_key(&r, 60, 20000);
+    TEST_ASSERT_EQUAL(CS_STEP_DONE, cs_release(&r, 60, 20000 + want - 300));
+    TEST_ASSERT_EQUAL_UINT8(2, cs_step(&r)->arg);                // then a half
+    TEST_ASSERT_EQUAL_UINT32(250, cs_hold_tolerance(CS_BEAT_MS));   // (a quarter: at least 250 ms)
+}
+
+static void test_handoffs(void)
+{
+    // Every song asked for is built in; every Beetles level is one of its
+    for (int i = 0; i < cs_lesson_count(); i++) {
+        for (int k = 0; k < cs_lesson(i)->n_steps; k++) {
+            const cs_step_t *s = &cs_lesson(i)->steps[k];
+            if (s->kind == CS_SONG) {
+                char path[96];
+                snprintf(path, sizeof(path), "../../assets/songs/%s", s->song);
+                FILE *f = fopen(path, "rb");
+                TEST_ASSERT_NOT_NULL_MESSAGE(f, path);
+                fclose(f);
+                TEST_ASSERT_TRUE(s->arg == 1 || s->arg == 2);
+                TEST_ASSERT_TRUE(s->count > 0 && s->count <= 100);
+            }
+            if (s->kind == CS_BEETLES) TEST_ASSERT_TRUE(s->arg < 13);
+            if (s->kind == CS_PAGE && s->pic) TEST_ASSERT_TRUE(s->pic == CS_PIC_LENGTHS || s->seq);
+        }
+    }
+    cs_run_t r;
+    go_to(&r, find_lesson(CS_BEETLES), CS_BEETLES, 0);
+    TEST_ASSERT_EQUAL(CS_IGNORED, cs_key(&r, 60, 1));             // played there, not here
+    TEST_ASSERT_EQUAL(CS_IGNORED, cs_next(&r, 1));
+    TEST_ASSERT_EQUAL(CS_WRONG, cs_result(&r, 95, false, 2));     // Beetles' own rule
+    TEST_ASSERT_NOT_EQUAL(CS_WRONG, cs_result(&r, 50, true, 3));
+    go_to(&r, find_lesson(CS_SONG), CS_SONG, 0);
+    TEST_ASSERT_EQUAL(CS_WRONG, cs_result(&r, cs_step(&r)->count - 1, true, 1));
+    TEST_ASSERT_EQUAL(CS_STEP_DONE, cs_result(&r, cs_step(&r)->count, false, 2));
+    TEST_ASSERT_EQUAL(CS_SONG, cs_step(&r)->kind);
+    go_to(&r, 0, CS_GROUP, 0);
+    TEST_ASSERT_EQUAL(CS_IGNORED, cs_result(&r, 100, true, 1));   // not a hand-off
+}
+
+static void test_black_names(void)
+{
+    cs_run_t r;
+    int l;
+    for (l = 0; l < cs_lesson_count(); l++) {
+        const cs_step_t *s = cs_lesson(l)->steps;
+        bool black = false;
+        for (int k = 0; k < cs_lesson(l)->n_steps; k++) black |= s[k].kind == CS_NAME && s[k].pcs == 0x54A;
+        if (black) break;
+    }
+    TEST_ASSERT_TRUE(l < cs_lesson_count());
+    go_to(&r, l, CS_NAME, 0);
+    int flats[2] = {0, 0};
+    for (int step = 0; step < 3; step++) {
+        TEST_ASSERT_EQUAL(CS_NAME, cs_step(&r)->kind);
+        int arg = cs_step(&r)->arg, n = cs_step(&r)->count;
+        for (int i = 0; i < n; i++) {
+            TEST_ASSERT_TRUE(cs_group_of(r.asked) != 0);
+            if (arg == 0) TEST_ASSERT_FALSE(r.asked_flat);
+            if (arg == 1) TEST_ASSERT_TRUE(r.asked_flat);
+            if (arg == 2) flats[r.asked_flat]++;
+            cs_key(&r, (uint8_t)(48 + r.asked), 1);
+        }
+    }
+    TEST_ASSERT_TRUE(flats[0] + flats[1] > 0);
+}
+
 static void test_pages_light(void)
 {
     cs_run_t r;
@@ -240,5 +374,9 @@ void run_course_tests(void)
     RUN_TEST(test_ear);
     RUN_TEST(test_sequences);
     RUN_TEST(test_meet);
+    RUN_TEST(test_beat);
+    RUN_TEST(test_hold);
+    RUN_TEST(test_handoffs);
+    RUN_TEST(test_black_names);
     RUN_TEST(test_pages_light);
 }

@@ -115,7 +115,7 @@ static void end_run(void)
     // Nothing played (stopped in the count-in, or straight away): not a practice run,
     // nothing to show or keep
     if (r->stats.keys == 0 && r->stopped) {
-        gui_show(r->cfg.mode == PRACTICE_FREE ? SCR_HOME : SCR_SONGS);
+        gui_show(g_gui.course_handoff ? SCR_COURSE : r->cfg.mode == PRACTICE_FREE ? SCR_HOME : SCR_SONGS);
         return;
     }
     const library_song_t *e = run()->song ? library_get(g_gui.song_idx) : NULL;

@@ -22,7 +22,27 @@ typedef enum {
     CS_MEET,                // a note met: the key `arg` (MIDI) lit, its other octaves and its
                             // sharp / flat (the black keys beside it); that note (any octave)
                             // or a tap goes on
+    CS_BEAT,                // ticks sound (CS_BEAT_MS apart): any key on `count` ticks in a row
+    CS_HOLD,                // any key held `arg` beats (it ticks while held), `count` times
+    CS_BEETLES,             // pass Beetles level `arg` (0-based): the screen hands over to it
+    CS_SONG,                // play the built-in `song` in practice mode `arg` (1 Follow, 2 Train)
+                            // with at least `count` % right
 } cs_kind_t;
+
+// A page's picture (main/gui/scr_course.c draws them): a staff with the step's `seq`
+// as notes, named under them
+typedef enum {
+    CS_PIC_NONE = 0,
+    CS_PIC_STAFF,           // five lines, no clef: notes on the lines and in the spaces
+    CS_PIC_TREBLE,          // the treble clef
+    CS_PIC_BASS,            // the bass clef
+    CS_PIC_LENGTHS,         // whole, half, quarter: their beats
+    CS_PIC_ACC,             // a sharp and a flat on the treble staff (C#, Db: one key)
+} cs_pic_t;
+
+#define CS_BEAT_MS      750     // 80 beats a minute (as Beetles' lengths)
+#define CS_BEAT_LEAD_MS 1200    // the ticks start this long after the task
+#define CS_BEAT_TOL_MS  180     // a tap this close to a tick is on it
 
 // Which keys a page lights up
 typedef enum {
@@ -49,7 +69,9 @@ typedef struct {
     uint16_t pcs;           // pitch classes (bit 0 = C)
     uint8_t arg;
     uint8_t count;          // tasks: right answers needed
-    const uint8_t *seq;     // CS_SEQ / CS_LIT_SEQ: MIDI notes, 0-terminated
+    const uint8_t *seq;     // CS_SEQ / CS_LIT_SEQ / pictures: MIDI notes, 0-terminated
+    uint8_t pic;            // cs_pic_t (pages)
+    const char *song;       // CS_SONG: the built-in song's file name
 } cs_step_t;
 
 typedef struct {
@@ -71,6 +93,8 @@ typedef enum {
     CS_UNEVEN,              // the right keys, but not steadily: that run starts over
     CS_STEP_DONE,           // the task is done: the next step is shown
     CS_LESSON_DONE,         // ... and it was the last one
+    CS_SHORT,               // CS_HOLD: let go too early
+    CS_LONG,                // ... held too long
 } cs_verdict_t;
 
 #define CS_SEQ_MAX 16
@@ -80,6 +104,7 @@ typedef struct {
     int done;                       // right answers in this task so far
     uint32_t rng;
     uint8_t asked;                  // CS_NAME: the pitch class asked now
+    bool asked_flat;                // ... a black key named as a flat (else a sharp)
     uint8_t ear_lo, ear_hi;         // CS_EAR: the two notes; ear_first_high: the higher first
     bool ear_first_high;
     uint8_t octaves;                // CS_EVERY: the octaves found (bit per octave)
@@ -87,6 +112,11 @@ typedef struct {
     uint32_t seq_ms[CS_SEQ_MAX];
     int wrong;                      // wrong answers in this lesson
     uint32_t task_ms;               // when this task (or its current question) began
+    uint32_t beat_t0;               // CS_BEAT: the first tick
+    int last_beat;                  // ... the tick tapped last (-1 none)
+    bool holding;                   // CS_HOLD: a key is down
+    uint8_t hold_pitch;
+    uint32_t hold_ms;               // ... since
 } cs_run_t;
 
 void cs_start(cs_run_t *r, int lesson, uint32_t seed, uint32_t now);
@@ -97,6 +127,18 @@ cs_verdict_t cs_next(cs_run_t *r, uint32_t now);
 cs_verdict_t cs_key(cs_run_t *r, uint8_t pitch, uint32_t now);
 // CS_EAR: the answer (true: the second note is higher)
 cs_verdict_t cs_answer(cs_run_t *r, bool higher, uint32_t now);
+// A key let go (CS_HOLD judges the time held: CS_RIGHT / STEP_DONE..., CS_SHORT, CS_LONG)
+cs_verdict_t cs_release(cs_run_t *r, uint8_t pitch, uint32_t now);
+// Every frame: a key held far too long is judged without waiting (CS_LONG once)
+cs_verdict_t cs_tick(cs_run_t *r, uint32_t now);
+// CS_HOLD: the time wanted, and the window either side that counts as right
+uint32_t cs_hold_want_ms(const cs_run_t *r);
+uint32_t cs_hold_tolerance(uint32_t want_ms);
+// CS_BEAT: the tick sounding now (-1 before the first)
+int cs_beat_index(const cs_run_t *r, uint32_t now);
+// CS_BEETLES / CS_SONG came back: how it went there (`passed`: Beetles' own rule; a
+// song needs the step's %)
+cs_verdict_t cs_result(cs_run_t *r, int pct, bool passed, uint32_t now);
 // CS_EAR: the two notes to play, in order
 void cs_ear_notes(const cs_run_t *r, uint8_t *first, uint8_t *second);
 

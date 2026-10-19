@@ -190,6 +190,7 @@ static const struct {
     {S_CO_LEG_FLAT, "%s"},
     {S_CO_LEG_SHARP, "%s"},
     {S_CO_THAT_IS, "%s"},
+    {S_CO_BEETLES_LEVEL, "%d"},
     {S_STREAK_N, "%lu"},
     {S_SHORT_N, "%lu"},
     {S_RIGHT_N, "%lu"},

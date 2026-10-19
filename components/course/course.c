@@ -15,27 +15,37 @@ static const uint8_t s_lh_up[] = {48, 50, 52, 53, 55, 0};
 static const uint8_t s_lh_down[] = {55, 53, 52, 50, 48, 0};
 static const uint8_t s_lh_both[] = {48, 50, 52, 53, 55, 53, 52, 50, 48, 0};
 static const uint8_t s_mid_cde[] = {60, 62, 64, 0};
+static const uint8_t s_lines_spaces[] = {64, 65, 67, 69, 71, 72, 74, 76, 77, 0};   // E4 (the bottom line) up
+static const uint8_t s_up_c[] = {60, 62, 64, 65, 67, 69, 71, 72, 0};
+static const uint8_t s_g4[] = {67, 0};
+static const uint8_t s_f3[] = {53, 0};
+static const uint8_t s_c3_g3[] = {48, 50, 52, 53, 55, 0};
+static const uint8_t s_c_sharp[] = {61, 0};
 
-#define PAGE(t, l) {CS_PAGE, l, t, 0, 0, 0, NULL}
-#define PAGE_PCS(t, p) {CS_PAGE, CS_LIT_PCS, t, p, 0, 0, NULL}
-#define PAGE_SEQ(t, s) {CS_PAGE, CS_LIT_SEQ, t, 0, 0, 0, s}
-#define MEET(t, key) {CS_MEET, CS_LIT_MEET, t, 0, key, 0, NULL}
+#define PAGE(t, l) {CS_PAGE, l, t, 0, 0, 0, NULL, 0, NULL}
+#define PAGE_PCS(t, p) {CS_PAGE, CS_LIT_PCS, t, p, 0, 0, NULL, 0, NULL}
+#define PAGE_SEQ(t, s) {CS_PAGE, CS_LIT_SEQ, t, 0, 0, 0, s, 0, NULL}
+#define MEET(t, key) {CS_MEET, CS_LIT_MEET, t, 0, key, 0, NULL, 0, NULL}
+#define PAGE_PIC(t, pic, s) {CS_PAGE, CS_LIT_SEQ, t, 0, 0, 0, s, pic, NULL}
+#define BEETLES(t, level) {CS_BEETLES, CS_LIT_NONE, t, 0, level, 1, NULL, 0, NULL}
+#define SONG(t, file, mode, pct) {CS_SONG, CS_LIT_NONE, t, 0, mode, pct, NULL, 0, file}
+#define BLACK_PCS (PC(1) | PC(3) | PC(6) | PC(8) | PC(10))
 
 static const cs_step_t s_l1[] = {
     PAGE(S_CO_1P1, CS_LIT_BLACK),
     PAGE(S_CO_1P2, CS_LIT_GROUP2),
-    {CS_GROUP, CS_LIT_NONE, S_CO_1T1, 0, 2, 3, NULL},
+    {CS_GROUP, CS_LIT_NONE, S_CO_1T1, 0, 2, 3, NULL, 0, NULL},
     PAGE(S_CO_1P3, CS_LIT_GROUP3),
-    {CS_GROUP, CS_LIT_NONE, S_CO_1T2, 0, 3, 3, NULL},
+    {CS_GROUP, CS_LIT_NONE, S_CO_1T2, 0, 3, 3, NULL, 0, NULL},
 };
 
 static const cs_step_t s_l2[] = {
     PAGE_PCS(S_CO_2P1, WHITE_PCS),
     MEET(S_CO_2P2, 60),
-    {CS_NAME, CS_LIT_NONE, S_CO_2T1, PC(0), 0, 3, NULL},
+    {CS_NAME, CS_LIT_NONE, S_CO_2T1, PC(0), 0, 3, NULL, 0, NULL},
     MEET(S_CO_MEET_D, 62),
     MEET(S_CO_MEET_E, 64),
-    {CS_NAME, CS_LIT_NONE, S_CO_ASK, PC(0) | PC(2) | PC(4), 0, 6, NULL},
+    {CS_NAME, CS_LIT_NONE, S_CO_ASK, PC(0) | PC(2) | PC(4), 0, 6, NULL, 0, NULL},
 };
 
 static const cs_step_t s_l3[] = {
@@ -44,37 +54,82 @@ static const cs_step_t s_l3[] = {
     MEET(S_CO_MEET_G, 67),
     MEET(S_CO_MEET_A, 69),
     MEET(S_CO_MEET_B, 71),
-    {CS_NAME, CS_LIT_NONE, S_CO_ASK, PC(5) | PC(7) | PC(9) | PC(11), 0, 6, NULL},
+    {CS_NAME, CS_LIT_NONE, S_CO_ASK, PC(5) | PC(7) | PC(9) | PC(11), 0, 6, NULL, 0, NULL},
     PAGE_PCS(S_CO_3P2, WHITE_PCS),
-    {CS_NAME, CS_LIT_NONE, S_CO_ASK, WHITE_PCS, 0, 10, NULL},
+    {CS_NAME, CS_LIT_NONE, S_CO_ASK, WHITE_PCS, 0, 10, NULL, 0, NULL},
 };
 
 static const cs_step_t s_l4[] = {
     PAGE_PCS(S_CO_4P1, PC(0)),
-    {CS_EVERY, CS_LIT_NONE, S_CO_4T1, 0, 0, 4, NULL},
+    {CS_EVERY, CS_LIT_NONE, S_CO_4T1, 0, 0, 4, NULL, 0, NULL},
     PAGE(S_CO_4P2, CS_LIT_NONE),
-    {CS_EAR, CS_LIT_NONE, S_CO_4T2, 0, 0, 6, NULL},
+    {CS_EAR, CS_LIT_NONE, S_CO_4T2, 0, 0, 6, NULL, 0, NULL},
 };
 
 static const cs_step_t s_l5[] = {
-    {CS_PAGE, CS_LIT_KEY, S_CO_5P1, 0, 60, 0, NULL},
-    {CS_KEY, CS_LIT_NONE, S_CO_5T1, 0, 60, 3, NULL},
-    {CS_SEQ, CS_LIT_NONE, S_CO_5T2, 0, 0, 2, s_mid_cde},
+    {CS_PAGE, CS_LIT_KEY, S_CO_5P1, 0, 60, 0, NULL, 0, NULL},
+    {CS_KEY, CS_LIT_NONE, S_CO_5T1, 0, 60, 3, NULL, 0, NULL},
+    {CS_SEQ, CS_LIT_NONE, S_CO_5T2, 0, 0, 2, s_mid_cde, 0, NULL},
 };
 
 static const cs_step_t s_l6[] = {
     PAGE(S_CO_6P1, CS_LIT_NONE),
     PAGE_SEQ(S_CO_6P2, s_rh_up),
-    {CS_SEQ, CS_LIT_NONE, S_CO_6T1, 0, 0, 2, s_rh_up},
-    {CS_SEQ, CS_LIT_NONE, S_CO_6T2, 0, 0, 2, s_rh_down},
-    {CS_SEQ, CS_LIT_NONE, S_CO_STEADY, 0, 1, 2, s_rh_both},
+    {CS_SEQ, CS_LIT_NONE, S_CO_6T1, 0, 0, 2, s_rh_up, 0, NULL},
+    {CS_SEQ, CS_LIT_NONE, S_CO_6T2, 0, 0, 2, s_rh_down, 0, NULL},
+    {CS_SEQ, CS_LIT_NONE, S_CO_STEADY, 0, 1, 2, s_rh_both, 0, NULL},
 };
 
 static const cs_step_t s_l7[] = {
     PAGE_SEQ(S_CO_7P1, s_lh_up),
-    {CS_SEQ, CS_LIT_NONE, S_CO_7T1, 0, 0, 2, s_lh_up},
-    {CS_SEQ, CS_LIT_NONE, S_CO_7T2, 0, 0, 2, s_lh_down},
-    {CS_SEQ, CS_LIT_NONE, S_CO_STEADY, 0, 1, 2, s_lh_both},
+    {CS_SEQ, CS_LIT_NONE, S_CO_7T1, 0, 0, 2, s_lh_up, 0, NULL},
+    {CS_SEQ, CS_LIT_NONE, S_CO_7T2, 0, 0, 2, s_lh_down, 0, NULL},
+    {CS_SEQ, CS_LIT_NONE, S_CO_STEADY, 0, 1, 2, s_lh_both, 0, NULL},
+};
+
+// Phase 2: reading, lengths, black keys, the bass, songs - each ends in the mode that
+// trains it (Beetles levels, a song in Follow / Train), passed there
+
+static const cs_step_t s_l8[] = {
+    PAGE_PIC(S_CO_8P1, CS_PIC_STAFF, s_lines_spaces),
+    PAGE_PIC(S_CO_8P2, CS_PIC_TREBLE, s_g4),
+    PAGE_PIC(S_CO_8P3, CS_PIC_TREBLE, s_up_c),
+    BEETLES(S_CO_8T1, 0),
+    PAGE(S_CO_8P4, CS_LIT_NONE),
+    BEETLES(S_CO_8T2, 1),
+};
+
+static const cs_step_t s_l9[] = {
+    PAGE(S_CO_9P1, CS_LIT_NONE),
+    {CS_BEAT, CS_LIT_NONE, S_CO_9T1, 0, 0, 8, NULL, 0, NULL},
+    PAGE_PIC(S_CO_9P2, CS_PIC_LENGTHS, NULL),
+    {CS_HOLD, CS_LIT_NONE, S_CO_9T2, 0, 4, 2, NULL, 0, NULL},
+    {CS_HOLD, CS_LIT_NONE, S_CO_9T3, 0, 2, 2, NULL, 0, NULL},
+    {CS_HOLD, CS_LIT_NONE, S_CO_9T4, 0, 1, 3, NULL, 0, NULL},
+    BEETLES(S_CO_9T5, 10),
+};
+
+static const cs_step_t s_l10[] = {
+    {CS_PAGE, CS_LIT_BLACK, S_CO_10P1, 0, 0, 0, NULL, 0, NULL},
+    PAGE_PIC(S_CO_10P2, CS_PIC_ACC, s_c_sharp),
+    {CS_NAME, CS_LIT_NONE, S_CO_ASK, BLACK_PCS, 0, 5, NULL, 0, NULL},
+    {CS_NAME, CS_LIT_NONE, S_CO_ASK, BLACK_PCS, 1, 5, NULL, 0, NULL},
+    {CS_NAME, CS_LIT_NONE, S_CO_ASK, BLACK_PCS, 2, 6, NULL, 0, NULL},
+    BEETLES(S_CO_10T1, 8),
+};
+
+static const cs_step_t s_l11[] = {
+    PAGE_PIC(S_CO_11P1, CS_PIC_BASS, s_f3),
+    PAGE_PIC(S_CO_11P2, CS_PIC_BASS, s_c3_g3),
+    BEETLES(S_CO_11T1, 5),
+};
+
+static const cs_step_t s_l12[] = {
+    PAGE(S_CO_12P1, CS_LIT_NONE),
+    SONG(S_CO_SONG_FOLLOW, "01_hot_cross_buns.abc", 1, 80),
+    SONG(S_CO_SONG_FOLLOW, "02_mary_had_a_little_lamb.abc", 1, 80),
+    PAGE(S_CO_12P2, CS_LIT_NONE),
+    SONG(S_CO_SONG_TRAIN, "01_hot_cross_buns.abc", 2, 70),
 };
 
 #define LESSON(t, s, exact) {t, s, sizeof(s) / sizeof(s[0]), exact}
@@ -86,6 +141,11 @@ static const cs_lesson_t s_lessons[] = {
     LESSON(S_CO_L5, s_l5, true),
     LESSON(S_CO_L6, s_l6, true),
     LESSON(S_CO_L7, s_l7, true),
+    LESSON(S_CO_L8, s_l8, false),
+    LESSON(S_CO_L9, s_l9, false),
+    LESSON(S_CO_L10, s_l10, false),
+    LESSON(S_CO_L11, s_l11, false),
+    LESSON(S_CO_L12, s_l12, false),
 };
 
 int cs_lesson_count(void)
@@ -154,6 +214,8 @@ static void ask(cs_run_t *r, uint32_t now)
             }
             if (n == 1 || r->asked != prev) break;
         }
+        // A black key: named as a sharp, a flat, or either (arg 0, 1, 2)
+        r->asked_flat = s->arg == 1 || (s->arg == 2 && (next_rand(r) & 1));
     } else if (s->kind == CS_EAR) {
         // Two white keys around middle C, at least a third apart (a beginner's ear)
         static const uint8_t whites[] = {53, 55, 57, 59, 60, 62, 64, 65, 67, 69, 71, 72};
@@ -168,13 +230,22 @@ static void ask(cs_run_t *r, uint32_t now)
     }
 }
 
+// A step begins: its first question; the ticks from a moment on
+static void begin_step(cs_run_t *r, uint32_t now)
+{
+    r->done = 0;
+    r->octaves = 0;
+    r->holding = false;
+    r->beat_t0 = now + CS_BEAT_LEAD_MS;
+    r->last_beat = -1;
+    ask(r, now);
+}
+
 static cs_verdict_t advance(cs_run_t *r, uint32_t now)
 {
     r->step++;
-    r->done = 0;
-    r->octaves = 0;
     if (r->step >= cs_lesson(r->lesson)->n_steps) return CS_LESSON_DONE;
-    ask(r, now);
+    begin_step(r, now);
     return CS_STEP_DONE;
 }
 
@@ -192,7 +263,7 @@ void cs_start(cs_run_t *r, int lesson, uint32_t seed, uint32_t now)
     r->lesson = lesson < 0 ? 0 : lesson >= cs_lesson_count() ? cs_lesson_count() - 1 : lesson;
     r->rng = seed ? seed : 1;
     r->asked = 0xFF;
-    ask(r, now);
+    begin_step(r, now);
 }
 
 cs_verdict_t cs_next(cs_run_t *r, uint32_t now)
@@ -243,6 +314,31 @@ cs_verdict_t cs_key(cs_run_t *r, uint8_t pitch, uint32_t now)
         if (pitch == s->arg) return count_right(r, now);
         r->wrong++;
         return CS_WRONG;
+    case CS_BEAT: {
+        // On a tick (the nearest one), each tick once; a tick missed starts the count over
+        if ((int32_t)(now - r->beat_t0) < -CS_BEAT_TOL_MS) return CS_IGNORED;
+        int32_t since = (int32_t)(now - r->beat_t0) + CS_BEAT_MS / 2;
+        int k = since < 0 ? 0 : since / CS_BEAT_MS;
+        int32_t err = (int32_t)(now - r->beat_t0) - k * CS_BEAT_MS;
+        if (err < 0) err = -err;
+        if (err > CS_BEAT_TOL_MS) {
+            r->wrong++;
+            r->done = 0;
+            r->last_beat = -1;
+            return CS_WRONG;
+        }
+        if (k == r->last_beat) return CS_IGNORED;           // a second tap on the same tick
+        if (r->last_beat >= 0 && k != r->last_beat + 1) r->done = 0;
+        r->last_beat = k;
+        if (++r->done >= s->count) return advance(r, now);
+        return CS_RIGHT;
+    }
+    case CS_HOLD:
+        if (r->holding) return CS_IGNORED;                  // (another key with it: no matter)
+        r->holding = true;
+        r->hold_pitch = pitch;
+        r->hold_ms = now;
+        return CS_IGNORED;
     case CS_MEET:
         // The note met, anywhere: on; another key just sounds (the screen names it)
         return pc == s->arg % 12 ? advance(r, now) : CS_IGNORED;
@@ -263,6 +359,65 @@ cs_verdict_t cs_key(cs_run_t *r, uint8_t pitch, uint32_t now)
     default:
         return CS_IGNORED;
     }
+}
+
+uint32_t cs_hold_want_ms(const cs_run_t *r)
+{
+    const cs_step_t *s = cs_step(r);
+    return s && s->kind == CS_HOLD ? (uint32_t)s->arg * CS_BEAT_MS : 0;
+}
+
+uint32_t cs_hold_tolerance(uint32_t want_ms)
+{
+    uint32_t t = want_ms * 30 / 100;
+    return t < 250 ? 250 : t;
+}
+
+static cs_verdict_t judge_hold(cs_run_t *r, uint32_t held, uint32_t now)
+{
+    r->holding = false;
+    uint32_t want = cs_hold_want_ms(r), tol = cs_hold_tolerance(want);
+    if (held + tol < want) {
+        r->wrong++;
+        return CS_SHORT;
+    }
+    if (held > want + tol) {
+        r->wrong++;
+        return CS_LONG;
+    }
+    return count_right(r, now);
+}
+
+cs_verdict_t cs_release(cs_run_t *r, uint8_t pitch, uint32_t now)
+{
+    const cs_step_t *s = cs_step(r);
+    if (!s || s->kind != CS_HOLD || !r->holding || pitch != r->hold_pitch) return CS_IGNORED;
+    return judge_hold(r, now - r->hold_ms, now);
+}
+
+cs_verdict_t cs_tick(cs_run_t *r, uint32_t now)
+{
+    const cs_step_t *s = cs_step(r);
+    if (!s || s->kind != CS_HOLD || !r->holding) return CS_IGNORED;
+    uint32_t want = cs_hold_want_ms(r), held = now - r->hold_ms;
+    if (held <= want + cs_hold_tolerance(want) + CS_BEAT_MS) return CS_IGNORED;
+    return judge_hold(r, held, now);
+}
+
+int cs_beat_index(const cs_run_t *r, uint32_t now)
+{
+    if ((int32_t)(now - r->beat_t0) < 0) return -1;
+    return (int)((now - r->beat_t0) / CS_BEAT_MS);
+}
+
+cs_verdict_t cs_result(cs_run_t *r, int pct, bool passed, uint32_t now)
+{
+    const cs_step_t *s = cs_step(r);
+    if (!s) return CS_IGNORED;
+    bool ok = s->kind == CS_BEETLES ? passed : s->kind == CS_SONG ? pct >= s->count : false;
+    if (s->kind != CS_BEETLES && s->kind != CS_SONG) return CS_IGNORED;
+    if (!ok) return CS_WRONG;
+    return advance(r, now);
 }
 
 cs_verdict_t cs_answer(cs_run_t *r, bool higher, uint32_t now)

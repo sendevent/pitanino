@@ -60,7 +60,18 @@ typedef struct {
     bool new_record;              // the last run set the Game record for its level
     uint32_t prev_record;         // Game: the record score before this run, 0 none
     char prev_holder[HISTORY_NAME_LEN];
+    // The course handed over to Beetles or a song (CO_HANDOFF_*): those come back to it
+    // with how it went
+    uint8_t course_handoff;
+    uint8_t course_level;         // Beetles: the level to play
+    bool course_result;           // a round / run was finished there
+    bool course_passed;           // Beetles: a round passed
+    int16_t course_pct;           // the best % there
 } gui_ctx_t;
+
+#define CO_HANDOFF_NONE     0
+#define CO_HANDOFF_BEETLES  1
+#define CO_HANDOFF_SONG     2
 
 extern gui_ctx_t g_gui;
 

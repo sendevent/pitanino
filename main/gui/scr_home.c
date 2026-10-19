@@ -136,6 +136,7 @@ static void build_week(void)
 
 static void create(lv_obj_t *scr)
 {
+    g_gui.course_handoff = CO_HANDOFF_NONE;   // (a lesson's Beetles / song left for Home)
     status_bar_create(&s_bar, scr, "PYTANYANO", COL_SUN, "");
     status_bar_show_keyboard(&s_bar, true);
 
