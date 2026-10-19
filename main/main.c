@@ -31,29 +31,35 @@ static const char *TAG = "MAIN";
 QueueHandle_t g_midi_queue;
 app_state_t g_state;
 
-// The start-up jingle: the chant of Orff's "O Fortuna" (Carmina Burana),
-//   D D D D | D D D D | E F G E | F D   (O For-tu-na, ve-lut lu-na, sta-tu va-ri-a-bi-lis)
-// in octaves over a low D. Heard while the start-up check runs, so the speakers prove
-// themselves even without a keyboard
+// The start-up jingle: the opening of Orff's "O Fortuna" (Carmina Burana), fff, as in
+// the piano score (Heumann's arrangement, bars 1-2: "O For-tu-na, ve-lut lu-na"): the
+// bass D, C, B-flat; the left hand's F-A, E-A, D-A; the right hand's accented seconds
+// D-E, C-F, C-D, B-flat-D. Then a D minor chord. A bit faster than the score's
+// quarter = 60, so it fits the start-up check (the speakers prove themselves there)
 typedef struct {
     uint16_t on_ms, off_ms;
     uint8_t note, vel;
 } jingle_note_t;
 
-#define J_BEAT 280
-// One melody note (D4 = 62...) in octaves, from beat `at` for `len` beats
-#define J_NOTE(at, len, n) {(at) * J_BEAT, ((at) + (len)) * J_BEAT - 30, n, 95}, \
-                           {(at) * J_BEAT, ((at) + (len)) * J_BEAT - 30, (uint8_t)((n) + 12), 85}
+#define J_Q 500                                   // ms per quarter (the score: pesante, 60-80)
+#define J_ON(b) ((b) * J_Q)
+#define J_OFF(b) ((b) * J_Q - 20)
+// Two notes from beat `on` to beat `off`
+#define J2(on, off, a, b, v) {J_ON(on), J_OFF(off), a, v}, {J_ON(on), J_OFF(off), b, v}
+// One bar from beat o: bass in octaves; left-hand thirds/fourths; right-hand seconds
+#define J_BAR(o) \
+    J2((o) + 0, (o) + 2, 38, 50, 118),  J2((o) + 1, (o) + 3, 65, 69, 105), J2((o) + 1, (o) + 3, 74, 76, 112), \
+    J2((o) + 2, (o) + 4, 36, 48, 118),  J2((o) + 3, (o) + 5, 64, 69, 105), J2((o) + 3, (o) + 4, 72, 77, 112), \
+    J2((o) + 4, (o) + 6, 34, 46, 118),  J2((o) + 4, (o) + 5, 72, 74, 112), \
+    J2((o) + 5, (o) + 6, 62, 69, 105),  J2((o) + 5, (o) + 6, 70, 74, 112)
 
 static const jingle_note_t s_jingle[] = {
-    {0, 15 * J_BEAT, 38, 110},                                                  // D2 under it all
-    J_NOTE(0, 1, 62), J_NOTE(1, 1, 62), J_NOTE(2, 1, 62), J_NOTE(3, 1, 62),     // O For-tu-na
-    J_NOTE(4, 1, 62), J_NOTE(5, 1, 62), J_NOTE(6, 1, 62), J_NOTE(7, 1, 62),     // ve-lut lu-na
-    J_NOTE(8, 1, 64), J_NOTE(9, 1, 65), J_NOTE(10, 1, 67), J_NOTE(11, 1, 64),   // sta-tu va-ri-
-    J_NOTE(12, 1, 65), J_NOTE(13, 2, 62),                                       // a-bi-lis
+    J_BAR(0),                                     // O For-tu-na
+    J_BAR(6),                                     // ve-lut lu-na
+    J2(12, 15, 38, 50, 115), J2(12, 15, 65, 69, 100), {J_ON(12), J_OFF(15), 74, 100},   // D minor
 };
 #define JINGLE_N (int)(sizeof(s_jingle) / sizeof(s_jingle[0]))
-#define JINGLE_MS (15 * J_BEAT)
+#define JINGLE_MS (15 * J_Q)
 
 static void jingle_task(void *arg)
 {
