@@ -23,7 +23,27 @@ static void test_lessons(void)
             if (s->kind != CS_PAGE && s->kind != CS_MEET) TEST_ASSERT_TRUE(s->count > 0);
             if (s->kind == CS_SEQ) TEST_ASSERT_NOT_NULL(s->seq);
             // Exact keys only where the keyboard's shift is asked first
-            if (s->kind == CS_KEY || s->kind == CS_SEQ) TEST_ASSERT_TRUE(l->exact_keys);
+            if (s->kind == CS_KEY || s->kind == CS_SEQ || s->kind == CS_HELD || s->kind == CS_CHORD) {
+                TEST_ASSERT_TRUE(l->exact_keys);
+            }
+            if (s->kind == CS_HELD || s->kind == CS_CHORD) TEST_ASSERT_NOT_NULL(s->seq);
+            if (s->kind == CS_RHYTHM || s->pic == CS_PIC_RHYTHM) {
+                // Whole bars of eighths, both hands as long; two hands need middle C known
+                const char *lane[CS_RH_LANES];
+                int len[CS_RH_LANES];
+                int n = cs_rhythm_lanes(s, lane, len);
+                TEST_ASSERT_EQUAL_INT(0, len[0] % 8);
+                TEST_ASSERT_EQUAL(CS_PAGE == s->kind ? lane[0][0] : 'x', lane[0][0]);
+                if (n == 2) {
+                    TEST_ASSERT_EQUAL_INT(len[0], len[1]);
+                    if (s->kind == CS_RHYTHM) TEST_ASSERT_TRUE(l->exact_keys);
+                }
+            }
+            if (s->pic == CS_PIC_FINGERS) {
+                int n = 0;
+                while (s->seq[n]) n++;
+                TEST_ASSERT_TRUE(n <= 8);                       // (one finger each: `fingers`)
+            }
         }
     }
     TEST_ASSERT_EQUAL_PTR(cs_lesson(0), cs_lesson(-1));
@@ -306,7 +326,8 @@ static void test_handoffs(void)
             }
             if (s->kind == CS_BEETLES) TEST_ASSERT_TRUE(s->arg < 13);
             if (s->kind == CS_PAGE && s->pic)
-                TEST_ASSERT_TRUE(s->pic == CS_PIC_LENGTHS || s->pic == CS_PIC_SIT || s->pic == CS_PIC_HAND || s->seq);
+                TEST_ASSERT_TRUE(s->pic == CS_PIC_LENGTHS || s->pic == CS_PIC_SIT || s->pic == CS_PIC_HAND || s->seq ||
+                                 s->pattern);
         }
     }
     cs_run_t r;
@@ -443,6 +464,215 @@ static void test_blind(void)
     TEST_ASSERT_EQUAL(CS_RIGHT, cs_key(&r, 48, t));
 }
 
+
+// The step `kind` (with `pattern` if given) somewhere in the course: its lesson and step
+static int find_step(int kind, const char *pattern, int *step)
+{
+    for (int i = 0; i < cs_lesson_count(); i++) {
+        const cs_lesson_t *l = cs_lesson(i);
+        for (int k = 0; k < l->n_steps; k++) {
+            if (l->steps[k].kind != kind) continue;
+            if (pattern && (!l->steps[k].pattern || strcmp(l->steps[k].pattern, pattern) != 0)) continue;
+            *step = k;
+            return i;
+        }
+    }
+    TEST_FAIL_MESSAGE("step not found");
+    return -1;
+}
+
+static void start_at(cs_run_t *r, int lesson, int step, uint32_t now)
+{
+    cs_start_at(r, lesson, step, 1, now);
+    TEST_ASSERT_EQUAL_INT(step, r->step);
+}
+
+// One pass of a lane's taps: each 'x' slot `off` ms from its time (pitch per lane)
+static cs_verdict_t tap_pass(cs_run_t *r, const char *lane, int len, int pass, int off, uint8_t pitch)
+{
+    cs_verdict_t worst = CS_IGNORED;
+    uint32_t t0 = cs_rhythm_t0(r);
+    for (int k = 0; k < len; k++) {
+        if (lane[k] != 'x') continue;
+        uint32_t t = t0 + (uint32_t)(pass * len + k) * CS_SLOT_MS + (uint32_t)off;
+        cs_verdict_t v = cs_key(r, pitch, t);
+        cs_release(r, pitch, t + 50);
+        if (v != CS_IGNORED) worst = v;
+    }
+    return worst;
+}
+
+static uint32_t pass_end(const cs_run_t *r, int len, int pass)
+{
+    return cs_rhythm_t0(r) + (uint32_t)((pass + 1) * len - 1) * CS_SLOT_MS + CS_RH_TOL_MS + 1;   // (its last slot)
+}
+
+static void test_rhythm(void)
+{
+    cs_run_t r;
+    int step, lesson = find_step(CS_RHYTHM, "x-x-xxx-", &step);
+    start_at(&r, lesson, step, 0);
+    const char *pat = "x-x-xxx-";
+    // The bar to listen to: taps there don't count
+    TEST_ASSERT_EQUAL(CS_IGNORED, cs_key(&r, 60, cs_rhythm_t0(&r) - 1000));
+    cs_release(&r, 60, cs_rhythm_t0(&r) - 900);
+    TEST_ASSERT_EQUAL_INT(-1, cs_rhythm_slot(&r, cs_rhythm_t0(&r) - 1));
+    TEST_ASSERT_EQUAL_INT(2, cs_rhythm_slot(&r, cs_rhythm_t0(&r) + 2 * CS_SLOT_MS + 10));
+    // Pass 0 a little late, pass 1 a little early: both clean
+    TEST_ASSERT_EQUAL(CS_IGNORED, tap_pass(&r, pat, 8, 0, 90, 64));
+    TEST_ASSERT_EQUAL(CS_RIGHT, cs_tick(&r, pass_end(&r, 8, 0)));
+    TEST_ASSERT_EQUAL_INT(1, r.done);
+    tap_pass(&r, pat, 8, 1, -90, 64);
+    TEST_ASSERT_EQUAL(CS_RIGHT, cs_tick(&r, pass_end(&r, 8, 1)));
+    // Pass 2: the eighth on slot 5 is not tapped: missed, the passes start over
+    uint32_t t0 = cs_rhythm_t0(&r);
+    for (int k = 0; k < 8; k++) {
+        if (pat[k] != 'x' || k == 5) continue;
+        // (found missed by the next tap, once its time is over)
+        TEST_ASSERT_EQUAL(k == 6 ? CS_MISSED : CS_IGNORED, cs_key(&r, 60, t0 + (uint32_t)(16 + k) * CS_SLOT_MS));
+        cs_release(&r, 60, t0 + (uint32_t)(16 + k) * CS_SLOT_MS + 40);
+    }
+    TEST_ASSERT_EQUAL(CS_IGNORED, cs_tick(&r, pass_end(&r, 8, 2)));   // that pass doesn't count
+    TEST_ASSERT_EQUAL_INT(0, r.done);
+    // Between the slots: wrong; on a held slot ('-'): wrong
+    TEST_ASSERT_EQUAL(CS_WRONG, cs_key(&r, 60, t0 + 24 * CS_SLOT_MS + CS_SLOT_MS / 2));
+    cs_release(&r, 60, t0 + 24 * CS_SLOT_MS + CS_SLOT_MS / 2 + 30);
+    TEST_ASSERT_EQUAL(CS_WRONG, cs_key(&r, 60, t0 + 25 * CS_SLOT_MS));
+    cs_release(&r, 60, t0 + 25 * CS_SLOT_MS + 30);
+    // Three clean passes in a row: done
+    for (int pass = 4; pass < 7; pass++) {
+        tap_pass(&r, pat, 8, pass, 0, 62);
+        cs_verdict_t v = cs_tick(&r, pass_end(&r, 8, pass));
+        TEST_ASSERT_EQUAL(pass < 6 ? CS_RIGHT : CS_STEP_DONE, v);
+    }
+
+    // A rest: a key there is its own mistake
+    lesson = find_step(CS_RHYTHM, "x-x-x-r-", &step);
+    start_at(&r, lesson, step, 0);
+    t0 = cs_rhythm_t0(&r);
+    for (int k = 0; k < 6; k += 2) cs_key(&r, 60, t0 + (uint32_t)k * CS_SLOT_MS);
+    TEST_ASSERT_EQUAL_INT(0, r.wrong);
+    TEST_ASSERT_EQUAL(CS_ON_REST, cs_key(&r, 60, t0 + 6 * CS_SLOT_MS + 20));
+    TEST_ASSERT_EQUAL_INT(1, r.wrong);
+    TEST_ASSERT_EQUAL(CS_ON_REST, cs_key(&r, 60, t0 + 7 * CS_SLOT_MS));     // (the rest goes on)
+}
+
+static void test_rhythm_hands(void)
+{
+    cs_run_t r;
+    int step, lesson = find_step(CS_RHYTHM, "x-x-x-x-|x---x---", &step);
+    start_at(&r, lesson, step, 0);
+    TEST_ASSERT_TRUE(cs_lesson(lesson)->exact_keys);
+    const char *rh = "x-x-x-x-", *lh = "x---x---";
+    // Both hands right: the left under middle C, the right from it
+    for (int pass = 0; pass < 2; pass++) {
+        uint32_t t0 = cs_rhythm_t0(&r);
+        for (int k = 0; k < 8; k++) {
+            uint32_t t = t0 + (uint32_t)(pass * 8 + k) * CS_SLOT_MS;
+            if (lh[k] == 'x') TEST_ASSERT_EQUAL(CS_IGNORED, cs_key(&r, 48, t));
+            if (rh[k] == 'x') TEST_ASSERT_EQUAL(CS_IGNORED, cs_key(&r, 67, t + 10));
+            cs_release(&r, 48, t + 100);
+            cs_release(&r, 67, t + 100);
+        }
+        TEST_ASSERT_EQUAL(CS_RIGHT, cs_tick(&r, pass_end(&r, 8, pass)));
+    }
+    // The right hand on beat 2 is fine, the left there is not (it's held on)
+    uint32_t t = cs_rhythm_t0(&r) + (uint32_t)(16 + 2) * CS_SLOT_MS;
+    cs_tick(&r, t - 200);
+    TEST_ASSERT_EQUAL(CS_WRONG, cs_key(&r, 50, t));
+    TEST_ASSERT_EQUAL_INT(0, r.done);
+}
+
+static void test_held(void)
+{
+    cs_run_t r;
+    int step, lesson = find_step(CS_HELD, NULL, &step);
+    start_at(&r, lesson, step, 0);
+    const cs_step_t *s = cs_step(&r);
+    uint8_t lit[128];
+    cs_lit_keys(&r, true, lit);
+    TEST_ASSERT_EQUAL_UINT8(1, lit[s->arg]);                    // the key to hold and the first
+    TEST_ASSERT_EQUAL_UINT8(1, lit[s->seq[0]]);
+    // The right hand first: hold the left key first
+    TEST_ASSERT_EQUAL(CS_LET_GO, cs_key(&r, s->seq[0], 1));
+    cs_release(&r, s->seq[0], 2);
+    TEST_ASSERT_EQUAL(CS_IGNORED, cs_key(&r, s->arg, 3));
+    TEST_ASSERT_EQUAL(CS_RIGHT, cs_key(&r, s->seq[0], 4));
+    cs_release(&r, s->seq[0], 5);
+    // Let go in the middle: that run again
+    TEST_ASSERT_EQUAL(CS_LET_GO, cs_release(&r, s->arg, 6));
+    TEST_ASSERT_EQUAL_INT(0, r.seq_pos);
+    cs_key(&r, s->arg, 7);
+    uint32_t t = 10;
+    cs_verdict_t v = CS_IGNORED;
+    for (int run = 0; run < s->count; run++) {
+        for (int i = 0; s->seq[i]; i++) {
+            v = cs_key(&r, s->seq[i], t++);
+            cs_release(&r, s->seq[i], t++);
+        }
+    }
+    TEST_ASSERT_EQUAL(CS_STEP_DONE, v);
+}
+
+static void test_chords(void)
+{
+    cs_run_t r;
+    int step, lesson = find_step(CS_CHORD, NULL, &step);
+    start_at(&r, lesson, step, 0);
+    const cs_step_t *s = cs_step(&r);
+    TEST_ASSERT_EQUAL_INT(1, cs_chord_count(s));
+    uint8_t keys[CS_CHORD_MAX];
+    TEST_ASSERT_EQUAL_INT(3, cs_chord_keys(s, 0, keys));
+    // Together (within the window): right; the next only after the hand is lifted
+    TEST_ASSERT_EQUAL(CS_IGNORED, cs_key(&r, keys[0], 100));
+    TEST_ASSERT_EQUAL(CS_IGNORED, cs_key(&r, keys[1], 120));
+    TEST_ASSERT_EQUAL(CS_RIGHT, cs_key(&r, keys[2], 100 + CS_CHORD_MS - 10));
+    TEST_ASSERT_EQUAL(CS_IGNORED, cs_key(&r, keys[0], 400));        // (a key still down)
+    for (int i = 0; i < 3; i++) cs_release(&r, keys[i], 500);
+    cs_release(&r, keys[0], 500);
+    TEST_ASSERT_EQUAL_INT(0, r.n_down);
+    // Spread out: not a chord
+    cs_key(&r, keys[0], 1000);
+    TEST_ASSERT_EQUAL(CS_IGNORED, cs_key(&r, keys[1], 1010));
+    TEST_ASSERT_EQUAL(CS_SPREAD, cs_key(&r, keys[2], 1000 + CS_CHORD_MS + 50));
+    for (int i = 0; i < 3; i++) cs_release(&r, keys[i], 1400);
+    // A key not in it
+    TEST_ASSERT_EQUAL(CS_WRONG, cs_key(&r, keys[0] + 1, 2000));
+    cs_release(&r, keys[0] + 1, 2100);
+    uint8_t lit[128];
+    cs_lit_keys(&r, true, lit);
+    TEST_ASSERT_EQUAL_UINT8(1, lit[keys[0]]);
+    TEST_ASSERT_EQUAL_UINT8(1, lit[keys[2]]);
+    uint32_t t = 3000;
+    cs_verdict_t v = CS_IGNORED;
+    for (int n = 1; n < s->count; n++) {
+        for (int i = 0; i < 3; i++) v = cs_key(&r, keys[i], t + i * 20);
+        for (int i = 0; i < 3; i++) cs_release(&r, keys[i], t + 300);
+        t += 1000;
+    }
+    TEST_ASSERT_EQUAL(CS_STEP_DONE, v);
+
+    // A row of chords: C F G C, each once, then again
+    s = cs_step(&r);
+    while (s && s->kind != CS_CHORD) {
+        cs_next(&r, t);
+        s = cs_step(&r);
+    }
+    TEST_ASSERT_NOT_NULL(s);
+    TEST_ASSERT_EQUAL_INT(4, cs_chord_count(s));
+    int chords = cs_chord_count(s);
+    for (int run = 0; run < s->count; run++) {
+        for (int c = 0; c < chords; c++) {
+            int n = cs_chord_keys(s, c, keys);
+            for (int i = 0; i < n; i++) v = cs_key(&r, keys[i], t + i * 10);
+            for (int i = 0; i < n; i++) cs_release(&r, keys[i], t + 200);
+            t += 600;
+            if (run == 0 || c < chords - 1) TEST_ASSERT_EQUAL(CS_RIGHT, v);
+        }
+    }
+    TEST_ASSERT_EQUAL(CS_STEP_DONE, v);
+}
+
 static void test_pages_light(void)
 {
     cs_run_t r;
@@ -475,5 +705,9 @@ void run_course_tests(void)
     RUN_TEST(test_detach);
     RUN_TEST(test_even);
     RUN_TEST(test_blind);
+    RUN_TEST(test_rhythm);
+    RUN_TEST(test_rhythm_hands);
+    RUN_TEST(test_held);
+    RUN_TEST(test_chords);
     RUN_TEST(test_pages_light);
 }

@@ -1,5 +1,6 @@
 // The course's lessons and the checking of their tasks (see course.h)
 
+#include <limits.h>
 #include <string.h>
 #include "course.h"
 
@@ -23,30 +24,30 @@ static const uint8_t s_c3_g3[] = {48, 50, 52, 53, 55, 0};
 static const uint8_t s_c_sharp[] = {61, 0};
 static const uint8_t s_cdedc[] = {60, 62, 64, 62, 60, 0};
 
-#define PAGE(t, l) {CS_PAGE, l, t, 0, 0, 0, NULL, 0, NULL, false}
-#define PAGE_PCS(t, p) {CS_PAGE, CS_LIT_PCS, t, p, 0, 0, NULL, 0, NULL, false}
-#define PAGE_SEQ(t, s) {CS_PAGE, CS_LIT_SEQ, t, 0, 0, 0, s, 0, NULL, false}
-#define MEET(t, key) {CS_MEET, CS_LIT_MEET, t, 0, key, 0, NULL, 0, NULL, false}
-#define PAGE_PIC(t, pic, s) {CS_PAGE, CS_LIT_SEQ, t, 0, 0, 0, s, pic, NULL, false}
-#define BEETLES(t, level) {CS_BEETLES, CS_LIT_NONE, t, 0, level, 1, NULL, 0, NULL, false}
-#define SONG(t, file, mode, pct) {CS_SONG, CS_LIT_NONE, t, 0, mode, pct, NULL, 0, file, false}
+#define PAGE(t, l) {CS_PAGE, l, t, 0, 0, 0, NULL, 0, NULL, false, NULL, 0, NULL}
+#define PAGE_PCS(t, p) {CS_PAGE, CS_LIT_PCS, t, p, 0, 0, NULL, 0, NULL, false, NULL, 0, NULL}
+#define PAGE_SEQ(t, s) {CS_PAGE, CS_LIT_SEQ, t, 0, 0, 0, s, 0, NULL, false, NULL, 0, NULL}
+#define MEET(t, key) {CS_MEET, CS_LIT_MEET, t, 0, key, 0, NULL, 0, NULL, false, NULL, 0, NULL}
+#define PAGE_PIC(t, pic, s) {CS_PAGE, CS_LIT_SEQ, t, 0, 0, 0, s, pic, NULL, false, NULL, 0, NULL}
+#define BEETLES(t, level) {CS_BEETLES, CS_LIT_NONE, t, 0, level, 1, NULL, 0, NULL, false, NULL, 0, NULL}
+#define SONG(t, file, mode, pct) {CS_SONG, CS_LIT_NONE, t, 0, mode, pct, NULL, 0, file, false, NULL, 0, NULL}
 #define BLACK_PCS (PC(1) | PC(3) | PC(6) | PC(8) | PC(10))
 
 static const cs_step_t s_l1[] = {
     PAGE(S_CO_1P1, CS_LIT_BLACK),
     PAGE(S_CO_1P2, CS_LIT_GROUP2),
-    {CS_GROUP, CS_LIT_NONE, S_CO_1T1, 0, 2, 3, NULL, 0, NULL, false},
+    {CS_GROUP, CS_LIT_NONE, S_CO_1T1, 0, 2, 3, NULL, 0, NULL, false, NULL, 0, NULL},
     PAGE(S_CO_1P3, CS_LIT_GROUP3),
-    {CS_GROUP, CS_LIT_NONE, S_CO_1T2, 0, 3, 3, NULL, 0, NULL, false},
+    {CS_GROUP, CS_LIT_NONE, S_CO_1T2, 0, 3, 3, NULL, 0, NULL, false, NULL, 0, NULL},
 };
 
 static const cs_step_t s_l2[] = {
     PAGE_PCS(S_CO_2P1, WHITE_PCS),
     MEET(S_CO_2P2, 60),
-    {CS_NAME, CS_LIT_NONE, S_CO_2T1, PC(0), 0, 3, NULL, 0, NULL, false},
+    {CS_NAME, CS_LIT_NONE, S_CO_2T1, PC(0), 0, 3, NULL, 0, NULL, false, NULL, 0, NULL},
     MEET(S_CO_MEET_D, 62),
     MEET(S_CO_MEET_E, 64),
-    {CS_NAME, CS_LIT_NONE, S_CO_ASK, PC(0) | PC(2) | PC(4), 0, 6, NULL, 0, NULL, false},
+    {CS_NAME, CS_LIT_NONE, S_CO_ASK, PC(0) | PC(2) | PC(4), 0, 6, NULL, 0, NULL, false, NULL, 0, NULL},
 };
 
 static const cs_step_t s_l3[] = {
@@ -55,22 +56,22 @@ static const cs_step_t s_l3[] = {
     MEET(S_CO_MEET_G, 67),
     MEET(S_CO_MEET_A, 69),
     MEET(S_CO_MEET_B, 71),
-    {CS_NAME, CS_LIT_NONE, S_CO_ASK, PC(5) | PC(7) | PC(9) | PC(11), 0, 6, NULL, 0, NULL, false},
+    {CS_NAME, CS_LIT_NONE, S_CO_ASK, PC(5) | PC(7) | PC(9) | PC(11), 0, 6, NULL, 0, NULL, false, NULL, 0, NULL},
     PAGE_PCS(S_CO_3P2, WHITE_PCS),
-    {CS_NAME, CS_LIT_NONE, S_CO_ASK, WHITE_PCS, 0, 10, NULL, 0, NULL, false},
+    {CS_NAME, CS_LIT_NONE, S_CO_ASK, WHITE_PCS, 0, 10, NULL, 0, NULL, false, NULL, 0, NULL},
 };
 
 static const cs_step_t s_l4[] = {
     PAGE_PCS(S_CO_4P1, PC(0)),
-    {CS_EVERY, CS_LIT_NONE, S_CO_4T1, 0, 0, 4, NULL, 0, NULL, false},
+    {CS_EVERY, CS_LIT_NONE, S_CO_4T1, 0, 0, 4, NULL, 0, NULL, false, NULL, 0, NULL},
     PAGE(S_CO_4P2, CS_LIT_NONE),
-    {CS_EAR, CS_LIT_NONE, S_CO_4T2, 0, 0, 6, NULL, 0, NULL, false},
+    {CS_EAR, CS_LIT_NONE, S_CO_4T2, 0, 0, 6, NULL, 0, NULL, false, NULL, 0, NULL},
 };
 
 static const cs_step_t s_l5[] = {
-    {CS_PAGE, CS_LIT_KEY, S_CO_5P1, 0, 60, 0, NULL, 0, NULL, false},
-    {CS_KEY, CS_LIT_NONE, S_CO_5T1, 0, 60, 3, NULL, 0, NULL, false},
-    {CS_SEQ, CS_LIT_NONE, S_CO_5T2, 0, 0, 2, s_mid_cde, 0, NULL, false},
+    {CS_PAGE, CS_LIT_KEY, S_CO_5P1, 0, 60, 0, NULL, 0, NULL, false, NULL, 0, NULL},
+    {CS_KEY, CS_LIT_NONE, S_CO_5T1, 0, 60, 3, NULL, 0, NULL, false, NULL, 0, NULL},
+    {CS_SEQ, CS_LIT_NONE, S_CO_5T2, 0, 0, 2, s_mid_cde, 0, NULL, false, NULL, 0, NULL},
 };
 
 // How to sit, press and let go; the keys found by feel
@@ -78,27 +79,27 @@ static const cs_step_t s_touch[] = {
     PAGE_PIC(S_CO_TP1, CS_PIC_SIT, NULL),
     PAGE_PIC(S_CO_TP2, CS_PIC_HAND, NULL),
     PAGE(S_CO_TP3, CS_LIT_NONE),
-    {CS_DETACH, CS_LIT_NONE, S_CO_TT1, 0, 0, 2, s_cdedc, 0, NULL, false},
-    {CS_EVEN, CS_LIT_NONE, S_CO_TT2, 0, 0, 5, NULL, 0, NULL, false},
+    {CS_DETACH, CS_LIT_NONE, S_CO_TT1, 0, 0, 2, s_cdedc, 0, NULL, false, NULL, 0, NULL},
+    {CS_EVEN, CS_LIT_NONE, S_CO_TT2, 0, 0, 5, NULL, 0, NULL, false, NULL, 0, NULL},
     PAGE(S_CO_TP4, CS_LIT_NONE),
     PAGE(S_CO_TP5, CS_LIT_GROUP2),
-    {CS_NAME, CS_LIT_NONE, S_CO_TT3, PC(0), 0, 3, NULL, 0, NULL, true},
-    {CS_NAME, CS_LIT_NONE, S_CO_TT4, PC(2) | PC(5) | PC(7), 0, 4, NULL, 0, NULL, true},
+    {CS_NAME, CS_LIT_NONE, S_CO_TT3, PC(0), 0, 3, NULL, 0, NULL, true, NULL, 0, NULL},
+    {CS_NAME, CS_LIT_NONE, S_CO_TT4, PC(2) | PC(5) | PC(7), 0, 4, NULL, 0, NULL, true, NULL, 0, NULL},
 };
 
 static const cs_step_t s_l6[] = {
     PAGE(S_CO_6P1, CS_LIT_NONE),
     PAGE_SEQ(S_CO_6P2, s_rh_up),
-    {CS_SEQ, CS_LIT_NONE, S_CO_6T1, 0, 0, 2, s_rh_up, 0, NULL, false},
-    {CS_SEQ, CS_LIT_NONE, S_CO_6T2, 0, 0, 2, s_rh_down, 0, NULL, false},
-    {CS_SEQ, CS_LIT_NONE, S_CO_STEADY, 0, 1, 2, s_rh_both, 0, NULL, false},
+    {CS_SEQ, CS_LIT_NONE, S_CO_6T1, 0, 0, 2, s_rh_up, 0, NULL, false, NULL, 0, NULL},
+    {CS_SEQ, CS_LIT_NONE, S_CO_6T2, 0, 0, 2, s_rh_down, 0, NULL, false, NULL, 0, NULL},
+    {CS_SEQ, CS_LIT_NONE, S_CO_STEADY, 0, 1, 2, s_rh_both, 0, NULL, false, NULL, 0, NULL},
 };
 
 static const cs_step_t s_l7[] = {
     PAGE_SEQ(S_CO_7P1, s_lh_up),
-    {CS_SEQ, CS_LIT_NONE, S_CO_7T1, 0, 0, 2, s_lh_up, 0, NULL, false},
-    {CS_SEQ, CS_LIT_NONE, S_CO_7T2, 0, 0, 2, s_lh_down, 0, NULL, false},
-    {CS_SEQ, CS_LIT_NONE, S_CO_STEADY, 0, 1, 2, s_lh_both, 0, NULL, false},
+    {CS_SEQ, CS_LIT_NONE, S_CO_7T1, 0, 0, 2, s_lh_up, 0, NULL, false, NULL, 0, NULL},
+    {CS_SEQ, CS_LIT_NONE, S_CO_7T2, 0, 0, 2, s_lh_down, 0, NULL, false, NULL, 0, NULL},
+    {CS_SEQ, CS_LIT_NONE, S_CO_STEADY, 0, 1, 2, s_lh_both, 0, NULL, false, NULL, 0, NULL},
 };
 
 // Phase 2: reading, lengths, black keys, the bass, songs - each ends in the mode that
@@ -115,20 +116,20 @@ static const cs_step_t s_l8[] = {
 
 static const cs_step_t s_l9[] = {
     PAGE(S_CO_9P1, CS_LIT_NONE),
-    {CS_BEAT, CS_LIT_NONE, S_CO_9T1, 0, 0, 8, NULL, 0, NULL, false},
+    {CS_BEAT, CS_LIT_NONE, S_CO_9T1, 0, 0, 8, NULL, 0, NULL, false, NULL, 0, NULL},
     PAGE_PIC(S_CO_9P2, CS_PIC_LENGTHS, NULL),
-    {CS_HOLD, CS_LIT_NONE, S_CO_9T2, 0, 4, 2, NULL, 0, NULL, false},
-    {CS_HOLD, CS_LIT_NONE, S_CO_9T3, 0, 2, 2, NULL, 0, NULL, false},
-    {CS_HOLD, CS_LIT_NONE, S_CO_9T4, 0, 1, 3, NULL, 0, NULL, false},
+    {CS_HOLD, CS_LIT_NONE, S_CO_9T2, 0, 4, 2, NULL, 0, NULL, false, NULL, 0, NULL},
+    {CS_HOLD, CS_LIT_NONE, S_CO_9T3, 0, 2, 2, NULL, 0, NULL, false, NULL, 0, NULL},
+    {CS_HOLD, CS_LIT_NONE, S_CO_9T4, 0, 1, 3, NULL, 0, NULL, false, NULL, 0, NULL},
     BEETLES(S_CO_9T5, 10),
 };
 
 static const cs_step_t s_l10[] = {
-    {CS_PAGE, CS_LIT_BLACK, S_CO_10P1, 0, 0, 0, NULL, 0, NULL, false},
+    {CS_PAGE, CS_LIT_BLACK, S_CO_10P1, 0, 0, 0, NULL, 0, NULL, false, NULL, 0, NULL},
     PAGE_PIC(S_CO_10P2, CS_PIC_ACC, s_c_sharp),
-    {CS_NAME, CS_LIT_NONE, S_CO_ASK, BLACK_PCS, 0, 5, NULL, 0, NULL, false},
-    {CS_NAME, CS_LIT_NONE, S_CO_ASK, BLACK_PCS, 1, 5, NULL, 0, NULL, false},
-    {CS_NAME, CS_LIT_NONE, S_CO_ASK, BLACK_PCS, 2, 6, NULL, 0, NULL, false},
+    {CS_NAME, CS_LIT_NONE, S_CO_ASK, BLACK_PCS, 0, 5, NULL, 0, NULL, false, NULL, 0, NULL},
+    {CS_NAME, CS_LIT_NONE, S_CO_ASK, BLACK_PCS, 1, 5, NULL, 0, NULL, false, NULL, 0, NULL},
+    {CS_NAME, CS_LIT_NONE, S_CO_ASK, BLACK_PCS, 2, 6, NULL, 0, NULL, false, NULL, 0, NULL},
     BEETLES(S_CO_10T1, 8),
 };
 
@@ -147,6 +148,94 @@ static const cs_step_t s_l12[] = {
     SONG(S_CO_SONG_FOLLOW, "07_happy_birthday.abc", 1, 80),
 };
 
+
+// Phase 3: eighths and rests, both hands, the scale, key signatures, chords
+
+#define RHYTHM(t, pat, n) {.kind = CS_RHYTHM, .text = t, .count = n, .pattern = pat}
+#define PAGE_RHYTHM(t, pat) {.kind = CS_PAGE, .text = t, .pic = CS_PIC_RHYTHM, .pattern = pat}
+#define PAGE_FINGERS(t, s, f) {.kind = CS_PAGE, .lit = CS_LIT_SEQ, .text = t, .seq = s, .pic = CS_PIC_FINGERS, .fingers = f}
+#define PAGE_KEY(t, s, k) {.kind = CS_PAGE, .lit = CS_LIT_SEQ, .text = t, .seq = s, .pic = CS_PIC_KEY, .key_fifths = k}
+#define READ(t, s, k, n) {.kind = CS_SEQ, .text = t, .count = n, .seq = s, .pic = CS_PIC_KEY, .key_fifths = k}
+#define PAGE_CHORDS(t, s) {.kind = CS_PAGE, .lit = CS_LIT_SEQ, .text = t, .seq = s, .pic = CS_PIC_CHORDS}
+#define CHORD(t, s, n) {.kind = CS_CHORD, .text = t, .count = n, .seq = s}
+#define SEP CS_CHORD_SEP
+
+static const cs_step_t s_l14[] = {
+    PAGE_RHYTHM(S_CO_14P1, "x-x-xxx-"),
+    RHYTHM(S_CO_14T1, "x-x-xxx-", 3),
+    RHYTHM(S_CO_14T2, "xxxxx-x-", 3),
+    PAGE_RHYTHM(S_CO_14P2, "x-x-x-r-"),
+    RHYTHM(S_CO_14T3, "x-x-x-r-", 3),
+    RHYTHM(S_CO_14T4, "x-r-xxx-", 3),
+    PAGE_RHYTHM(S_CO_14P3, "x--xx-x-"),
+    RHYTHM(S_CO_14T5, "x--xx-x-", 3),
+    PAGE(S_CO_14P4, CS_LIT_NONE),
+    SONG(S_CO_SONG_TRAIN, "06_jingle_bells.abc", 2, 70),
+};
+
+static const uint8_t s_lh_c_rh_up[] = {48, 60, 62, 64, 65, 67, 0};
+static const uint8_t s_alternate[] = {48, 60, 50, 62, 52, 64, 53, 65, 55, 67, 0};
+
+static const cs_step_t s_l15[] = {
+    PAGE_SEQ(S_CO_15P1, s_lh_c_rh_up),
+    {.kind = CS_HELD, .text = S_CO_15T1, .arg = 48, .count = 2, .seq = s_rh_up},
+    PAGE_SEQ(S_CO_15P2, s_alternate),
+    {.kind = CS_SEQ, .text = S_CO_15T2, .arg = 1, .count = 2, .seq = s_alternate},
+    PAGE_RHYTHM(S_CO_15P3, "x-x-x-x-|x---x---"),
+    RHYTHM(S_CO_15T3, "x-x-x-x-|x---x---", 3),
+    RHYTHM(S_CO_15T4, "x-x-xxx-|x-------", 3),
+};
+
+static const uint8_t s_c_scale_up[] = {60, 62, 64, 65, 67, 69, 71, 72, 0};
+static const uint8_t s_c_scale_down[] = {72, 71, 69, 67, 65, 64, 62, 60, 0};
+static const uint8_t s_c_scale_both[] = {60, 62, 64, 65, 67, 69, 71, 72, 71, 69, 67, 65, 64, 62, 60, 0};
+static const uint8_t s_fingers_up[] = {1, 2, 3, 1, 2, 3, 4, 5};
+static const uint8_t s_fingers_down[] = {5, 4, 3, 2, 1, 3, 2, 1};
+
+static const cs_step_t s_l16[] = {
+    PAGE_FINGERS(S_CO_16P1, s_c_scale_up, s_fingers_up),
+    PAGE(S_CO_16P2, CS_LIT_NONE),
+    {.kind = CS_SEQ, .text = S_CO_16T1, .count = 2, .seq = s_c_scale_up},
+    PAGE_FINGERS(S_CO_16P3, s_c_scale_down, s_fingers_down),
+    {.kind = CS_SEQ, .text = S_CO_16T2, .count = 2, .seq = s_c_scale_down},
+    {.kind = CS_SEQ, .text = S_CO_STEADY, .arg = 1, .count = 2, .seq = s_c_scale_both},
+};
+
+static const uint8_t s_g_scale[] = {67, 69, 71, 72, 74, 76, 78, 79, 0};
+static const uint8_t s_g_tune[] = {67, 71, 74, 72, 71, 69, 66, 67, 0};
+static const uint8_t s_f_scale[] = {65, 67, 69, 70, 72, 74, 76, 77, 0};
+static const uint8_t s_f_tune[] = {65, 69, 72, 70, 69, 67, 70, 69, 65, 0};
+
+static const cs_step_t s_l17[] = {
+    PAGE_KEY(S_CO_17P1, s_g_scale, 1),
+    {.kind = CS_SEQ, .text = S_CO_17T1, .count = 2, .seq = s_g_scale},
+    READ(S_CO_17T2, s_g_tune, 1, 2),
+    PAGE_KEY(S_CO_17P2, s_f_scale, -1),
+    {.kind = CS_SEQ, .text = S_CO_17T3, .count = 2, .seq = s_f_scale},
+    READ(S_CO_17T2, s_f_tune, -1, 2),
+};
+
+static const uint8_t s_chord_c[] = {60, 64, 67, 0};
+static const uint8_t s_chords_fg[] = {65, 69, 72, SEP, 67, 71, 74, 0};
+static const uint8_t s_chords_cfgc[] = {60, 64, 67, SEP, 65, 69, 72, SEP, 67, 71, 74, SEP, 60, 64, 67, 0};
+static const uint8_t s_lh_chord_c[] = {48, 52, 55, 72, 0};
+static const uint8_t s_lh_chords_cgc[] = {48, 52, 55, 72, SEP, 43, 47, 50, 71, SEP, 48, 52, 55, 72, 0};
+
+static const cs_step_t s_l18[] = {
+    PAGE_CHORDS(S_CO_18P1, s_chord_c),
+    CHORD(S_CO_18T1, s_chord_c, 3),
+    PAGE_CHORDS(S_CO_18P2, s_chords_fg),
+    CHORD(S_CO_18T2, s_chords_cfgc, 2),
+    PAGE_SEQ(S_CO_18P3, s_lh_chord_c),
+    CHORD(S_CO_18T3, s_lh_chord_c, 3),
+    CHORD(S_CO_18T4, s_lh_chords_cgc, 2),
+};
+
+static const cs_step_t s_l19[] = {
+    PAGE(S_CO_19P1, CS_LIT_NONE),
+    SONG(S_CO_SONG_FOLLOW_70, "09_fur_elise.abc", 1, 70),
+};
+
 #define LESSON(t, s, exact) {t, s, sizeof(s) / sizeof(s[0]), exact}
 static const cs_lesson_t s_lessons[] = {
     LESSON(S_CO_L1, s_l1, false),
@@ -162,6 +251,12 @@ static const cs_lesson_t s_lessons[] = {
     LESSON(S_CO_L10, s_l10, false),
     LESSON(S_CO_L11, s_l11, false),
     LESSON(S_CO_L12, s_l12, false),
+    LESSON(S_CO_L14, s_l14, false),
+    LESSON(S_CO_L15, s_l15, true),
+    LESSON(S_CO_L16, s_l16, true),
+    LESSON(S_CO_L17, s_l17, true),
+    LESSON(S_CO_L18, s_l18, true),
+    LESSON(S_CO_L19, s_l19, false),
 };
 
 int cs_lesson_count(void)
@@ -255,6 +350,15 @@ static void begin_step(cs_run_t *r, uint32_t now)
     r->detach_down = 0;
     r->beat_t0 = now + CS_BEAT_LEAD_MS;
     r->last_beat = -1;
+    for (int l = 0; l < CS_RH_LANES; l++) {
+        r->rh_next[l] = 0;
+        r->rh_hit[l] = -1;
+    }
+    r->rh_pass = 0;
+    r->rh_clean = true;
+    r->chord_idx = 0;
+    r->chord_got = 0;
+    r->chord_wait = r->n_down > 0;                      // a chord begins with the hand lifted
     ask(r, now);
 }
 
@@ -283,6 +387,14 @@ void cs_start(cs_run_t *r, int lesson, uint32_t seed, uint32_t now)
     begin_step(r, now);
 }
 
+void cs_start_at(cs_run_t *r, int lesson, int step, uint32_t seed, uint32_t now)
+{
+    cs_start(r, lesson, seed, now);
+    int n = cs_lesson(r->lesson)->n_steps;
+    r->step = step < 0 ? 0 : step >= n ? n - 1 : step;
+    begin_step(r, now);
+}
+
 cs_verdict_t cs_next(cs_run_t *r, uint32_t now)
 {
     const cs_step_t *s = cs_step(r);
@@ -301,6 +413,150 @@ static bool steady(const uint32_t *ms, int n)
         if (d > hi) hi = d;
     }
     return n < 3 || hi <= 2 * lo;
+}
+
+// --------------------------------------------------------------------------- rhythm, chords
+
+int cs_rhythm_lanes(const cs_step_t *s, const char *lane[CS_RH_LANES], int len[CS_RH_LANES])
+{
+    const char *p = s && s->pattern ? s->pattern : "";
+    const char *bar = strchr(p, '|');
+    lane[0] = p;
+    len[0] = bar ? (int)(bar - p) : (int)strlen(p);
+    if (!bar) return 1;
+    lane[1] = bar + 1;
+    len[1] = (int)strlen(bar + 1);
+    return 2;
+}
+
+uint32_t cs_rhythm_t0(const cs_run_t *r)
+{
+    return r->beat_t0 + CS_RH_LEAD_BEATS * CS_BEAT_MS;
+}
+
+int cs_rhythm_slot(const cs_run_t *r, uint32_t now)
+{
+    int32_t dt = (int32_t)(now - cs_rhythm_t0(r));
+    return dt < 0 ? -1 : dt / CS_SLOT_MS;
+}
+
+// A slip in this pass: it won't count, and the passes in a row start over
+static void rh_slip(cs_run_t *r)
+{
+    r->rh_clean = false;
+    r->wrong++;
+    r->done = 0;
+}
+
+// The slots whose time is over: a note not tapped is missed; a pass over without a slip
+// counts (the task is done after `count` of them in a row)
+static cs_verdict_t rh_judge(cs_run_t *r, const cs_step_t *s, uint32_t now)
+{
+    const char *lane[CS_RH_LANES];
+    int len[CS_RH_LANES];
+    int n = cs_rhythm_lanes(s, lane, len);
+    if (len[0] <= 0) return CS_IGNORED;
+    uint32_t t0 = cs_rhythm_t0(r);
+    cs_verdict_t v = CS_IGNORED;
+    int judged = INT_MAX;
+    for (int l = 0; l < n; l++) {
+        while ((int32_t)(now - (t0 + (uint32_t)r->rh_next[l] * CS_SLOT_MS)) > CS_RH_TOL_MS) {
+            int k = r->rh_next[l];
+            if (lane[l][k % len[l]] == 'x' && r->rh_hit[l] != k) {
+                rh_slip(r);
+                v = CS_MISSED;
+            }
+            r->rh_next[l]++;
+        }
+        int passes = r->rh_next[l] / len[l];
+        if (passes < judged) judged = passes;
+    }
+    while (r->rh_pass < judged) {
+        r->rh_pass++;
+        if (r->rh_clean) {
+            if (++r->done >= s->count) return advance(r, now);
+            if (v == CS_IGNORED) v = CS_RIGHT;
+        }
+        r->rh_clean = true;
+    }
+    return v;
+}
+
+static cs_verdict_t rh_tap(cs_run_t *r, const cs_step_t *s, uint8_t pitch, uint32_t now)
+{
+    cs_verdict_t v = rh_judge(r, s, now);
+    if (v == CS_STEP_DONE || v == CS_LESSON_DONE) return v;
+    int32_t dt = (int32_t)(now - cs_rhythm_t0(r));
+    if (dt < -CS_RH_TOL_MS) return v;                   // the bar to listen to: no matter
+    const char *lane[CS_RH_LANES];
+    int len[CS_RH_LANES];
+    int n = cs_rhythm_lanes(s, lane, len);
+    int l = n == 2 && pitch < 60 ? 1 : 0;               // two hands: the left under middle C
+    int k = (dt + CS_SLOT_MS / 2) / CS_SLOT_MS;
+    int32_t err = dt - k * CS_SLOT_MS;
+    if (err < 0) err = -err;
+    if (err > CS_RH_TOL_MS) {
+        rh_slip(r);
+        return CS_WRONG;                                // between the slots
+    }
+    int at = k % len[l];
+    while (at > 0 && lane[l][at] == '-') at--;          // a note or a rest going on: which
+    char c = lane[l][k % len[l]] == 'x' ? 'x' : lane[l][at] == 'r' ? 'r' : '-';
+    if (c == 'x') {
+        r->rh_hit[l] = k;                               // (twice on one slot: still the one)
+        return v;
+    }
+    rh_slip(r);
+    return c == 'r' ? CS_ON_REST : CS_WRONG;            // a rest, or while a note goes on
+}
+
+int cs_chord_count(const cs_step_t *s)
+{
+    if (!s || !s->seq || !s->seq[0]) return 0;
+    int n = 1;
+    for (int i = 0; s->seq[i]; i++) n += s->seq[i] == CS_CHORD_SEP;
+    return n;
+}
+
+int cs_chord_keys(const cs_step_t *s, int idx, uint8_t keys[CS_CHORD_MAX])
+{
+    int n = 0, at = 0;
+    for (int i = 0; s && s->seq && s->seq[i]; i++) {
+        if (s->seq[i] == CS_CHORD_SEP) at++;
+        else if (at == idx && n < CS_CHORD_MAX) keys[n++] = s->seq[i];
+    }
+    return n;
+}
+
+static cs_verdict_t chord_key(cs_run_t *r, const cs_step_t *s, uint8_t pitch, uint32_t now, bool first_down)
+{
+    if (r->chord_wait && first_down) r->chord_wait = false;   // the hand was lifted: the next chord
+    if (r->chord_wait) return CS_IGNORED;
+    uint8_t keys[CS_CHORD_MAX];
+    int n = cs_chord_keys(s, r->chord_idx, keys), at = -1;
+    for (int i = 0; i < n; i++) {
+        if (keys[i] == pitch) at = i;
+    }
+    if (at < 0) {
+        r->wrong++;
+        r->chord_got = 0;
+        r->chord_wait = true;
+        return CS_WRONG;
+    }
+    if (!r->chord_got) r->chord_t0 = now;
+    if (now - r->chord_t0 > CS_CHORD_MS) {
+        r->wrong++;
+        r->chord_got = 0;
+        r->chord_wait = true;
+        return CS_SPREAD;
+    }
+    r->chord_got |= (uint8_t)(1u << at);
+    if (r->chord_got != (uint8_t)((1u << n) - 1)) return CS_IGNORED;
+    r->chord_got = 0;
+    r->chord_wait = true;
+    if (++r->chord_idx < cs_chord_count(s)) return CS_RIGHT;
+    r->chord_idx = 0;
+    return count_right(r, now);
 }
 
 cs_verdict_t cs_key(cs_run_t *r, uint8_t pitch, uint32_t now)
@@ -322,9 +578,33 @@ static bool even(const uint8_t *vel, int n)
 cs_verdict_t cs_key_vel(cs_run_t *r, uint8_t pitch, uint8_t velocity, uint32_t now)
 {
     const cs_step_t *s = cs_step(r);
+    bool first_down = r->n_down == 0;
+    r->n_down++;
     if (!s) return CS_IGNORED;
     int pc = pitch % 12;
     switch (s->kind) {
+    case CS_RHYTHM:
+        return rh_tap(r, s, pitch, now);
+    case CS_CHORD:
+        return chord_key(r, s, pitch, now, first_down);
+    case CS_HELD:
+        if (pitch == s->arg) {
+            r->holding = true;
+            return CS_IGNORED;
+        }
+        if (!r->holding) {
+            r->wrong++;
+            r->seq_pos = 0;
+            return CS_LET_GO;
+        }
+        if (pitch != s->seq[r->seq_pos]) {
+            r->wrong++;
+            r->seq_pos = 0;
+            return CS_WRONG;
+        }
+        if (s->seq[++r->seq_pos]) return CS_RIGHT;
+        r->seq_pos = 0;
+        return count_right(r, now);
     case CS_GROUP:
         if (cs_group_of(pitch) == s->arg) return count_right(r, now);
         r->wrong++;
@@ -460,7 +740,15 @@ static cs_verdict_t judge_hold(cs_run_t *r, uint32_t held, uint32_t now)
 cs_verdict_t cs_release(cs_run_t *r, uint8_t pitch, uint32_t now)
 {
     const cs_step_t *s = cs_step(r);
+    if (r->n_down > 0) r->n_down--;
     if (s && s->kind == CS_DETACH && pitch == r->detach_down) r->detach_down = 0;
+    if (s && s->kind == CS_HELD && pitch == s->arg && r->holding) {
+        r->holding = false;
+        if (!r->seq_pos) return CS_IGNORED;
+        r->wrong++;
+        r->seq_pos = 0;                                 // let go in the middle: that run again
+        return CS_LET_GO;
+    }
     if (!s || s->kind != CS_HOLD || !r->holding || pitch != r->hold_pitch) return CS_IGNORED;
     return judge_hold(r, now - r->hold_ms, now);
 }
@@ -468,6 +756,7 @@ cs_verdict_t cs_release(cs_run_t *r, uint8_t pitch, uint32_t now)
 cs_verdict_t cs_tick(cs_run_t *r, uint32_t now)
 {
     const cs_step_t *s = cs_step(r);
+    if (s && s->kind == CS_RHYTHM) return rh_judge(r, s, now);
     if (!s || s->kind != CS_HOLD || !r->holding) return CS_IGNORED;
     uint32_t want = cs_hold_want_ms(r), held = now - r->hold_ms;
     if (held <= want + cs_hold_tolerance(want) + CS_BEAT_MS) return CS_IGNORED;
@@ -526,6 +815,16 @@ void cs_lit_keys(const cs_run_t *r, bool hint, uint8_t lit[128])
         case CS_SEQ: mode = CS_LIT_KEY; key = s->seq[r->seq_pos]; break;   // the next one
         case CS_DETACH: mode = CS_LIT_PCS; pcs = (uint16_t)PC(s->seq[r->seq_pos] % 12); break;
         case CS_EVEN: mode = CS_LIT_PCS; pcs = (uint16_t)PC(s->arg); break;
+        case CS_HELD:
+            lit[s->arg] = 1;                            // the key held, and the next one
+            lit[s->seq[r->seq_pos] & 0x7F] = 1;
+            return;
+        case CS_CHORD: {
+            uint8_t keys[CS_CHORD_MAX];
+            int n = cs_chord_keys(s, r->chord_idx, keys);
+            for (int i = 0; i < n; i++) lit[keys[i] & 0x7F] = 1;
+            return;
+        }
         default: return;
         }
     }
@@ -548,6 +847,8 @@ void cs_lit_keys(const cs_run_t *r, bool hint, uint8_t lit[128])
         if (sharp >= 0) lit[sharp] = CS_LIT_VARIANT;
     }
     if (mode == CS_LIT_SEQ && seq) {
-        for (int i = 0; seq[i]; i++) lit[seq[i]] = 1;
+        for (int i = 0; seq[i]; i++) {
+            if (seq[i] < 128) lit[seq[i]] = 1;          // (not a chord's separator)
+        }
     }
 }

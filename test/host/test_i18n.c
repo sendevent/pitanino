@@ -185,6 +185,7 @@ static const struct {
     {S_MISSED_N, "%lu"},
     {S_SPL_STARTS_IN, "%d"},
     {S_CO_LESSON_N, "%d"},
+    {S_CO_TODAY, "%s"},
     {S_CO_LEG_HERE, "%s"},
     {S_CO_LEG_TWINS, "%s"},
     {S_CO_LEG_FLAT, "%s"},
