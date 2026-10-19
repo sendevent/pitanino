@@ -31,35 +31,30 @@ static const char *TAG = "MAIN";
 QueueHandle_t g_midi_queue;
 app_state_t g_state;
 
-// The start-up jingle: the opening of Orff's "O Fortuna" (Carmina Burana), fff, as in
-// the piano score (Heumann's arrangement, bars 1-2: "O For-tu-na, ve-lut lu-na"): the
-// bass D, C, B-flat; the left hand's F-A, E-A, D-A; the right hand's accented seconds
-// D-E, C-F, C-D, B-flat-D. Then a D minor chord. A bit faster than the score's
-// quarter = 60, so it fits the start-up check (the speakers prove themselves there)
+// The start-up jingle: the riff of the White Stripes' "Seven Nation Army", low and in
+// octaves like the guitar's octave pedal, at about 124 BPM:
+//   E. E G. E. D | C - B -  |  E. E G. E. D | C D C B -
+// Heard while the start-up check runs, so the speakers prove themselves even without a
+// keyboard
 typedef struct {
     uint16_t on_ms, off_ms;
     uint8_t note, vel;
 } jingle_note_t;
 
-#define J_Q 500                                   // ms per quarter (the score: pesante, 60-80)
-#define J_ON(b) ((b) * J_Q)
-#define J_OFF(b) ((b) * J_Q - 20)
-// Two notes from beat `on` to beat `off`
-#define J2(on, off, a, b, v) {J_ON(on), J_OFF(off), a, v}, {J_ON(on), J_OFF(off), b, v}
-// One bar from beat o: bass in octaves; left-hand thirds/fourths; right-hand seconds
-#define J_BAR(o) \
-    J2((o) + 0, (o) + 2, 38, 50, 118),  J2((o) + 1, (o) + 3, 65, 69, 105), J2((o) + 1, (o) + 3, 74, 76, 112), \
-    J2((o) + 2, (o) + 4, 36, 48, 118),  J2((o) + 3, (o) + 5, 64, 69, 105), J2((o) + 3, (o) + 4, 72, 77, 112), \
-    J2((o) + 4, (o) + 6, 34, 46, 118),  J2((o) + 4, (o) + 5, 72, 74, 112), \
-    J2((o) + 5, (o) + 6, 62, 69, 105),  J2((o) + 5, (o) + 6, 70, 74, 112)
+#define J_U 120                                   // ms per sixteenth
+// One riff note (E3 = 52...) with the octave below, from sixteenth `at` for `len`
+#define J_NOTE(at, len, n) {(at) * J_U, ((at) + (len)) * J_U - 30, n, 105}, \
+                           {(at) * J_U, ((at) + (len)) * J_U - 30, (uint8_t)((n) - 12), 115}
+#define J_TWO_BARS(o) J_NOTE((o) + 0, 6, 52), J_NOTE((o) + 6, 2, 52), J_NOTE((o) + 8, 3, 55), \
+                      J_NOTE((o) + 11, 3, 52), J_NOTE((o) + 14, 2, 50)
 
 static const jingle_note_t s_jingle[] = {
-    J_BAR(0),                                     // O For-tu-na
-    J_BAR(6),                                     // ve-lut lu-na
-    J2(12, 15, 38, 50, 115), J2(12, 15, 65, 69, 100), {J_ON(12), J_OFF(15), 74, 100},   // D minor
+    J_TWO_BARS(0), J_NOTE(16, 8, 48), J_NOTE(24, 8, 47),                         // ... C   B
+    J_TWO_BARS(32), J_NOTE(48, 4, 48), J_NOTE(52, 2, 50), J_NOTE(54, 2, 48),     // ... C D C
+    J_NOTE(56, 8, 47),                                                            // B
 };
 #define JINGLE_N (int)(sizeof(s_jingle) / sizeof(s_jingle[0]))
-#define JINGLE_MS (15 * J_Q)
+#define JINGLE_MS (64 * J_U)
 
 static void jingle_task(void *arg)
 {
