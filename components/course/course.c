@@ -19,6 +19,7 @@ static const uint8_t s_mid_cde[] = {60, 62, 64, 0};
 #define PAGE(t, l) {CS_PAGE, l, t, 0, 0, 0, NULL}
 #define PAGE_PCS(t, p) {CS_PAGE, CS_LIT_PCS, t, p, 0, 0, NULL}
 #define PAGE_SEQ(t, s) {CS_PAGE, CS_LIT_SEQ, t, 0, 0, 0, s}
+#define MEET(t, key) {CS_MEET, CS_LIT_MEET, t, 0, key, 0, NULL}
 
 static const cs_step_t s_l1[] = {
     PAGE(S_CO_1P1, CS_LIT_BLACK),
@@ -30,14 +31,19 @@ static const cs_step_t s_l1[] = {
 
 static const cs_step_t s_l2[] = {
     PAGE_PCS(S_CO_2P1, WHITE_PCS),
-    PAGE_PCS(S_CO_2P2, PC(0)),
+    MEET(S_CO_2P2, 60),
     {CS_NAME, CS_LIT_NONE, S_CO_2T1, PC(0), 0, 3, NULL},
-    PAGE_PCS(S_CO_2P3, PC(2) | PC(4)),
+    MEET(S_CO_MEET_D, 62),
+    MEET(S_CO_MEET_E, 64),
     {CS_NAME, CS_LIT_NONE, S_CO_ASK, PC(0) | PC(2) | PC(4), 0, 6, NULL},
 };
 
 static const cs_step_t s_l3[] = {
     PAGE_PCS(S_CO_3P1, PC(5) | PC(7) | PC(9) | PC(11)),
+    MEET(S_CO_MEET_F, 65),
+    MEET(S_CO_MEET_G, 67),
+    MEET(S_CO_MEET_A, 69),
+    MEET(S_CO_MEET_B, 71),
     {CS_NAME, CS_LIT_NONE, S_CO_ASK, PC(5) | PC(7) | PC(9) | PC(11), 0, 6, NULL},
     PAGE_PCS(S_CO_3P2, WHITE_PCS),
     {CS_NAME, CS_LIT_NONE, S_CO_ASK, WHITE_PCS, 0, 10, NULL},
@@ -100,6 +106,12 @@ static uint32_t next_rand(cs_run_t *r)
 {
     r->rng = r->rng * 1664525u + 1013904223u;
     return r->rng >> 8;
+}
+
+void cs_variants(int pitch, int *flat, int *sharp)
+{
+    *flat = pitch > 0 && cs_group_of(pitch - 1) ? pitch - 1 : -1;
+    *sharp = pitch < 127 && cs_group_of(pitch + 1) ? pitch + 1 : -1;
 }
 
 int cs_group_of(int pitch)
@@ -186,7 +198,7 @@ void cs_start(cs_run_t *r, int lesson, uint32_t seed, uint32_t now)
 cs_verdict_t cs_next(cs_run_t *r, uint32_t now)
 {
     const cs_step_t *s = cs_step(r);
-    if (!s || s->kind != CS_PAGE) return CS_IGNORED;
+    if (!s || (s->kind != CS_PAGE && s->kind != CS_MEET)) return CS_IGNORED;
     return advance(r, now);
 }
 
@@ -231,6 +243,9 @@ cs_verdict_t cs_key(cs_run_t *r, uint8_t pitch, uint32_t now)
         if (pitch == s->arg) return count_right(r, now);
         r->wrong++;
         return CS_WRONG;
+    case CS_MEET:
+        // The note met, anywhere: on; another key just sounds (the screen names it)
+        return pc == s->arg % 12 ? advance(r, now) : CS_IGNORED;
     case CS_SEQ: {
         if (pitch != s->seq[r->seq_pos]) {
             r->wrong++;
@@ -275,7 +290,7 @@ void cs_lit_keys(const cs_run_t *r, bool hint, uint8_t lit[128])
     uint16_t pcs = s->pcs;
     const uint8_t *seq = s->seq;
     int key = s->arg;
-    if (s->kind != CS_PAGE) {
+    if (s->kind != CS_PAGE && s->kind != CS_MEET) {
         if (!hint) return;
         // The answer, as a page would show it
         switch (s->kind) {
@@ -295,8 +310,15 @@ void cs_lit_keys(const cs_run_t *r, bool hint, uint8_t lit[128])
         case CS_LIT_GROUP3: lit[p] = cs_group_of(p) == 3; break;
         case CS_LIT_PCS: lit[p] = (pcs >> pc) & 1; break;
         case CS_LIT_KEY: lit[p] = p == key; break;
+        case CS_LIT_MEET: lit[p] = p == key ? CS_LIT_MAIN : pc == key % 12 ? CS_LIT_TWIN : 0; break;
         default: break;
         }
+    }
+    if (mode == CS_LIT_MEET) {
+        int flat, sharp;
+        cs_variants(key, &flat, &sharp);
+        if (flat >= 0) lit[flat] = CS_LIT_VARIANT;
+        if (sharp >= 0) lit[sharp] = CS_LIT_VARIANT;
     }
     if (mode == CS_LIT_SEQ && seq) {
         for (int i = 0; seq[i]; i++) lit[seq[i]] = 1;

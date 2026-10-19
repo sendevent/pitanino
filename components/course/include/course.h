@@ -19,6 +19,9 @@ typedef enum {
     CS_KEY,                 // press exactly the key `arg` (MIDI)
     CS_EAR,                 // two notes sound: is the second higher or lower?
     CS_SEQ,                 // play `seq` in order (exact keys); `arg` 1: steadily too
+    CS_MEET,                // a note met: the key `arg` (MIDI) lit, its other octaves and its
+                            // sharp / flat (the black keys beside it); that note (any octave)
+                            // or a tap goes on
 } cs_kind_t;
 
 // Which keys a page lights up
@@ -30,7 +33,14 @@ typedef enum {
     CS_LIT_PCS,             // every key of the pitch classes in `pcs`
     CS_LIT_SEQ,             // the keys of `seq`
     CS_LIT_KEY,             // the key `arg`
+    CS_LIT_MEET,            // a note met (CS_MEET): see cs_lit_keys
 } cs_lit_t;
+
+// cs_lit_keys' values: a lit key is CS_LIT_MAIN, but a note met also lights its other
+// octaves (fainter) and its sharp / flat beside it
+#define CS_LIT_MAIN     1
+#define CS_LIT_TWIN     2
+#define CS_LIT_VARIANT  3
 
 typedef struct {
     uint8_t kind;           // cs_kind_t
@@ -81,7 +91,7 @@ typedef struct {
 
 void cs_start(cs_run_t *r, int lesson, uint32_t seed, uint32_t now);
 const cs_step_t *cs_step(const cs_run_t *r);
-// A page: on to the next step (CS_STEP_DONE / CS_LESSON_DONE); a task: ignored
+// A page (or a note met): on to the next step (CS_STEP_DONE / CS_LESSON_DONE); a task: ignored
 cs_verdict_t cs_next(cs_run_t *r, uint32_t now);
 // A key pressed (MIDI, the keyboard's shift undone)
 cs_verdict_t cs_key(cs_run_t *r, uint8_t pitch, uint32_t now);
@@ -93,6 +103,10 @@ void cs_ear_notes(const cs_run_t *r, uint8_t *first, uint8_t *second);
 // The keys to light (1 = lit, by MIDI note) for this step: a page's keys; a task's
 // answer once `hint` is set (after a while, or a wrong key)
 void cs_lit_keys(const cs_run_t *r, bool hint, uint8_t lit[128]);
+
+// A note's sharp and flat: the black keys just right and left of a white key (-1: a
+// white key there)
+void cs_variants(int pitch, int *flat, int *sharp);
 
 // The black keys' groups: 2 or 3 for a black key's pitch class, 0 for a white one
 int cs_group_of(int pitch);

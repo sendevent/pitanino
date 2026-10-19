@@ -4,10 +4,10 @@
 #include "course.h"
 #include "tests.h"
 
-// Pages are skipped until a task (or the end) comes
+// Pages (and notes met) are skipped until a task (or the end) comes
 static void skip_pages(cs_run_t *r, uint32_t *t)
 {
-    while (cs_step(r) && cs_step(r)->kind == CS_PAGE) cs_next(r, (*t)++);
+    while (cs_step(r) && (cs_step(r)->kind == CS_PAGE || cs_step(r)->kind == CS_MEET)) cs_next(r, (*t)++);
 }
 
 static void test_lessons(void)
@@ -19,7 +19,7 @@ static void test_lessons(void)
         TEST_ASSERT_EQUAL(CS_PAGE, l->steps[0].kind);           // each starts by explaining
         for (int k = 0; k < l->n_steps; k++) {
             const cs_step_t *s = &l->steps[k];
-            if (s->kind != CS_PAGE) TEST_ASSERT_TRUE(s->count > 0);
+            if (s->kind != CS_PAGE && s->kind != CS_MEET) TEST_ASSERT_TRUE(s->count > 0);
             if (s->kind == CS_SEQ) TEST_ASSERT_NOT_NULL(s->seq);
             // Exact keys only where the keyboard's shift is asked first
             if (s->kind == CS_KEY || s->kind == CS_SEQ) TEST_ASSERT_TRUE(l->exact_keys);
@@ -161,6 +161,60 @@ static void test_sequences(void)
     TEST_ASSERT_EQUAL(CS_LESSON_DONE, v);
 }
 
+// Each white note is met once, in lessons 2 and 3, at its key above middle C
+static void test_meet(void)
+{
+    uint16_t met = 0;
+    for (int i = 0; i < cs_lesson_count(); i++) {
+        const cs_lesson_t *l = cs_lesson(i);
+        for (int k = 0; k < l->n_steps; k++) {
+            if (l->steps[k].kind != CS_MEET) continue;
+            TEST_ASSERT_TRUE(i == 1 || i == 2);
+            TEST_ASSERT_TRUE(l->steps[k].arg >= 60 && l->steps[k].arg < 72);
+            TEST_ASSERT_EQUAL_INT(0, cs_group_of(l->steps[k].arg));
+            met |= (uint16_t)(1u << (l->steps[k].arg % 12));
+        }
+    }
+    TEST_ASSERT_EQUAL_HEX16(0xAB5, met);                        // C D E F G A B
+
+    cs_run_t r;
+    uint8_t lit[128];
+    uint32_t t = 0;
+    cs_start(&r, 1, 1, t);
+    cs_next(&r, t++);
+    TEST_ASSERT_EQUAL(CS_MEET, cs_step(&r)->kind);              // C
+    cs_lit_keys(&r, false, lit);
+    TEST_ASSERT_EQUAL_UINT8(CS_LIT_MAIN, lit[60]);
+    TEST_ASSERT_EQUAL_UINT8(CS_LIT_TWIN, lit[48]);
+    TEST_ASSERT_EQUAL_UINT8(CS_LIT_TWIN, lit[84]);
+    TEST_ASSERT_EQUAL_UINT8(CS_LIT_VARIANT, lit[61]);           // C#: just right
+    TEST_ASSERT_EQUAL_UINT8(0, lit[59]);                        // B: white, no flat
+    TEST_ASSERT_EQUAL_UINT8(0, lit[73]);                        // C# elsewhere: not lit
+    TEST_ASSERT_EQUAL_UINT8(0, lit[62]);
+    // Other keys just sound; the note met, in any octave, goes on
+    TEST_ASSERT_EQUAL(CS_IGNORED, cs_key(&r, 61, t));
+    TEST_ASSERT_EQUAL(CS_IGNORED, cs_key(&r, 64, t));
+    TEST_ASSERT_EQUAL(CS_MEET, cs_step(&r)->kind);
+    TEST_ASSERT_EQUAL(CS_STEP_DONE, cs_key(&r, 72, t));
+    TEST_ASSERT_EQUAL(CS_NAME, cs_step(&r)->kind);
+    TEST_ASSERT_EQUAL_INT(0, r.wrong);
+    skip_pages(&r, &t);
+    for (int i = 0; i < 3; i++) cs_key(&r, (uint8_t)(48 + r.asked), t);
+    TEST_ASSERT_EQUAL(CS_MEET, cs_step(&r)->kind);              // D: both sides
+    cs_lit_keys(&r, false, lit);
+    TEST_ASSERT_EQUAL_UINT8(CS_LIT_VARIANT, lit[61]);
+    TEST_ASSERT_EQUAL_UINT8(CS_LIT_VARIANT, lit[63]);
+    TEST_ASSERT_EQUAL(CS_STEP_DONE, cs_next(&r, t));            // a tap goes on too
+
+    int flat, sharp;
+    cs_variants(64, &flat, &sharp);                             // E: a flat only
+    TEST_ASSERT_EQUAL_INT(63, flat);
+    TEST_ASSERT_EQUAL_INT(-1, sharp);
+    cs_variants(65, &flat, &sharp);                             // F: a sharp only
+    TEST_ASSERT_EQUAL_INT(-1, flat);
+    TEST_ASSERT_EQUAL_INT(66, sharp);
+}
+
 static void test_pages_light(void)
 {
     cs_run_t r;
@@ -185,5 +239,6 @@ void run_course_tests(void)
     RUN_TEST(test_every_octave);
     RUN_TEST(test_ear);
     RUN_TEST(test_sequences);
+    RUN_TEST(test_meet);
     RUN_TEST(test_pages_light);
 }

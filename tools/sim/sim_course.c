@@ -35,6 +35,20 @@ void sim_course(const char *tag)
     show_step();
     after(cs_key(&s_run, (uint8_t)(60 + (s_run.asked + 1) % 12), 2));
     shot(tag, "5_name_wrong");
+    start_lesson(1);                                    // a note met: D, both its variants
+    cs_next(&s_run, 1);
+    cs_next(&s_run, 1);
+    while (cs_step(&s_run)->kind != CS_MEET) cs_key(&s_run, (uint8_t)(60 + s_run.asked), 1);
+    show_step();
+    s_down[64] = true;
+    feedback("That's E", COL_LILAC);
+    update_keys();
+    shot(tag, "5b_meet");
+    s_down[64] = false;
+    start_lesson(2);                                    // B: a flat only
+    while (cs_step(&s_run)->kind != CS_MEET || cs_step(&s_run)->arg != 71) cs_next(&s_run, 1);
+    show_step();
+    shot(tag, "5c_meet_b");
     start_lesson(3);                                    // octaves: the higher / lower question
     while (cs_step(&s_run)->kind != CS_EAR) {
         if (cs_step(&s_run)->kind == CS_PAGE) cs_next(&s_run, 1);

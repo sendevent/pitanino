@@ -38,9 +38,10 @@ static int s_learner;
 static status_bar_t s_bar;
 static keystrip_t s_keys;
 static bottom_bar_t s_bottom;
-static lv_obj_t *s_text, *s_asked, *s_feedback, *s_dots, *s_ear_row;
+static lv_obj_t *s_text, *s_asked, *s_feedback, *s_dots, *s_ear_row, *s_legend;
 static uint32_t s_feedback_ms;
 static bool s_hint;                    // the answer is lit (a wrong key, or it took a while)
+static bool s_paging;                  // on from a page (a tap): no "Right!"
 static bool s_down[128], s_wrong[128];
 static int s_shown_step = -1;
 // The higher/lower notes: when they were started, which have sounded
@@ -133,9 +134,29 @@ static void clean(void)
 {
     lv_obj_clean(s_scr);
     gui_modal_end();
-    s_text = s_asked = s_feedback = s_dots = s_ear_row = NULL;
+    s_text = s_asked = s_feedback = s_dots = s_ear_row = s_legend = NULL;
     s_bar.bar = NULL;
     memset(&s_keys, 0, sizeof(s_keys));
+}
+
+// A black key as a flat ("Db"), as the setting says
+static void flat_name(int pitch, char *out, size_t len)
+{
+    static const char flats[12][3] = {"", "Db", "", "Eb", "", "", "Gb", "", "Ab", "", "Bb", ""};
+    i18n_note_name(flats[pitch % 12], theme_solfege(), false, true, out, len);
+}
+
+// A key's name; a black key both ways ("C# / Db")
+static void key_name(int pitch, char *out, size_t len)
+{
+    const char *sharp = theme_note_letter(pitch % 12);
+    if (cs_group_of(pitch) == 0) {
+        snprintf(out, len, "%s", sharp);
+        return;
+    }
+    char flat[12];
+    flat_name(pitch, flat, sizeof(flat));
+    snprintf(out, len, "%s / %s", sharp, flat);
 }
 
 static void show_who(void)
@@ -216,7 +237,9 @@ static void update_keys(void)
     } else if (s_state == ST_LESSON) {
         cs_lit_keys(&s_run, s_hint, lit);
         for (int p = 0; p < 128; p++) {
-            if (lit[p]) st[p] = KEY_NEXT;
+            if (lit[p] == CS_LIT_MAIN) st[p] = KEY_NEXT;
+            else if (lit[p] == CS_LIT_TWIN) st[p] = KEY_SOON;
+            else if (lit[p] == CS_LIT_VARIANT) st[p] = KEY_OTHER;
         }
     }
     for (int p = 0; p < 128; p++) {
@@ -265,6 +288,42 @@ static void ear_frame(uint32_t now)
     }
 }
 
+// A note met: what its lit keys are (as coloured on the strip)
+static void legend_row(lv_color_t col, i18n_str_t fmt, const char *name)
+{
+    lv_obj_t *row = theme_box(s_legend);
+    lv_obj_set_size(row, 296, 18);
+    theme_rect(row, 0, 3, 12, 12, col, 3);
+    char t[80];
+    snprintf(t, sizeof(t), tr(fmt), name);
+    lv_obj_t *l = theme_label(row, FONT_14, COL_TEXT, t);
+    lv_obj_set_pos(l, 20, 0);
+}
+
+static void show_legend(const cs_step_t *s)
+{
+    lv_obj_clean(s_legend);
+    if (s->kind != CS_MEET) {
+        lv_obj_add_flag(s_legend, LV_OBJ_FLAG_HIDDEN);
+        return;
+    }
+    lv_obj_remove_flag(s_legend, LV_OBJ_FLAG_HIDDEN);
+    char name[24];
+    key_name(s->arg, name, sizeof(name));
+    legend_row(COL_SKY, S_CO_LEG_HERE, name);
+    legend_row(lv_color_mix(COL_SKY, COL_KEY_WHITE, 80), S_CO_LEG_TWINS, name);
+    int flat, sharp;
+    cs_variants(s->arg, &flat, &sharp);
+    if (flat >= 0) {
+        flat_name(flat, name, sizeof(name));
+        legend_row(COL_LILAC, S_CO_LEG_FLAT, name);
+    }
+    if (sharp >= 0) {
+        snprintf(name, sizeof(name), "%s", theme_note_letter(sharp % 12));
+        legend_row(COL_LILAC, S_CO_LEG_SHARP, name);
+    }
+}
+
 // The page or the task as it is now: its text, the name asked, the dots, the buttons
 static void show_step(void)
 {
@@ -274,9 +333,10 @@ static void show_step(void)
     char buf[320];
     co_text(s->text, buf, sizeof(buf));
     theme_set_text(s_text, buf);
-    bool page = s->kind == CS_PAGE;
+    bool page = s->kind == CS_PAGE || s->kind == CS_MEET;
     theme_set_text_color(s_text, page ? COL_TEXT : COL_COURSE);
-    theme_set_text(s_bottom.right, page ? tr(S_CO_GO_ON) : "");
+    theme_set_text(s_bottom.right, s->kind == CS_MEET ? tr(S_CO_MEET_GO) : page ? tr(S_CO_GO_ON) : "");
+    show_legend(s);
 
     if (s->kind == CS_NAME) {
         theme_set_text(lv_obj_get_child(s_asked, 0), theme_note_letter(s_run.asked));
@@ -319,7 +379,7 @@ static void after(cs_verdict_t v)
         break;
     case CS_STEP_DONE:
         s_hint = false;
-        if (cs_step(&s_run) && cs_step(&s_run)->kind != CS_PAGE) feedback(tr(S_CO_RIGHT), COL_TEAL);
+        if (!s_paging && cs_step(&s_run) && cs_step(&s_run)->kind != CS_PAGE) feedback(tr(S_CO_RIGHT), COL_TEAL);
         break;
     case CS_LESSON_DONE:
         lesson_done();
@@ -332,9 +392,17 @@ static void after(cs_verdict_t v)
     if (s && s->kind == CS_EAR && (v == CS_RIGHT || v == CS_STEP_DONE)) ear_play();
 }
 
+// A page read (a tap, a key, Enter): on
+static void go_on(void)
+{
+    s_paging = true;
+    after(cs_next(&s_run, gui_now_ms()));
+    s_paging = false;
+}
+
 static void page_clicked(lv_event_t *e)
 {
-    if (s_state == ST_LESSON) after(cs_next(&s_run, gui_now_ms()));
+    if (s_state == ST_LESSON) go_on();
 }
 
 static void lower_clicked(lv_event_t *e)
@@ -408,6 +476,14 @@ static void build_lesson(void)
     ear_button(s_ear_row, t, COL_SURFACE2, higher_clicked);
     lv_obj_set_width(lv_obj_get_child(s_ear_row, 1), 50);
     lv_obj_add_flag(s_ear_row, LV_OBJ_FLAG_HIDDEN);
+
+    // A note met: what the lit keys are
+    s_legend = theme_box(area);
+    lv_obj_set_size(s_legend, 296, 80);
+    lv_obj_set_pos(s_legend, 12, 48);
+    lv_obj_set_flex_flow(s_legend, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_pad_row(s_legend, 2, 0);
+    lv_obj_add_flag(s_legend, LV_OBJ_FLAG_HIDDEN);
 
     s_dots = theme_box(area);
     lv_obj_set_size(s_dots, 300, 12);
@@ -532,10 +608,26 @@ static void midi(uint8_t status, uint8_t d1, uint8_t d2, uint32_t t)
     if (cs_lesson(s_run.lesson)->exact_keys) g_state.key_offset = uu_offset_follow(g_state.key_offset, d1);
     const cs_step_t *s = cs_step(&s_run);
     if (s && s->kind == CS_PAGE) {
-        after(cs_next(&s_run, gui_now_ms()));
+        go_on();
         return;
     }
     s_down[d1] = true;
+    if (s && s->kind == CS_MEET) {
+        cs_verdict_t v = cs_key(&s_run, d1, gui_now_ms());
+        if (v == CS_IGNORED) {
+            // Another key: its name, to explore
+            char name[24], t[40];
+            key_name(d1, name, sizeof(name));
+            snprintf(t, sizeof(t), tr(S_CO_THAT_IS), name);
+            feedback(t, COL_LILAC);
+            update_keys();
+            return;
+        }
+        after(v);
+        if (v == CS_STEP_DONE) feedback(tr(S_CO_RIGHT), COL_TEAL);   // the note itself
+        update_keys();
+        return;
+    }
     cs_verdict_t v = cs_key(&s_run, d1, gui_now_ms());
     s_wrong[d1] = v == CS_WRONG;
     after(v);
@@ -550,8 +642,8 @@ static bool key(uint32_t k)
             show_map();
             return true;
         }
-        if (s && s->kind == CS_PAGE && (k == LV_KEY_ENTER || k == LV_KEY_RIGHT)) {
-            after(cs_next(&s_run, gui_now_ms()));
+        if (s && (s->kind == CS_PAGE || s->kind == CS_MEET) && (k == LV_KEY_ENTER || k == LV_KEY_RIGHT)) {
+            go_on();
             return true;
         }
         if (s && s->kind == CS_EAR) {
@@ -584,7 +676,7 @@ static void frame(uint32_t now)
     ear_frame(now);
     // A task taking a while: its answer lights up
     const cs_step_t *s = cs_step(&s_run);
-    if (s && s->kind != CS_PAGE && s->kind != CS_EAR && !s_hint && now - s_run.task_ms > HINT_MS) {
+    if (s && s->kind != CS_PAGE && s->kind != CS_MEET && s->kind != CS_EAR && !s_hint && now - s_run.task_ms > HINT_MS) {
         s_hint = true;
         update_keys();
     }
@@ -602,7 +694,7 @@ static void leave(void)
 {
     g_state.key_offset = 0;                             // elsewhere the keyboard is as it is
     s_scr = NULL;
-    s_text = s_asked = s_feedback = s_dots = s_ear_row = NULL;
+    s_text = s_asked = s_feedback = s_dots = s_ear_row = s_legend = NULL;
     s_bar.bar = NULL;
     memset(&s_keys, 0, sizeof(s_keys));
     s_ear_ms = 0;
