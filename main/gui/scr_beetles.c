@@ -451,7 +451,7 @@ static void where_text(const bt_note_t *n, char *out, size_t len)
 {
     notation_pos_t p = notation_place(n->pitch, n->staff ? STAFF_BASS : STAFF_TREBLE, 0,
                                       n->acc ? n->acc : SONG_ACC_NONE);
-    char name[16];
+    char name[24];
     note_name(n, name, sizeof(name));
     if (p.step < 0) snprintf(out, len, tr(S_BT_BELOW), name);
     else if (p.step > 8) snprintf(out, len, tr(S_BT_ABOVE), name);
@@ -651,7 +651,7 @@ static void finish_round(void)
         const bt_log_t *l = &s_round.log[i];
         lv_color_t c = l->outcome == BT_OUT_FAST ? COL_TEAL : l->outcome == BT_OUT_SLOW ? COL_SUN : COL_CORAL;
         lv_obj_t *chip = theme_rect(p, 8 + (i % 10) * 29, 92 + (i / 10) * 22, 26, 18, c, 5);
-        char nm[16];
+        char nm[24];
         theme_note_name(l->pitch, l->acc < 0 ? -1 : 0, false, true, nm, sizeof(nm));
         lv_obj_center(theme_label(chip, view_text_width(nm, FONT_12) > 22 ? FONT_10 : FONT_12, COL_INK, nm));
     }

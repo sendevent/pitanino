@@ -58,6 +58,7 @@ int main(void)
         sim_splash(langs[i].tag);
         sim_settings(langs[i].tag);
         sim_course(langs[i].tag);
+        sim_fonts(langs[i].tag);
     }
     return 0;
 }

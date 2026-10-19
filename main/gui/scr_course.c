@@ -150,14 +150,14 @@ static void clean(void)
     memset(&s_keys, 0, sizeof(s_keys));
 }
 
-// A black key as a flat ("Db"), as the setting says
+// A black key as a flat ("D♭"), as the setting says
 static void flat_name(int pitch, char *out, size_t len)
 {
     static const char flats[12][3] = {"", "Db", "", "Eb", "", "", "Gb", "", "Ab", "", "Bb", ""};
     i18n_note_name(flats[pitch % 12], theme_solfege(), false, true, out, len);
 }
 
-// A key's name; a black key both ways ("C# / Db")
+// A key's name; a black key both ways ("C♯ / D♭")
 static void key_name(int pitch, char *out, size_t len)
 {
     const char *sharp = theme_note_letter(pitch % 12);
@@ -165,7 +165,7 @@ static void key_name(int pitch, char *out, size_t len)
         snprintf(out, len, "%s", sharp);
         return;
     }
-    char flat[12];
+    char flat[16];
     flat_name(pitch, flat, sizeof(flat));
     snprintf(out, len, "%s / %s", sharp, flat);
 }

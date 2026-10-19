@@ -26,8 +26,8 @@ typedef struct {
     int n_lanes;
     int gutter_w;
     uint32_t longest;                 // longest note (a bar can reach in from far left)
-    char names[MAX_LANES][16];            // gutter: "F#4" / "Фа#4"
-    char labels[MAX_LANES][16];           // on the bars: "F#" / "Фа#"
+    char names[MAX_LANES][24];            // gutter: "F♯4" / "Фа♯4"
+    char labels[MAX_LANES][24];           // on the bars: "F♯" / "Фа♯"
 } roll_ctx_t;
 
 static lv_color_t done_color(const practice_t *run, uint32_t i)

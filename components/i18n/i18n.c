@@ -95,6 +95,10 @@ const char *tr_part(i18n_str_t id, int i)
 
 // ---------------------------------------------------------------- note names
 
+// Shown with the real signs (the UI fonts have them); ABC, file names and logs keep # and b
+#define SHARP "\xE2\x99\xAF"     // U+266F
+#define FLAT  "\xE2\x99\xAD"     // U+266D
+
 static const char *const s_solfege[2][7] = {
     {"Do", "Re", "Mi", "Fa", "Sol", "La", "Si"},
     {"До", "Ре", "Ми", "Фа", "Соль", "Ля", "Си"},
@@ -113,10 +117,11 @@ static int letter_index(char c)
 
 const char *i18n_pc_name(int pc, bool solfege, bool short_form)
 {
-    static const char *const letters[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
+    static const char *const letters[12] = {"C", "C" SHARP, "D", "D" SHARP, "E", "F", "F" SHARP, "G", "G" SHARP,
+                                            "A", "A" SHARP, "B"};
     // Natural of each pitch class (sharps) and whether it is raised
     static const int nat[12] = {0, 0, 1, 1, 2, 3, 3, 4, 4, 5, 5, 6};
-    static char names[2][2][12][12];
+    static char names[2][2][12][16];
     static bool built;
     pc = ((pc % 12) + 12) % 12;
     if (!solfege) return letters[pc];
@@ -125,7 +130,7 @@ const char *i18n_pc_name(int pc, bool solfege, bool short_form)
             for (int sf = 0; sf < 2; sf++) {
                 for (int p = 0; p < 12; p++) {
                     const char *base = (sf ? s_solfege_short : s_solfege)[script][nat[p]];
-                    snprintf(names[script][sf][p], sizeof(names[0][0][0]), "%s%s", base, letters[p][1] ? "#" : "");
+                    snprintf(names[script][sf][p], sizeof(names[0][0][0]), "%s%s", base, letters[p][1] ? SHARP : "");
                 }
             }
         }
@@ -144,11 +149,17 @@ void i18n_note_name(const char *spelled, bool solfege, bool with_octave, bool sh
     while (*p == '#' || *p == 'x' || *p == 'b') p++;
     int acc_len = (int)(p - spelled - 1);
     const char *octave = with_octave ? p : "";
+    // The signs as printed: sharp, flat ("x", the double sharp, looks like one)
+    char acc[16] = "";
+    for (int i = 0; i < acc_len && i < 4; i++) {
+        char c = spelled[1 + i];
+        strlcat(acc, c == '#' ? SHARP : c == 'b' ? FLAT : "x", sizeof(acc));
+    }
     int li = letter_index(spelled[0]);
     if (!solfege || li < 0) {
-        snprintf(out, len, "%c%.*s%s", spelled[0], acc_len, spelled + 1, octave);
+        snprintf(out, len, "%c%s%s", spelled[0], acc, octave);
         return;
     }
     const char *base = (short_form ? s_solfege_short : s_solfege)[s_lang == LANG_RU][li];
-    snprintf(out, len, "%s%.*s%s", base, acc_len, spelled + 1, octave);
+    snprintf(out, len, "%s%s%s", base, acc, octave);
 }

@@ -375,7 +375,7 @@ void keystrip_update(keystrip_t *ks, const uint8_t state[128])
             continue;
         }
         int p = best[i];
-        char name[16], buf[28];
+        char name[24], buf[36];
         theme_note_name((uint8_t)p, ks->key_fifths, true, true, name, sizeof(name));
         snprintf(buf, sizeof(buf), i ? "%s " LV_SYMBOL_RIGHT : LV_SYMBOL_LEFT " %s", name);
         theme_set_text(ks->edge_label[i], buf);

@@ -361,7 +361,7 @@ static void octave_advice(uint8_t pitch)
     if (!s_oct_toast || !r->song || r->held_note[pitch]) return;
     int oct = octave_off(r, pitch);
     if (!oct) return;
-    char name[16], buf[128];
+    char name[24], buf[128];
     long n = oct < 0 ? -oct : oct;
     int want = pitch - oct * 12;
     theme_note_name((uint8_t)want, r->song->key_fifths, true, false, name, sizeof(name));
@@ -606,7 +606,7 @@ static void create_countin(lv_obj_t *scr, const song_t *song)
     s_shown_beat = -2;
 
     // First note and hand
-    char nm[16] = "";
+    char nm[24] = "";
     for (uint32_t i = 0; i < song->n_notes; i++) {
         if (run()->notes[i].state == NOTE_SKIPPED) continue;
         theme_note_name(song->notes[i].pitch, song->key_fifths, false, false, nm, sizeof(nm));

@@ -17,7 +17,7 @@ CFLAGS  := -std=gnu17 -O1 -g $(DEFS) $(INC) -w
 LV_SRC  := $(shell find $(LVGL)/src -name '*.c')
 LV_OBJ  := $(patsubst $(LVGL)/%.c,out/lvgl/%.o,$(LV_SRC))
 APP_SRC := $(GUI)/theme.c $(GUI)/widgets.c $(GUI)/staff.c $(GUI)/glyphs.c $(wildcard $(GUI)/fonts/*.c) \
-           $(GUI)/dialogs.c $(foreach c,music i18n uiutil beetles netutil course,$(wildcard $(COMP)/$(c)/*.c)) stub/stubs.c sim_main.c sim_beetles.c sim_home.c sim_songs.c sim_splash.c sim_settings.c sim_course.c
+           $(GUI)/dialogs.c $(foreach c,music i18n uiutil beetles netutil course,$(wildcard $(COMP)/$(c)/*.c)) stub/stubs.c sim_main.c sim_beetles.c sim_home.c sim_songs.c sim_splash.c sim_settings.c sim_course.c sim_fonts.c
 APP_OBJ := $(patsubst %.c,out/app/%.o,$(notdir $(APP_SRC)))
 
 .PHONY: all clean

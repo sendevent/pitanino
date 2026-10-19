@@ -200,7 +200,7 @@ void view_next_names(const practice_t *run, char *out, size_t len)
     int n = view_next_notes(run, idx, 6);
     strlcpy(out, n ? tr(S_PLAY) : "", len);
     for (int k = 0; k < n; k++) {
-        char nm[16], word[20];
+        char nm[24], word[28];
         theme_note_name(run->song->notes[idx[k]].pitch, run->song->key_fifths, false, false, nm, sizeof(nm));
         snprintf(word, sizeof(word), " %s", nm);
         // The same name in two octaves is said once

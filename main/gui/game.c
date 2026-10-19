@@ -137,7 +137,7 @@ static void draw_cb(lv_event_t *e)
         view_fill(layer, ox + x1, y, ox + x1 + len, y + PILL_H - 1, col, PILL_H / 2);
         if (x1 + len > 0) {
             int tx = x1 + 6 < 2 ? 2 : x1 + 6;
-            const char *nm = theme_note_letter(n->pitch);   // "C" or "До#": as wide as it needs
+            const char *nm = theme_note_letter(n->pitch);   // "C" or "До♯": as wide as it needs
             view_text(layer, nm, ox + tx, y + 2, view_text_width(nm, FONT_12) + 2, FONT_12, tc, LV_TEXT_ALIGN_LEFT);
         }
     }
