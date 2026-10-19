@@ -1007,10 +1007,15 @@ static bool key(uint32_t k)
     if (k == GUI_KEY_PLAY) {                            // the keyboard's Play: pause / go on
         if (s_state == ST_PLAY) pause_round(NULL);
         else if (s_state == ST_PAUSE) resume_round();
+        else return false;                              // (no round: it confirms, gui.c)
         return true;
     }
     if (s_state == ST_PLAY && (k == LV_KEY_ESC || k == LV_KEY_ENTER)) {
         pause_round(NULL);                             // (as while playing a song)
+        return true;
+    }
+    if (s_state == ST_PAUSE && (k == LV_KEY_LEFT || k == LV_KEY_UP)) {
+        lv_group_focus_prev(lv_group_get_default());   // (left: between the buttons, not "back")
         return true;
     }
     if (k != LV_KEY_ESC) return false;

@@ -587,13 +587,21 @@ static void nav_key(uint32_t key)
         nokbd_dismiss();
         return;
     }
+    lv_group_t *g = lv_group_get_default();
+    lv_obj_t *f = g ? lv_group_get_focused(g) : NULL;
+    bool on_keyboard = f && lv_obj_check_type(f, &lv_keyboard_class);
     if (dialog_open()) {
-        // A dialog takes the keys: Stop closes it, the rest moves and picks in it
-        if (key == LV_KEY_ESC) {
+        // A dialog takes the keys: Stop (or left: back) closes it, the rest moves and picks in it
+        if (key == LV_KEY_ESC || (key == LV_KEY_LEFT && !on_keyboard)) {
             dialog_close();
             return;
         }
     } else if (s_cur < SCR_COUNT && s_screens[s_cur]->key && s_screens[s_cur]->key(key)) {
+        return;
+    } else if (key == LV_KEY_LEFT && !on_keyboard) {
+        // Left is "back", as Stop, wherever the screen has no use of its own for it
+        // (changing a setting's value, the sound while playing, deleting a letter)
+        nav_key(LV_KEY_ESC);
         return;
     }
     if (key == LV_KEY_ESC) {
@@ -601,9 +609,6 @@ static void nav_key(uint32_t key)
         return;
     }
     // Arrows move the focus; on an on-screen keyboard (Wi-Fi) they move between its keys
-    lv_group_t *g = lv_group_get_default();
-    lv_obj_t *f = g ? lv_group_get_focused(g) : NULL;
-    bool on_keyboard = f && lv_obj_check_type(f, &lv_keyboard_class);
     if (!on_keyboard) {
         if (key == LV_KEY_LEFT || key == LV_KEY_UP) key = LV_KEY_PREV;
         if (key == LV_KEY_RIGHT || key == LV_KEY_DOWN) key = LV_KEY_NEXT;
@@ -654,10 +659,13 @@ static void transport_button(uint8_t status, uint8_t d1, uint8_t d2)
     case MCU_ZOOM: case MCU_SCRUB: nav_key(LV_KEY_ENTER); break;   // confirm: the arrows' center
     case MCU_STOP: nav_key(LV_KEY_ESC); break;
     case MCU_PLAY:
-        // Play: pause and go on while a song (or a Beetles round) plays; nothing elsewhere
-        if ((s_cur == SCR_PLAY || s_cur == SCR_BEETLES) && !s_nokbd && s_screens[s_cur]->key) {
-            s_screens[s_cur]->key(GUI_KEY_PLAY);
+        // Play: pause and go on while a song (or a Beetles round) plays; elsewhere the same
+        // as the button between the arrows (confirm)
+        if ((s_cur == SCR_PLAY || s_cur == SCR_BEETLES) && !s_nokbd && s_screens[s_cur]->key &&
+            s_screens[s_cur]->key(GUI_KEY_PLAY)) {
+            break;
         }
+        nav_key(LV_KEY_ENTER);
         break;
     case MCU_RECORD:
         break;

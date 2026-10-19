@@ -443,8 +443,16 @@ static bool key(uint32_t k)
             end_run();
             return true;
         }
-        if (k == LV_KEY_LEFT || k == LV_KEY_UP) k = LV_KEY_PREV;
-        if (k == LV_KEY_RIGHT || k == LV_KEY_DOWN) k = LV_KEY_NEXT;
+        // Left moves between the panel's buttons here (not "back": that would end the song)
+        lv_group_t *g = lv_group_get_default();
+        if (g && (k == LV_KEY_LEFT || k == LV_KEY_UP)) {
+            lv_group_focus_prev(g);
+            return true;
+        }
+        if (g && (k == LV_KEY_RIGHT || k == LV_KEY_DOWN)) {
+            lv_group_focus_next(g);
+            return true;
+        }
         return false;
     }
     switch (k) {
