@@ -31,33 +31,33 @@ static const char *TAG = "MAIN";
 QueueHandle_t g_midi_queue;
 app_state_t g_state;
 
-// The start-up jingle: the opening of Orff's "O Fortuna" (Carmina Burana), bars 1-2 as
-// in the vocal score's piano part: the bass D, C, B-flat under the accented chords
-// F-D-E, F-C-F, F-C-D, F-B-flat-D, then D again. Heard while the start-up check runs,
-// so the speakers prove themselves even without a keyboard
+// The start-up jingle: the chant of Orff's "O Fortuna" (Carmina Burana),
+//   D D D D | D D D D | E F G E | F D   (O For-tu-na, ve-lut lu-na, sta-tu va-ri-a-bi-lis)
+// in octaves over a low D. Heard while the start-up check runs, so the speakers prove
+// themselves even without a keyboard
 typedef struct {
     uint16_t on_ms, off_ms;
     uint8_t note, vel;
 } jingle_note_t;
 
-#define J_BASS(on, off, n) {on, off, n, 115}, {on, off, (uint8_t)((n) + 12), 115}
-#define J_CHORD(on, off, a, b, c) {on, off, a, 100}, {on, off, b, 100}, {on, off, c, 100}
+#define J_BEAT 280
+// One melody note (D4 = 62...) in octaves, from beat `at` for `len` beats
+#define J_NOTE(at, len, n) {(at) * J_BEAT, ((at) + (len)) * J_BEAT - 30, n, 95}, \
+                           {(at) * J_BEAT, ((at) + (len)) * J_BEAT - 30, (uint8_t)((n) + 12), 85}
 
 static const jingle_note_t s_jingle[] = {
-    J_BASS(0, 900, 38),                     // D
-    J_CHORD(450, 1350, 65, 74, 76),         // "O": F4 D5 E5
-    J_BASS(900, 1800, 36),                  // C
-    J_CHORD(1350, 1800, 65, 72, 77),        // "For-": F4 C5 F5
-    J_CHORD(1800, 2250, 65, 72, 74),        // "-tu-": F4 C5 D5
-    J_BASS(1800, 2700, 34),                 // B-flat
-    J_CHORD(2250, 3150, 65, 70, 74),        // "-na": F4 B-flat4 D5
-    J_BASS(2700, 3600, 38),                 // D
+    {0, 15 * J_BEAT, 38, 110},                                                  // D2 under it all
+    J_NOTE(0, 1, 62), J_NOTE(1, 1, 62), J_NOTE(2, 1, 62), J_NOTE(3, 1, 62),     // O For-tu-na
+    J_NOTE(4, 1, 62), J_NOTE(5, 1, 62), J_NOTE(6, 1, 62), J_NOTE(7, 1, 62),     // ve-lut lu-na
+    J_NOTE(8, 1, 64), J_NOTE(9, 1, 65), J_NOTE(10, 1, 67), J_NOTE(11, 1, 64),   // sta-tu va-ri-
+    J_NOTE(12, 1, 65), J_NOTE(13, 2, 62),                                       // a-bi-lis
 };
 #define JINGLE_N (int)(sizeof(s_jingle) / sizeof(s_jingle[0]))
+#define JINGLE_MS (15 * J_BEAT)
 
 static void jingle_task(void *arg)
 {
-    for (uint32_t t = 0; t <= 3600; t += 10) {
+    for (uint32_t t = 0; t <= JINGLE_MS; t += 10) {
         // Releases first: a note that ends as the same one starts again sounds anew
         for (int i = 0; i < JINGLE_N; i++) {
             if (s_jingle[i].off_ms == t) midi_post(0x80, s_jingle[i].note, 0);
