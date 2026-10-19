@@ -70,6 +70,28 @@ each bar is checked against the meter. The exit code is 1 if anything is wrong.
 
 When a song sounds right, copy it to `assets/songs/NN_slug.abc` (see `CLAUDE.md`).
 
+## Tests
+
+```sh
+.venv/bin/pip install --no-cache-dir -r requirements-dev.txt
+.venv/bin/python -m pytest                     # everything, about 2 minutes
+.venv/bin/python -m pytest -m "not slow"       # without the real models, about 40 s
+```
+
+Every stage has its own tests, written around how it could go wrong:
+
+- the arithmetic of meters, bars and keys;
+- the beat grid on a click track;
+- attacks, pYIN and Basic Pitch on synthetic notes with known answers;
+- each cleanup rule (overtones, re-triggers, ghosts, skyline, octaves, range, rests);
+- the line → MIDI → ABC → firmware-parser roundtrip in every meter, with pickups,
+  ties and accidentals;
+- the stem cache, the preview's timing and `notes.txt`;
+- the whole command, with the models faked and everything else real.
+
+The `slow` tests run the real Demucs and Basic Pitch through the self-test. They require
+what each case recognizes today, note for note, so a drop fails.
+
 ## Self-test
 
 ```sh
@@ -81,4 +103,5 @@ When a song sounds right, copy it to `assets/songs/NN_slug.abc` (see `CLAUDE.md`
 The self-test synthesizes audio from a known ABC with FluidSynth (the line plus a drum
 beat), recognizes it, and compares the result with the score note by note. The bass
 riff, a piano melody and a flute through pYIN all come back note for note. FluidSynth's
-choir and voice pads overlap their notes, so they make poor test singers (about 60%).
+choir and voice pads swell in slowly and overlap their notes, so they make poor test
+singers (40–60%). Basic Pitch starts such slow attacks about a sixteenth late.

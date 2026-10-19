@@ -83,8 +83,9 @@ Full details are in `docs/SONG_FORMAT.md`. The limits are 4096 notes and 16 voic
 
 ## Status (built)
 
-`recognize` (wrapper for `recognize.py`) and `selftest.py` work end to end. Things the
-self-tests taught, so that they aren't undone:
+`recognize` (wrapper for `recognize.py`) and `selftest.py` work end to end. `tests/` covers
+every stage (see README.md, Tests): run `.venv/bin/python -m pytest` after any change.
+Things the tests taught, so that they aren't undone:
 - Basic Pitch cuts a re-struck note with no gap, so same-pitch merging is decided by an
   attack in the stem (an onset with a loudness rise), not by the gap. A drum hit leaking
   into a melody stem lifts a held note a little: re-striking the same pitch needs a
@@ -93,6 +94,17 @@ self-tests taught, so that they aren't undone:
   quieter. Basic Pitch holds notes too long, so "still sounding" alone drops melody.
 - pYIN starts notes early (its window) or late (a slow swell): starts snap to the
   nearest onset. Split on the note's own median pitch, so a slow glide still splits.
+- Basic Pitch reports strong overtones (an octave, a twelfth or two octaves up, starting
+  with a louder note) as notes: `drop_harmonics`. Otherwise "top note per onset" picks
+  them and makes octave errors.
+- pYIN: its pitch comes in 0.1-semitone bins, so a held note wobbles by a bin. It ends
+  notes about 45 ms late. It notices a pitch change late, so a change starts where the
+  pitch began to leave (`departure`), also across a blip of up to 3 unvoiced frames.
+  Only notes after real silence snap to an attack (backtracked onsets).
+- librosa's beats are 15-20 ms late: they snap to the backtracked onset within 50 ms
+  (`snap_beats`). Snapping Basic Pitch note starts back the same way made things worse
+  (tried and reverted).
+- `place_in_range`: a line that fits as heard isn't moved.
 - tflite-runtime (Basic Pitch on Python 3.10) needs numpy 1.x.
 - Demucs is seeded (it shifts randomly), and stems are cached per clip.
 - The ABC comes from `midiref.py abc` run on a grid-exact MIDI file the recognizer

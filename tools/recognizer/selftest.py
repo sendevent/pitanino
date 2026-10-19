@@ -40,7 +40,7 @@ def notes_of(exe, abc, mid):
     return [(t / m.ppq, d / m.ppq, p) for t, d, p, v, ch in notes if ch == hand], head, pickup
 
 
-def main():
+def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--song", dest="abc", default=DEFAULT, help="the known ABC (default: Korobeiniki)")
     ap.add_argument("--part", default="mix")
@@ -48,7 +48,8 @@ def main():
     ap.add_argument("--bpm", type=float, default=None, help="default: the song's Q:")
     ap.add_argument("--lead", type=int, default=2, help="bars of drums before the line")
     ap.add_argument("--repeat", type=int, default=2, help="times the line is played")
-    a, rest = ap.parse_known_args()                      # the rest goes to recognize
+    ap.add_argument("--require", type=float, default=90, help="%% of notes (onset and pitch) to pass")
+    a, rest = ap.parse_known_args(argv)                      # the rest goes to recognize
 
     out = os.path.join(HERE, "out", "selftest")
     os.makedirs(out, exist_ok=True)
@@ -133,7 +134,7 @@ def main():
         if not w or not h or w[0] != h[0]:
             f = lambda x: f"{R.pname(x[0])}/{x[1]}" if x else "-"
             print(f"  bar {u // int(bar_q * 4) + 1} step {u % int(bar_q * 4):2}: score {f(w):7} recognized {f(h)}")
-    return 0 if same >= 0.9 * len(want) else 1
+    return 0 if same >= a.require / 100 * len(want) else 1
 
 
 if __name__ == "__main__":

@@ -9,3 +9,5 @@ __pycache__/
 *.ogg
 *.opus
 *.webm
+.coverage
+.pytest_cache/
