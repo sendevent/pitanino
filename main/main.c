@@ -31,15 +31,48 @@ static const char *TAG = "MAIN";
 QueueHandle_t g_midi_queue;
 app_state_t g_state;
 
-// Short rising arpeggio so it's audible that the speakers work, even without a keyboard
-static void play_startup_chime(void)
+// The start-up jingle: the opening of Orff's "O Fortuna" (Carmina Burana), bars 1-2 as
+// in the vocal score's piano part: the bass D, C, B-flat under the accented chords
+// F-D-E, F-C-F, F-C-D, F-B-flat-D, then D again. Heard while the start-up check runs,
+// so the speakers prove themselves even without a keyboard
+typedef struct {
+    uint16_t on_ms, off_ms;
+    uint8_t note, vel;
+} jingle_note_t;
+
+#define J_BASS(on, off, n) {on, off, n, 115}, {on, off, (uint8_t)((n) + 12), 115}
+#define J_CHORD(on, off, a, b, c) {on, off, a, 100}, {on, off, b, 100}, {on, off, c, 100}
+
+static const jingle_note_t s_jingle[] = {
+    J_BASS(0, 900, 38),                     // D
+    J_CHORD(450, 1350, 65, 74, 76),         // "O": F4 D5 E5
+    J_BASS(900, 1800, 36),                  // C
+    J_CHORD(1350, 1800, 65, 72, 77),        // "For-": F4 C5 F5
+    J_CHORD(1800, 2250, 65, 72, 74),        // "-tu-": F4 C5 D5
+    J_BASS(1800, 2700, 34),                 // B-flat
+    J_CHORD(2250, 3150, 65, 70, 74),        // "-na": F4 B-flat4 D5
+    J_BASS(2700, 3600, 38),                 // D
+};
+#define JINGLE_N (int)(sizeof(s_jingle) / sizeof(s_jingle[0]))
+
+static void jingle_task(void *arg)
 {
-    static const uint8_t notes[] = {60, 64, 67, 72};
-    for (int i = 0; i < 4; i++) {
-        midi_post(0x90, notes[i], 70);
-        vTaskDelay(pdMS_TO_TICKS(110));
-        midi_post(0x80, notes[i], 0);
+    for (uint32_t t = 0; t <= 3600; t += 10) {
+        // Releases first: a note that ends as the same one starts again sounds anew
+        for (int i = 0; i < JINGLE_N; i++) {
+            if (s_jingle[i].off_ms == t) midi_post(0x80, s_jingle[i].note, 0);
+        }
+        for (int i = 0; i < JINGLE_N; i++) {
+            if (s_jingle[i].on_ms == t) midi_post(0x90, s_jingle[i].note, s_jingle[i].vel);
+        }
+        vTaskDelay(pdMS_TO_TICKS(10));
     }
+    vTaskDelete(NULL);
+}
+
+static void play_startup_jingle(void)
+{
+    xTaskCreate(jingle_task, "jingle", 2048, NULL, 5, NULL);
 }
 
 void app_main(void)
@@ -75,7 +108,7 @@ void app_main(void)
 
     ESP_ERROR_CHECK(audio_out_start());
     gui_start();                // display failure is not fatal
-    play_startup_chime();
+    play_startup_jingle();
     usb_midi_host_start();      // nor is USB failure: the screen will say so
 #if CONFIG_PYT_SAMPLE_BENCH
     bench_start();

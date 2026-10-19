@@ -58,6 +58,11 @@ static keystrip_t s_keys;
 static bool s_gate;
 static lv_obj_t *s_gate_chip;
 static bottom_bar_t s_bottom;
+// The sound's name for a moment when it changes during a round (tap on the bar's note
+// icon, the keyboard's left/right arrows, its program buttons)
+static lv_obj_t *s_instr_chip;
+static uint32_t s_instr_chip_ms;
+static int s_shown_instr;
 static bool s_kbd_was_on;
 
 static void show_levels(void);
@@ -717,6 +722,35 @@ static void bar_clicked(lv_event_t *e)
     pause_round(NULL);
 }
 
+static void instrument_step(int d)
+{
+    int n = synth_patch_count();
+    gui_set_instrument((g_state.instrument + n + d) % n);
+}
+
+static void instr_clicked(lv_event_t *e)
+{
+    instrument_step(1);
+}
+
+static void instr_chip_frame(uint32_t now)
+{
+    if (!s_instr_chip) return;
+    if (g_state.instrument != s_shown_instr) {
+        s_shown_instr = g_state.instrument;
+        char t[48];
+        snprintf(t, sizeof(t), LV_SYMBOL_AUDIO "  %s", theme_patch_name(s_shown_instr));
+        theme_set_text(lv_obj_get_child(s_instr_chip, 0), t);
+        lv_obj_set_width(s_instr_chip, view_text_width(t, FONT_12) + 24);
+        lv_obj_align(s_instr_chip, LV_ALIGN_TOP_MID, 0, STRIP_Y - 26);
+        lv_obj_remove_flag(s_instr_chip, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_move_foreground(s_instr_chip);
+        s_instr_chip_ms = now;
+    } else if (!lv_obj_has_flag(s_instr_chip, LV_OBJ_FLAG_HIDDEN) && (int32_t)(now - s_instr_chip_ms) > 1200) {
+        lv_obj_add_flag(s_instr_chip, LV_OBJ_FLAG_HIDDEN);
+    }
+}
+
 static void build_play(void)
 {
     lv_obj_clean(s_scr);
@@ -732,6 +766,8 @@ static void build_play(void)
     lv_obj_add_flag(s_bar.bar, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(s_bar.bar, bar_clicked, LV_EVENT_CLICKED, NULL);
     status_bar_add_icon(&s_bar, LV_SYMBOL_PAUSE, COL_TEXT, bar_clicked);
+    status_bar_add_icon(&s_bar, LV_SYMBOL_AUDIO, COL_TEXT, instr_clicked);
+    s_shown_instr = g_state.instrument;
     s_view = theme_box(s_scr);
     lv_obj_set_pos(s_view, 0, VIEW_Y);
     s_kbd_was_on = g_state.usb_state == USB_STATE_CONNECTED;
@@ -740,6 +776,9 @@ static void build_play(void)
     keystrip_create(&s_keys, s_scr);
     keystrip_set_low(&s_keys, UU_KEYBOARD_LO);         // the keyboard with its shift undone
     bottom_bar_create(&s_bottom, s_scr);
+    s_instr_chip = theme_rect(s_scr, 100, STRIP_Y - 26, 120, 22, COL_SURFACE2, 11);
+    lv_obj_center(theme_label(s_instr_chip, FONT_12, COL_TEXT, ""));
+    lv_obj_add_flag(s_instr_chip, LV_OBJ_FLAG_HIDDEN);
     s_gate_chip = NULL;
     if (s_gate) {
         s_gate_chip = chip_create(s_scr, tr(S_PRESS_LEFTMOST), FONT_14, COL_SKY, COL_BG, 24);
@@ -836,7 +875,7 @@ static void show_levels(void)
 {
     gui_modal_end();
     s_state = ST_LEVELS;
-    s_view = s_panel = s_pause_why = NULL;
+    s_view = s_panel = s_pause_why = s_instr_chip = NULL;
     memset(&s_keys, 0, sizeof(s_keys));
     s_bar.bar = NULL;
     lv_obj_clean(s_scr);
@@ -949,6 +988,7 @@ static void frame(uint32_t now)
 {
     if (s_state == ST_LEVELS) return;
     if (s_bar.bar) status_bar_update(&s_bar);
+    instr_chip_frame(now);
     if (s_state == ST_PLAY) {
         bool caught = caught_now(now);
         if (bt_done(&s_round) && !caught) {
@@ -1010,6 +1050,10 @@ static bool key(uint32_t k)
         else return false;                              // (no round: it confirms, gui.c)
         return true;
     }
+    if (s_state == ST_PLAY && (k == LV_KEY_LEFT || k == LV_KEY_RIGHT)) {
+        instrument_step(k == LV_KEY_RIGHT ? 1 : -1);    // (as while playing a song)
+        return true;
+    }
     if (s_state == ST_PLAY && (k == LV_KEY_ESC || k == LV_KEY_ENTER)) {
         pause_round(NULL);                             // (as while playing a song)
         return true;
@@ -1030,7 +1074,7 @@ static void leave(void)
     s_gate = false;
     s_gate_chip = NULL;
     s_bar.bar = NULL;
-    s_scr = s_view = s_panel = s_pause_why = NULL;
+    s_scr = s_view = s_panel = s_pause_why = s_instr_chip = NULL;
     memset(&s_keys, 0, sizeof(s_keys));
 }
 

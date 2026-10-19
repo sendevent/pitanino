@@ -39,7 +39,8 @@ static bool s_ending;
 static bool s_down[128];             // the player's keys (not the accompaniment)
 static uint32_t s_down_ms[128];      // when they went down (for the lost note-off check)
 static bool s_hints;                 // mark the keys to press next on the strip (per mode)
-static lv_obj_t *s_hint_toast;       // "key hints on/off" after a tap on the strip
+static lv_obj_t *s_hint_toast;       // "key hints on/off" after a tap on the strip, the sound's name
+static int s_shown_instr;             // the sound named last (a change shows the new name)
 static uint32_t s_hint_toast_ms;
 static lv_obj_t *s_oct_toast;        // "1 octave too high: press OCTAVE -"
 static uint32_t s_oct_toast_ms;
@@ -274,6 +275,18 @@ static void pause_icon_clicked(lv_event_t *e)
     pause_run(NULL);
 }
 
+// A short note in the chip above the key strip (hints on/off, the sound's name)
+static void hint_toast(const char *t)
+{
+    if (!s_hint_toast) return;
+    theme_set_text(lv_obj_get_child(s_hint_toast, 0), t);
+    lv_obj_set_width(s_hint_toast, view_text_width(t, FONT_12) + 24);
+    lv_obj_align(s_hint_toast, LV_ALIGN_TOP_MID, 0, STRIP_Y - 26);
+    lv_obj_remove_flag(s_hint_toast, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_move_foreground(s_hint_toast);
+    s_hint_toast_ms = gui_now_ms();
+}
+
 static void set_hints(bool on)
 {
     s_hints = on;
@@ -282,16 +295,9 @@ static void set_hints(bool on)
         if (on) lv_obj_add_flag(s_hint_icon, LV_OBJ_FLAG_HIDDEN);
         else lv_obj_remove_flag(s_hint_icon, LV_OBJ_FLAG_HIDDEN);
     }
-    if (s_hint_toast) {
-        char t[48];
-        snprintf(t, sizeof(t), "%s  %s", on ? LV_SYMBOL_EYE_OPEN : LV_SYMBOL_EYE_CLOSE, tr(on ? S_HINTS_ON : S_HINTS_OFF));
-        theme_set_text(lv_obj_get_child(s_hint_toast, 0), t);
-        lv_obj_set_width(s_hint_toast, view_text_width(t, FONT_12) + 24);
-        lv_obj_align(s_hint_toast, LV_ALIGN_TOP_MID, 0, STRIP_Y - 26);
-        lv_obj_remove_flag(s_hint_toast, LV_OBJ_FLAG_HIDDEN);
-        lv_obj_move_foreground(s_hint_toast);
-        s_hint_toast_ms = gui_now_ms();
-    }
+    char t[48];
+    snprintf(t, sizeof(t), "%s  %s", on ? LV_SYMBOL_EYE_OPEN : LV_SYMBOL_EYE_CLOSE, tr(on ? S_HINTS_ON : S_HINTS_OFF));
+    hint_toast(t);
 }
 
 static void hint_icon_clicked(lv_event_t *e)
@@ -303,6 +309,12 @@ static void instrument_step(int d)
 {
     int n = synth_patch_count();
     gui_set_instrument((g_state.instrument + n + d) % n);
+}
+
+// The status bar's note icon: the next sound, the run goes on
+static void instr_icon_clicked(lv_event_t *e)
+{
+    instrument_step(1);
 }
 
 static void prev_clicked(lv_event_t *e)
@@ -674,6 +686,10 @@ static void create(lv_obj_t *scr)
     s_keys.key_fifths = song ? song->key_fifths : 0;
     // Hints off shows a crossed eye in the status bar (tap: on again)
     s_hint_icon = status_bar_add_icon(&s_bar, LV_SYMBOL_EYE_CLOSE, COL_SUN, hint_icon_clicked);
+    // The sound, changed without stopping: a tap here, the keyboard's left/right arrows
+    // (key()) or its own program buttons; the new name shows above the key strip
+    status_bar_add_icon(&s_bar, LV_SYMBOL_AUDIO, COL_TEXT, instr_icon_clicked);
+    s_shown_instr = g_state.instrument;
     s_hints = library_hint_modes() & (1 << mode);
     view_set_hints(s_view, s_hints);
     if (s_hints) lv_obj_add_flag(s_hint_icon, LV_OBJ_FLAG_HIDDEN);
@@ -869,6 +885,13 @@ static void frame_countin(int32_t pos)
 static void frame(uint32_t now)
 {
     practice_t *r = run();
+    // The sound changed (here, from the keyboard or the web page): its name for a moment
+    if (s_hint_toast && g_state.instrument != s_shown_instr) {
+        s_shown_instr = g_state.instrument;
+        char t[48];
+        snprintf(t, sizeof(t), LV_SYMBOL_AUDIO "  %s", theme_patch_name(s_shown_instr));
+        hint_toast(t);
+    }
     // Keyboard taken away mid-song: pause (the "plug in" notice covers the screen). Only
     // the change counts: playing without a keyboard (web test keys) must still work.
     bool kbd_on = g_state.usb_state == USB_STATE_CONNECTED;
