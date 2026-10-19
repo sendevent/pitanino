@@ -1,4 +1,5 @@
-// Every built-in song (assets/songs) parses without errors and has notes
+// Every built-in song (assets/songs) parses without errors, has notes and fits the
+// keyboard's 49 keys (C2..C6) without an octave shift
 #include <dirent.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -32,11 +33,14 @@ static void test_all_parse(void)
         snprintf(msg, sizeof(msg), "%s: line %d: %s", e->d_name, st.line, st.msg);
         TEST_ASSERT_EQUAL_INT_MESSAGE(SONG_OK, err, msg);
         TEST_ASSERT_TRUE_MESSAGE(s.n_notes > 0, e->d_name);
+        for (uint32_t i = 0; i < s.n_notes; i++) {
+            TEST_ASSERT_TRUE_MESSAGE(s.notes[i].pitch >= 36 && s.notes[i].pitch <= 84, e->d_name);
+        }
         song_free(&s);
         n++;
     }
     closedir(d);
-    TEST_ASSERT_TRUE(n >= 3);
+    TEST_ASSERT_TRUE(n >= 12);
 }
 
 // Für Elise: the theme twice (repeat with endings), right hand starting E5 D#5
