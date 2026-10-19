@@ -1,5 +1,8 @@
 #pragma once
 
+#include <stdbool.h>
+#include <stdint.h>
+
 // Debug only: join Wi-Fi and serve the log over TCP.
 // Does nothing when CONFIG_PYT_WIFI_SSID is empty.
 void net_log_start(void);
@@ -15,3 +18,14 @@ void net_log_boot_done(void);
 
 // The joined network's signal (dBm), 0 when not joined
 int net_log_rssi(void);
+
+// Networks around, for picking one in the settings. The scan runs in the background
+// (a few seconds; the radio starts for it if it was off, and stops again after)
+typedef struct {
+    char ssid[33];
+    int8_t rssi;              // dBm
+    bool open;                // no password
+} net_ap_t;
+void net_scan_start(void);
+// -1 while scanning; else the number found (strongest first, at most max)
+int net_scan_result(net_ap_t *out, int max);

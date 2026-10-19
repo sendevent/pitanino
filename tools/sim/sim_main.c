@@ -55,6 +55,8 @@ int main(void)
         sim_home(langs[i].tag);
         sim_songs(langs[i].tag);
         sim_beetles(langs[i].tag);
+        sim_splash(langs[i].tag);
+        sim_settings(langs[i].tag);
     }
     return 0;
 }

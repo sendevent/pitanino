@@ -2,6 +2,7 @@
 // and scaled 5x7 text (boot messages). The SPI2 bus is shared with the touch controller.
 #pragma once
 
+#include <stdbool.h>
 #include <stdint.h>
 #include "esp_err.h"
 
@@ -12,6 +13,9 @@
 #define RGB565(r, g, b) ((uint16_t)((((r) & 0xF8) << 8) | (((g) & 0xFC) << 3) | ((b) >> 3)))
 
 esp_err_t lcd_init(void);
+// The panel answered with its ID at start (an ILI9341 sends 00 93 41), read back
+// slowly before the fast bus is set up: CS, DC, SCK, MOSI and MISO all work
+bool lcd_id_ok(void);
 void lcd_fill_rect(int x, int y, int w, int h, uint16_t color);
 // Copy a block of big-endian RGB565 pixels (DMA-capable memory) to the screen
 void lcd_draw_rgb565(int x, int y, int w, int h, const uint16_t *px);

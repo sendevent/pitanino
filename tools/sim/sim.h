@@ -9,3 +9,5 @@ void sim_shot(const char *name);
 void sim_beetles(const char *tag);
 void sim_home(const char *tag);
 void sim_songs(const char *tag);
+void sim_splash(const char *tag);
+void sim_settings(const char *tag);

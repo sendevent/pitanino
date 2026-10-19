@@ -23,14 +23,19 @@ static const char *TAG = "TOUCH";
 #define RAW_MIN        100       // readings outside this range are noise / wiring faults
 #define RAW_MAX        4000
 #define Z_MIN          80        // minimum pressure
+#define CMD_TEMP0      0x87      // temperature diode; reference on (and T_IRQ off) until the next command
 
 // Raw corners for landscape (rotation matching lcd.c): a guess until the panel is
-// calibrated (Settings > Touch), then the stored calibration replaces it
+// calibrated (Settings > Touch), then the stored calibration replaces it. The
+// directions are this panel's (checked on the spare board with tools/selftest: both
+// axes run against the raw readings)
 static touch_cal_t s_cal = {.x_min = 300, .x_max = 3800, .y_min = 300, .y_max = 3800, .swap_xy = true,
-                            .invert_x = false, .invert_y = true};
+                            .invert_x = true, .invert_y = true};
 
 static spi_device_handle_t s_dev;
-static bool s_ok;
+static bool s_ok, s_answers;
+
+static int cmp_u16(const void *a, const void *b);
 
 static uint16_t read12(uint8_t cmd)
 {
@@ -56,7 +61,23 @@ esp_err_t touch_init(void)
         return err;
     }
     s_ok = true;
+
+    // The diode reads about 0.6 V: a few hundred to ~1500 counts, whatever reference the
+    // module uses; all zeros or all ones = nobody answers
+    uint16_t v[5];
+    read12(CMD_TEMP0);
+    for (int i = 0; i < 5; i++) v[i] = read12(CMD_TEMP0);
+    read12(CMD_X);                     // power-down mode again: T_IRQ back on
+    qsort(v, 5, sizeof(v[0]), cmp_u16);
+    s_answers = v[2] > 200 && v[2] < 1800;
+    if (s_answers) ESP_LOGI(TAG, "controller answers (temperature reading %u)", v[2]);
+    else ESP_LOGE(TAG, "controller does not answer (temperature reading %u)", v[2]);
     return ESP_OK;
+}
+
+bool touch_answers(void)
+{
+    return s_answers;
 }
 
 void touch_set_calibration(const touch_cal_t *cal)

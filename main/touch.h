@@ -10,6 +10,9 @@
 #define TOUCH_H 240
 
 esp_err_t touch_init(void);
+// The controller answered at start: its temperature sensor read back a plausible value,
+// which needs T_CS and the T_CLK, T_DIN, T_DO lines (the panel itself is not tested)
+bool touch_answers(void);
 void touch_set_calibration(const touch_cal_t *cal);
 const touch_cal_t *touch_calibration(void);
 // Screen coordinates of the current touch; false when not touched or reading is bad

@@ -89,6 +89,7 @@ static const gui_screen_t *const s_screens[SCR_COUNT] = {
     [SCR_TOUCH_CAL] = &scr_touch_cal,
     [SCR_NAME] = &scr_name,
     [SCR_BEETLES] = &scr_beetles,
+    [SCR_SPLASH] = &scr_splash,
 };
 
 // "Plug in the keyboard": over every screen (top layer) while no keyboard is there,
@@ -460,6 +461,11 @@ static void nokbd_frame(uint32_t now)
         return;
     }
     // Not over the touch calibration: it needs the screen, not the keyboard
+    // Not over the start-up check: it shows the keyboard's state itself
+    if (s_cur == SCR_SPLASH) {
+        s_kbd_lost_ms = now;
+        return;
+    }
     if (!s_nokbd && !s_nokbd_dismissed && s_cur != SCR_TOUCH_CAL && now - s_kbd_lost_ms > NO_KBD_MS) nokbd_show();
     if (s_nokbd) {
         status_bar_update(&s_nokbd_bar);
@@ -791,7 +797,7 @@ static void gui_task(void *arg)
     bool crashed = why == ESP_RST_PANIC || why == ESP_RST_INT_WDT || why == ESP_RST_TASK_WDT || why == ESP_RST_WDT;
     int idx = last[0] && !crashed ? library_find(last) : -1;
     if (idx >= 0) gui_select_song(idx);
-    gui_show(SCR_HOME);
+    gui_show(SCR_SPLASH);                // the start-up check, then Home
     while (1) {
         uint32_t now = gui_now_ms();
         gui_event_t e;

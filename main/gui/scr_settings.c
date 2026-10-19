@@ -6,7 +6,8 @@
 // cursor over the chips, select toggles the one under it, and moving past either
 // end (or back) leaves.
 // Touch works directly on the -/+ buttons and segments. Wi-Fi opens an editor with
-// an on-screen keyboard (touch only; the web page can set it too).
+// an on-screen keyboard (touch only; the web page can set it too) and a list of the
+// networks around to pick the name from.
 
 #include <stdio.h>
 #include <string.h>
@@ -78,7 +79,12 @@ static lv_obj_t *s_right[ROW_COUNT];      // value area of each row, rebuilt by 
 static int s_editing = -1;
 static int s_cursor;                      // chip under the cursor while editing the hints
 static lv_obj_t *s_scr;                   // this screen (not yet active while create() runs)
-static lv_obj_t *s_wifi_panel, *s_ssid_ta, *s_pass_ta, *s_kb, *s_wifi_ok;
+static lv_obj_t *s_wifi_panel, *s_ssid_ta, *s_pass_ta, *s_kb, *s_wifi_ok, *s_wifi_cancel, *s_nets_btn;
+// The networks around (over the Wi-Fi editor): scanned in the background
+#define NETS_MAX 16
+static lv_obj_t *s_nets_panel, *s_nets_list, *s_nets_status;
+static net_ap_t s_nets[NETS_MAX];
+static bool s_nets_waiting;
 
 static void change(row_t row, int dir, bool wrap);
 static void refresh(void);
@@ -359,7 +365,8 @@ static void close_wifi(void)
     s_rebuild_row = ROW_WIFI;
     s_rebuild_editing = false;
     // Rebuild the screen: restores the rows' focus order and drops the panel's pointers
-    s_wifi_panel = s_kb = s_ssid_ta = s_pass_ta = s_wifi_ok = NULL;
+    s_wifi_panel = s_kb = s_ssid_ta = s_pass_ta = s_wifi_ok = s_wifi_cancel = s_nets_btn = NULL;
+    s_nets_panel = s_nets_list = s_nets_status = NULL;
     gui_show(SCR_SETTINGS);
 }
 
@@ -416,6 +423,127 @@ static lv_obj_t *text_area(lv_obj_t *parent, int y, const char *placeholder, con
     return ta;
 }
 
+// --------------------------------------------------------------------------- networks around
+
+static void close_networks(lv_obj_t *focus)
+{
+    if (!s_nets_panel) return;
+    lv_obj_delete_async(s_nets_panel);         // (called from a click on one of its rows)
+    s_nets_panel = s_nets_list = s_nets_status = NULL;
+    s_nets_waiting = false;
+    // The editor's own focus order again
+    lv_group_t *g = lv_group_get_default();
+    if (g) {
+        lv_group_remove_all_objs(g);
+        lv_obj_t *order[] = {s_ssid_ta, s_nets_btn, s_pass_ta, s_wifi_ok, s_wifi_cancel};
+        for (size_t i = 0; i < sizeof(order) / sizeof(order[0]); i++) lv_group_add_obj(g, order[i]);
+    }
+    lv_group_focus_obj(focus);
+}
+
+static void net_picked(lv_event_t *e)
+{
+    const net_ap_t *ap = &s_nets[(int)(intptr_t)lv_event_get_user_data(e)];
+    // Another network than the one typed in: its password is not this one's
+    if (strcmp(lv_textarea_get_text(s_ssid_ta), ap->ssid) != 0) lv_textarea_set_text(s_pass_ta, "");
+    lv_textarea_set_text(s_ssid_ta, ap->ssid);
+    bool open = ap->open;
+    close_networks(open ? s_wifi_ok : s_pass_ta);
+    if (!open) lv_keyboard_set_textarea(s_kb, s_pass_ta);   // next: its password
+}
+
+static void nets_back_clicked(lv_event_t *e)
+{
+    close_networks(s_nets_btn);
+}
+
+static void nets_scan(void)
+{
+    lv_obj_clean(s_nets_list);
+    s_nets_status = theme_label(s_nets_list, FONT_14, COL_DIM, tr(S_SEARCHING));
+    net_scan_start();
+    s_nets_waiting = true;
+}
+
+static void nets_again_clicked(lv_event_t *e)
+{
+    nets_scan();
+}
+
+// Three bars: the signal's strength
+static void signal_bars(lv_obj_t *row, int rssi)
+{
+    int level = rssi >= -60 ? 3 : rssi >= -72 ? 2 : 1;
+    for (int i = 0; i < 3; i++) {
+        int h = 5 + i * 4;
+        lv_obj_t *b = theme_rect(row, 0, 0, 4, h, i < level ? COL_TEAL : COL_LINE, 1);
+        lv_obj_align(b, LV_ALIGN_RIGHT_MID, -10 - (2 - i) * 6, (13 - h) / 2);
+    }
+}
+
+static void nets_show(int n)
+{
+    lv_obj_clean(s_nets_list);
+    s_nets_status = NULL;
+    if (n == 0) {
+        s_nets_status = theme_label(s_nets_list, FONT_14, COL_DIM, tr(S_NO_NETWORKS));
+        return;
+    }
+    lv_obj_t *first = NULL;
+    for (int i = 0; i < n; i++) {
+        lv_obj_t *row = theme_button(s_nets_list, COL_SURFACE);
+        lv_obj_set_size(row, 300, 32);
+        lv_obj_t *name = theme_label(row, FONT_14, COL_TEXT, s_nets[i].ssid);
+        lv_obj_set_size(name, 220, 18);                // one line: a long name ends in "..."
+        lv_label_set_long_mode(name, LV_LABEL_LONG_DOT);
+        lv_obj_align(name, LV_ALIGN_LEFT_MID, 10, 0);
+        if (!s_nets[i].open) lv_obj_align(theme_label(row, FONT_12, COL_DIM, PYT_SYMBOL_LOCK), LV_ALIGN_RIGHT_MID, -36, 0);
+        signal_bars(row, s_nets[i].rssi);
+        lv_obj_add_event_cb(row, net_picked, LV_EVENT_CLICKED, (void *)(intptr_t)i);
+        if (!first) first = row;
+    }
+    lv_group_focus_obj(first);
+}
+
+// Over the editor: the networks the board hears, strongest first; a tap fills in the name
+static void open_networks(void)
+{
+    lv_group_t *g = lv_group_get_default();
+    if (g) lv_group_remove_all_objs(g);
+    s_nets_panel = theme_rect(s_wifi_panel, 0, 0, 320, 240, COL_BG, 0);
+    lv_obj_add_flag(s_nets_panel, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_t *title = theme_label(s_nets_panel, FONT_16, COL_TEXT, tr(S_NETWORKS_NEARBY));
+    lv_obj_set_pos(title, 10, 12);
+
+    lv_obj_t *again = theme_button(s_nets_panel, COL_SURFACE2);
+    lv_obj_set_pos(again, 226, 4);
+    lv_obj_set_size(again, 42, 34);
+    lv_obj_center(theme_label(again, FONT_14, COL_TEXT, LV_SYMBOL_REFRESH));
+    lv_obj_add_event_cb(again, nets_again_clicked, LV_EVENT_CLICKED, NULL);
+    lv_obj_t *back = theme_button(s_nets_panel, COL_SURFACE2);
+    lv_obj_set_pos(back, 272, 4);
+    lv_obj_set_size(back, 42, 34);
+    lv_obj_center(theme_label(back, FONT_14, COL_TEXT, LV_SYMBOL_CLOSE));
+    lv_obj_add_event_cb(back, nets_back_clicked, LV_EVENT_CLICKED, NULL);
+
+    s_nets_list = theme_box(s_nets_panel);
+    lv_obj_set_pos(s_nets_list, 0, 44);
+    lv_obj_set_size(s_nets_list, 320, 196);
+    lv_obj_set_flex_flow(s_nets_list, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(s_nets_list, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_row(s_nets_list, 4, 0);
+    lv_obj_set_style_pad_ver(s_nets_list, 4, 0);
+    lv_obj_add_flag(s_nets_list, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_scroll_dir(s_nets_list, LV_DIR_VER);
+    lv_group_focus_obj(back);
+    nets_scan();
+}
+
+static void nets_clicked(lv_event_t *e)
+{
+    open_networks();
+}
+
 static void open_wifi(void)
 {
     const app_settings_t *s = library_settings();
@@ -427,6 +555,13 @@ static void open_wifi(void)
     lv_obj_add_flag(s_wifi_panel, LV_OBJ_FLAG_CLICKABLE);
 
     s_ssid_ta = text_area(s_wifi_panel, 4, tr(S_WIFI_NAME), s->wifi_ssid, 32);
+    lv_obj_set_width(s_ssid_ta, 150);
+    // The networks around: pick the name instead of typing it
+    s_nets_btn = theme_button(s_wifi_panel, COL_SURFACE2);
+    lv_obj_set_pos(s_nets_btn, 160, 4);
+    lv_obj_set_size(s_nets_btn, 42, 34);
+    lv_obj_center(theme_label(s_nets_btn, FONT_14, COL_TEXT, LV_SYMBOL_WIFI));
+    lv_obj_add_event_cb(s_nets_btn, nets_clicked, LV_EVENT_CLICKED, NULL);
     s_pass_ta = text_area(s_wifi_panel, 42, tr(S_PASSWORD), s->wifi_pass, 64);
     lv_textarea_set_password_mode(s_pass_ta, true);
 
@@ -442,6 +577,7 @@ static void open_wifi(void)
     lv_obj_add_event_cb(cancel, wifi_cancel_clicked, LV_EVENT_CLICKED, NULL);
 
     s_wifi_ok = ok;
+    s_wifi_cancel = cancel;
     s_kb = lv_keyboard_create(s_wifi_panel);
     lv_obj_set_size(s_kb, 320, 156);
     lv_obj_align(s_kb, LV_ALIGN_BOTTOM_MID, 0, 0);
@@ -452,6 +588,7 @@ static void open_wifi(void)
     // the keyboard (arrows over its keys there; its ✓ goes on, Stop back to the field)
     lv_group_remove_obj(s_kb);
     lv_group_focus_obj(s_ssid_ta);
+    if (!s->wifi_ssid[0]) open_networks();     // nothing set up yet: start with the list
 }
 
 // --------------------------------------------------------------------------- rows
@@ -581,6 +718,13 @@ static void create(lv_obj_t *scr)
 
 static bool key(uint32_t k)
 {
+    if (s_nets_panel) {
+        if (k == LV_KEY_ESC) {
+            close_networks(s_nets_btn);
+            return true;
+        }
+        return false;                           // arrows and select: the list's buttons
+    }
     if (s_wifi_panel) {
         lv_group_t *g = lv_group_get_default();
         lv_obj_t *f = g ? lv_group_get_focused(g) : NULL;
@@ -640,6 +784,13 @@ static bool key(uint32_t k)
 
 static void frame(uint32_t now)
 {
+    if (s_nets_panel && s_nets_waiting) {
+        int n = net_scan_result(s_nets, NETS_MAX);
+        if (n >= 0) {
+            s_nets_waiting = false;
+            nets_show(n);
+        }
+    }
     // The instrument can change from the keyboard (Program Change), Wi-Fi can come up
     static int last_instr = -1, last_wifi = -1;
     if ((g_state.instrument != last_instr || (int)g_state.wifi_state != last_wifi) && !s_wifi_panel) {
@@ -655,7 +806,9 @@ static void leave(void)
     lv_async_call_cancel(rebuild_async, NULL);
     memset(s_row, 0, sizeof(s_row));
     memset(s_right, 0, sizeof(s_right));
-    s_wifi_panel = s_kb = s_ssid_ta = s_pass_ta = s_wifi_ok = NULL;
+    s_wifi_panel = s_kb = s_ssid_ta = s_pass_ta = s_wifi_ok = s_wifi_cancel = s_nets_btn = NULL;
+    s_nets_panel = s_nets_list = s_nets_status = NULL;
+    s_nets_waiting = false;
     s_scr = NULL;
 }
 

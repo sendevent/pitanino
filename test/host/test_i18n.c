@@ -183,6 +183,7 @@ static const struct {
     {S_COUNTIN_BARS, "%ld"},
     {S_HITS_N, "%lu"},
     {S_MISSED_N, "%lu"},
+    {S_SPL_STARTS_IN, "%d"},
     {S_STREAK_N, "%lu"},
     {S_SHORT_N, "%lu"},
     {S_RIGHT_N, "%lu"},

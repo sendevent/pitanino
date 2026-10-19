@@ -11,6 +11,7 @@
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_check.h"
+#include "esp_rom_sys.h"
 
 #include "config.h"
 #include "lcd.h"
@@ -87,6 +88,79 @@ static const init_cmd_t s_init[] = {
     {0xE1, 15, {0x00, 0x0E, 0x14, 0x03, 0x11, 0x07, 0x31, 0xC1, 0x48, 0x08, 0x0F, 0x0C, 0x31, 0x36, 0x0F}},
 };
 
+// --- the panel's ID, bit-banged at a few hundred kHz (reads need a slow clock)
+
+static bool s_id_ok;
+
+static void bb_byte(uint8_t b)
+{
+    for (int bit = 7; bit >= 0; bit--) {
+        gpio_set_level(PIN_TFT_MOSI, (b >> bit) & 1);
+        esp_rom_delay_us(1);
+        gpio_set_level(PIN_TFT_SCLK, 1);
+        esp_rom_delay_us(1);
+        gpio_set_level(PIN_TFT_SCLK, 0);
+    }
+}
+
+// One ID byte through the controller's index register (as Adafruit's driver reads it):
+// 0xD9 selects the byte, 0xD3 reads it
+static uint8_t read_id_byte(int index)
+{
+    gpio_set_level(PIN_TFT_CS, 0);
+    gpio_set_level(PIN_TFT_DC, 0);
+    bb_byte(0xD9);
+    gpio_set_level(PIN_TFT_DC, 1);
+    bb_byte(0x10 + index);
+    gpio_set_level(PIN_TFT_CS, 1);
+    esp_rom_delay_us(2);
+    gpio_set_level(PIN_TFT_CS, 0);
+    gpio_set_level(PIN_TFT_DC, 0);
+    bb_byte(0xD3);
+    gpio_set_level(PIN_TFT_DC, 1);
+    uint8_t v = 0;
+    for (int bit = 0; bit < 8; bit++) {
+        esp_rom_delay_us(1);
+        gpio_set_level(PIN_TFT_SCLK, 1);
+        v = (uint8_t)((v << 1) | gpio_get_level(PIN_TFT_MISO));
+        esp_rom_delay_us(1);
+        gpio_set_level(PIN_TFT_SCLK, 0);
+    }
+    gpio_set_level(PIN_TFT_CS, 1);
+    return v;
+}
+
+static void read_id(void)
+{
+    gpio_config_t out = {
+        .pin_bit_mask = (1ULL << PIN_TFT_CS) | (1ULL << PIN_TFT_SCLK) | (1ULL << PIN_TFT_MOSI),
+        .mode = GPIO_MODE_OUTPUT,
+    };
+    gpio_config(&out);
+    gpio_set_level(PIN_TFT_CS, 1);
+    gpio_set_level(PIN_TFT_SCLK, 0);
+    // An unwired MISO reads 0x00, not noise
+    gpio_config_t in = {.pin_bit_mask = 1ULL << PIN_TFT_MISO, .mode = GPIO_MODE_INPUT, .pull_down_en = 1};
+    gpio_config(&in);
+
+    uint8_t id[3];
+    for (int i = 0; i < 3; i++) id[i] = read_id_byte(i + 1);
+    s_id_ok = id[1] == 0x93 && id[2] == 0x41;
+    if (s_id_ok) ESP_LOGI(TAG, "panel ID %02X %02X %02X", id[0], id[1], id[2]);
+    else ESP_LOGE(TAG, "panel ID %02X %02X %02X: no answer (00 93 41 expected)", id[0], id[1], id[2]);
+
+    // Back to the SPI peripheral
+    gpio_reset_pin(PIN_TFT_CS);
+    gpio_reset_pin(PIN_TFT_SCLK);
+    gpio_reset_pin(PIN_TFT_MOSI);
+    gpio_reset_pin(PIN_TFT_MISO);
+}
+
+bool lcd_id_ok(void)
+{
+    return s_id_ok;
+}
+
 esp_err_t lcd_init(void)
 {
     gpio_config_t io = {
@@ -95,6 +169,12 @@ esp_err_t lcd_init(void)
     };
     gpio_config(&io);
     gpio_set_level(PIN_TOUCH_CS, 1);   // keep the touch controller off the bus
+
+    gpio_set_level(PIN_TFT_RST, 0);
+    vTaskDelay(pdMS_TO_TICKS(10));
+    gpio_set_level(PIN_TFT_RST, 1);
+    vTaskDelay(pdMS_TO_TICKS(120));
+    read_id();
 
     spi_bus_config_t bus = {
         .mosi_io_num = PIN_TFT_MOSI,
@@ -117,11 +197,7 @@ esp_err_t lcd_init(void)
     s_buf = heap_caps_malloc(CHUNK_BYTES, MALLOC_CAP_DMA);
     if (!s_buf) return ESP_ERR_NO_MEM;
 
-    gpio_set_level(PIN_TFT_RST, 0);
-    vTaskDelay(pdMS_TO_TICKS(10));
-    gpio_set_level(PIN_TFT_RST, 1);
-    vTaskDelay(pdMS_TO_TICKS(120));
-    cmd(0x01, NULL, 0);                // software reset
+    cmd(0x01, NULL, 0);                // software reset (the hardware reset was before the ID)
     vTaskDelay(pdMS_TO_TICKS(150));
 
     for (size_t i = 0; i < sizeof(s_init) / sizeof(s_init[0]); i++) {

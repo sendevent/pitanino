@@ -221,6 +221,8 @@ static int s_failures;
 static esp_timer_handle_t s_retry;
 static bool s_started, s_stopped;     // Wi-Fi set up this boot; switched off since
 static bool s_boot_done, s_got_ip;
+static bool s_driver, s_radio_on;     // the driver set up (to join, or only to scan); the radio running
+static volatile bool s_scan_pause;    // a scan runs: a lost connection waits, no retry
 
 static void retry_cb(void *arg)
 {
@@ -248,12 +250,14 @@ void net_log_boot_done(void)
 static void on_wifi_event(void *arg, esp_event_base_t base, int32_t id, void *data)
 {
     if (base == WIFI_EVENT && id == WIFI_EVENT_STA_START) {
+        if (!s_started || s_stopped) return;       // the radio is up only for a scan
 #if DIAG_WIFI
         diag_step("wifi: connect (scan, transmit)");
 #endif
         g_state.wifi_state = WIFI_STATE_CONNECTING;
         esp_wifi_connect();
     } else if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
+        if (!s_started || s_scan_pause) return;    // (radio up only to scan; or a scan runs)
         g_state.wifi_state = WIFI_STATE_CONNECTING;
         g_state.wifi_ip[0] = '\0';                   // no longer reachable there
         const wifi_event_sta_disconnected_t *d = data;
@@ -343,6 +347,127 @@ void net_log_stop(void)
     if (s_retry) esp_timer_stop(s_retry);
     s_stopped = true;                              // (set first: the disconnect event mustn't retry)
     esp_wifi_stop();
+    s_radio_on = false;
+}
+
+// The driver, once per boot: for joining the network, or only for a scan (Settings'
+// network list) when none is set up
+static esp_err_t driver_up(void)
+{
+    if (s_driver) return ESP_OK;
+    // NVS is initialised by library_init(), which runs first
+    ESP_ERROR_CHECK(esp_netif_init());
+    ESP_ERROR_CHECK(esp_event_loop_create_default());
+    esp_netif_create_default_wifi_sta();
+
+    wifi_init_config_t init = WIFI_INIT_CONFIG_DEFAULT();
+#if DIAG_WIFI
+    diag_step("wifi: init");
+#endif
+    esp_err_t err = esp_wifi_init(&init);
+#if DIAG_WIFI
+    diag_step("wifi: init done");
+#endif
+    if (err != ESP_OK) return err;
+    esp_event_handler_register(WIFI_EVENT, ESP_EVENT_ANY_ID, on_wifi_event, NULL);
+    esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, on_wifi_event, NULL);
+    const esp_timer_create_args_t ta = {.callback = retry_cb, .name = "wifi_retry"};
+    esp_timer_create(&ta, &s_retry);
+    err = esp_wifi_set_mode(WIFI_MODE_STA);
+    if (err == ESP_OK) s_driver = true;
+    return err;
+}
+
+// The radio's start (its calibration draws the current peaks that brown out a weak
+// supply): noted before, cleared after, so a reset in between is counted
+static esp_err_t radio_start(void)
+{
+    library_set_wifi_starting((uint8_t)(library_wifi_starting() + 1));
+    esp_err_t err = esp_wifi_start();
+    library_set_wifi_starting(0);
+    if (err == ESP_OK) s_radio_on = true;
+    return err;
+}
+
+// --------------------------------------------------------------------------- scan
+
+#define SCAN_MAX 16
+static net_ap_t s_found[SCAN_MAX];
+static volatile int s_found_n;
+static volatile bool s_scanning;
+
+static int cmp_rssi(const void *a, const void *b)
+{
+    return ((const net_ap_t *)b)->rssi - ((const net_ap_t *)a)->rssi;
+}
+
+static void scan_task(void *arg)
+{
+    static wifi_ap_record_t rec[24];
+    int n = 0;
+    bool was_on = s_radio_on;
+    esp_err_t err = driver_up();
+    if (err == ESP_OK && !s_radio_on) err = radio_start();
+    // While joining (not connected yet) the driver can't scan: the attempts pause
+    bool joining = s_started && !s_stopped && g_state.wifi_state != WIFI_STATE_UP;
+    if (err == ESP_OK) {
+        if (joining) {
+            s_scan_pause = true;
+            if (s_retry) esp_timer_stop(s_retry);
+            esp_wifi_disconnect();
+        }
+        wifi_scan_config_t sc = {.show_hidden = false};
+        err = esp_wifi_scan_start(&sc, true);
+        uint16_t got = sizeof(rec) / sizeof(rec[0]);
+        if (err == ESP_OK) err = esp_wifi_scan_get_ap_records(&got, rec);
+        // One line per name (a mesh or two bands: the strongest), hidden ones left out
+        for (int i = 0; err == ESP_OK && i < got; i++) {
+            const char *name = (const char *)rec[i].ssid;
+            if (!name[0]) continue;
+            int k = 0;
+            while (k < n && strcmp(s_found[k].ssid, name) != 0) k++;
+            if (k == n) {
+                if (n == SCAN_MAX) continue;
+                strlcpy(s_found[n].ssid, name, sizeof(s_found[n].ssid));
+                s_found[n].rssi = rec[i].rssi;
+                s_found[n].open = rec[i].authmode == WIFI_AUTH_OPEN;
+                n++;
+            } else if (rec[i].rssi > s_found[k].rssi) {
+                s_found[k].rssi = rec[i].rssi;
+            }
+        }
+        qsort(s_found, (size_t)n, sizeof(s_found[0]), cmp_rssi);
+        if (joining) {
+            s_scan_pause = false;
+            esp_wifi_connect();
+        }
+        // Up only for this scan: off again (switched off in the settings, or no network)
+        if (!was_on && (!s_started || s_stopped)) {
+            esp_wifi_stop();
+            s_radio_on = false;
+        }
+    }
+    if (err != ESP_OK) ESP_LOGW(TAG, "scan failed: %s", esp_err_to_name(err));
+    ESP_LOGI(TAG, "scan: %d networks", n);
+    s_found_n = n;
+    s_scanning = false;
+    vTaskDelete(NULL);
+}
+
+void net_scan_start(void)
+{
+    if (s_scanning) return;
+    s_scanning = true;
+    s_found_n = 0;
+    if (xTaskCreatePinnedToCore(scan_task, "wifi_scan", 4096, NULL, 3, NULL, 0) != pdPASS) s_scanning = false;
+}
+
+int net_scan_result(net_ap_t *out, int max)
+{
+    if (s_scanning) return -1;
+    int n = s_found_n < max ? s_found_n : max;
+    memcpy(out, s_found, sizeof(net_ap_t) * (size_t)n);
+    return n;
 }
 
 void net_log_start_now(void)
@@ -353,7 +478,8 @@ void net_log_start_now(void)
             g_state.wifi_state = WIFI_STATE_CONNECTING;
             g_state.wifi_attempts = 0;
             g_state.wifi_reason = 0;
-            if (esp_wifi_start() != ESP_OK) g_state.wifi_state = WIFI_STATE_OFF;
+            if (s_radio_on) esp_wifi_connect();    // (running for a scan: no start event)
+            else if (radio_start() != ESP_OK) g_state.wifi_state = WIFI_STATE_OFF;
         }
         return;
     }
@@ -367,43 +493,26 @@ void net_log_start_now(void)
     s_lock = xSemaphoreCreateMutex();
     s_uart_vprintf = esp_log_set_vprintf(ring_vprintf);
 
-    // NVS is initialised by library_init(), which runs first
-    ESP_ERROR_CHECK(esp_netif_init());
-    ESP_ERROR_CHECK(esp_event_loop_create_default());
-    esp_netif_create_default_wifi_sta();
-
-    wifi_init_config_t init = WIFI_INIT_CONFIG_DEFAULT();
-#if DIAG_WIFI
-    diag_step("wifi: init");
-#endif
-    ESP_ERROR_CHECK(esp_wifi_init(&init));
-#if DIAG_WIFI
-    diag_step("wifi: init done");
-#endif
-    esp_event_handler_register(WIFI_EVENT, ESP_EVENT_ANY_ID, on_wifi_event, NULL);
-    esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, on_wifi_event, NULL);
-
     // These fields need no terminating NUL: a 32-byte SSID or a 64-digit key fits whole
     wifi_config_t cfg = {0};
     memcpy(cfg.sta.ssid, ssid, strnlen(ssid, sizeof(cfg.sta.ssid)));
     memcpy(cfg.sta.password, pass, strnlen(pass, sizeof(cfg.sta.password)));
-    const esp_timer_create_args_t ta = {.callback = retry_cb, .name = "wifi_retry"};
-    esp_timer_create(&ta, &s_retry);
     strlcpy(g_state.wifi_ssid, ssid, sizeof(g_state.wifi_ssid));
     // Settings typed on the device or the web page may be refused by the driver: then
     // no Wi-Fi this boot, but the instrument must still start (no abort, no boot loop)
-    esp_err_t err = esp_wifi_set_mode(WIFI_MODE_STA);
+    esp_err_t err = driver_up();
     if (err == ESP_OK) err = esp_wifi_set_config(WIFI_IF_STA, &cfg);
+    if (err == ESP_OK && s_radio_on) {
+        esp_wifi_connect();                        // (already running for a scan: no start event)
+    } else if (err == ESP_OK) {
 #if DIAG_WIFI
-    diag_step("wifi: start (radio calibration)");
+        diag_step("wifi: start (radio calibration)");
 #endif
-    // Noted before the radio starts, cleared once it has: a reset in between leaves it
-    library_set_wifi_starting((uint8_t)(library_wifi_starting() + 1));
-    if (err == ESP_OK) err = esp_wifi_start();
-    library_set_wifi_starting(0);
+        err = radio_start();
 #if DIAG_WIFI
-    diag_step("wifi: start done");
+        diag_step("wifi: start done");
 #endif
+    }
 
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "Wi-Fi not started: %s", esp_err_to_name(err));

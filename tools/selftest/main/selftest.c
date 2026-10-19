@@ -436,7 +436,7 @@ static bool test_touch_controller(char *out, size_t len)
 
 // The same rough mapping the instrument starts with before calibration
 static const touch_cal_t s_cal = {.x_min = 300, .x_max = 3800, .y_min = 300, .y_max = 3800, .swap_xy = true,
-                                  .invert_x = false, .invert_y = true};
+                                  .invert_x = true, .invert_y = true};
 
 #define XPT_Z2     0xC0
 
