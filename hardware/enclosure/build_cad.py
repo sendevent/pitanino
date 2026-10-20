@@ -60,8 +60,8 @@ for name, x0, x1 in (("Side_left", -g.W / 2, -xi), ("Side_right", xi, g.W / 2)):
     for y, z in g.side_screws():
         s = s.cut(cyl(P["side_screw_d"], P["side_t"] + 2, (x0 - 1, y, z), X))
     if name == "Side_left":
-        y0, z0 = P["usb_slot_y0"], P["usb_slot_z0"]
-        s = s.cut(box(x0 - 1, x1 + 1, y0, y0 + P["usb_slot_w"], z0, z0 + P["usb_slot_h"]))
+        yc, z0 = P["esp_y0"] + P["usb_port_dy"], P["usb_slot_z0"]
+        s = s.cut(box(x0 - 1, x1 + 1, yc - P["usb_slot_w"] / 2, yc + P["usb_slot_w"] / 2, z0, z0 + P["usb_slot_h"]))
     wood[name] = s
 
 # Chin: the switch (left) counterbored from inside for its clips; the pot module (right) in a pocket
@@ -111,13 +111,17 @@ for j in P["jacks"]:
 for x, y in g.base_screws():
     if y > g.D / 2:
         back = back.cut(cyl(P["insert_d"], P["insert_len"], (x, y, -0.01), Z))
-# The amp window: the board's edge with its two screw terminals comes flush with the outside
+# A pocket from inside for the amp board's edge, then two windows through the remaining wood,
+# one per screw terminal
 aw, az0, ah = P["amp_window_w"], P["amp_window_z0"], P["amp_window_h"]
-back = back.cut(box(-aw / 2, aw / 2, g.D - P["back_t"] - 1, g.D + 1, az0, az0 + ah))
+pw2 = P["amp_w"] / 2 + 2
+back = back.cut(box(-pw2, pw2, g.D - P["back_t"] - 1, g.D - P["back_t"] + P["amp_pocket_depth"], az0 - 1, az0 + ah))
+for bx in P["amp_block_x"]:
+    back = back.cut(box(bx - aw / 2, bx + aw / 2, g.D - P["back_t"] - 1, g.D + 1, az0, az0 + ah))
 wood["Back"] = back
 
 # The riser the amp board lies on, in front of the window
-wood["Riser"] = box(-(xi - 2), xi - 2, g.D - P["back_t"] - P["riser_d"], g.D - P["back_t"], 0, P["amp_window_z0"])
+wood["Riser"] = box(-(xi - 2), xi - 2, g.D - P["back_t"] - P["riser_d"], g.D - P["back_t"], 0, P["amp_window_z0"] + 1)
 
 # Base with the clamp lip in front; screws up into the shell, inserts for the ear feet
 base = box(-P["base_w"] / 2, P["base_w"] / 2, -P["lip"], g.D, -P["base_t"], 0)
@@ -232,10 +236,10 @@ ref["Display_carrier"] = face_box(car_x1 - P["display_carrier_w"], car_x1, mid -
 # The ESP32 board (loose, on its pins, USB-C ports at the left wall) and the amp board (flat, front right)
 ex, ey, ez = P["esp_x0"], P["esp_y0"], P["esp_z0"]
 ref["ESP32"] = box(ex, ex + P["esp_w"], ey, ey + P["esp_d"], ez, ez + P["esp_h"])
-ax, ay, az = P["amp_x0"], P["amp_y0"], P["amp_window_z0"]
+ax, ay, az = P["amp_x0"], P["amp_y0"], P["amp_window_z0"] + 1
 ref["Amp"] = box(ax, ax + P["amp_w"], ay, ay + P["amp_d"], az, az + 1.6)
 bw, bh = P["amp_block_w"], P["amp_block_h"]
-for i, bx in enumerate((ax + 12, ax + P["amp_w"] - 12)):
+for i, bx in enumerate(P["amp_block_x"]):
     ref[f"Amp_block_{i + 1}"] = box(bx - bw / 2, bx + bw / 2, g.D - bw, g.D, az + 1.6, az + 1.6 + bh)
 
 # The pot module: PCB against its pocket's floor, the pot body in the deeper pocket, the shaft out the front

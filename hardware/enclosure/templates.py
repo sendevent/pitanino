@@ -91,7 +91,7 @@ def side(left):
     for y, z in g.side_screws():
         s.hole(m(y), z, P["side_screw_d"], csk=P["side_screw_d"] * 2)
     if left:
-        y0, z0 = P["usb_slot_y0"], P["usb_slot_z0"]
+        y0, z0 = P["esp_y0"] + P["usb_port_dy"] - P["usb_slot_w"] / 2, P["usb_slot_z0"]
         s.rect(m(y0 + P["usb_slot_w"]), z0, m(y0), z0 + P["usb_slot_h"], fill="#fff", sw=0.3)
         s.text(m(y0 + P["usb_slot_w"]), z0 + P["usb_slot_h"] + 2, f"USB-C slot {P['usb_slot_w']} x {P['usb_slot_h']}, "
                f"{r1(m(y0 + P['usb_slot_w']))} from the back, {P['usb_slot_z0']} up", size=2.2)
@@ -170,13 +170,18 @@ def back():
         s.hole(x, P["jacks_z"], j["hole"])
         s.text(x, P["jacks_z"] + j["hole"] / 2 + 2, j["label"], anchor="middle", size=2.4)
     aw, az0, ah = P["amp_window_w"], P["amp_window_z0"], P["amp_window_h"]
-    s.rect(w / 2 - aw / 2, az0, w / 2 + aw / 2, az0 + ah, fill="#fff", sw=0.4)
-    s.text(w / 2, az0 + ah / 2, f"amp window {aw} x {ah}", anchor="middle", size=2.4)
+    for bx in P["amp_block_x"]:
+        s.rect(w / 2 - bx - aw / 2, az0, w / 2 - bx + aw / 2, az0 + ah, fill="#fff", sw=0.4)
+        s.text(w / 2 - bx, az0 + ah + 3, f"SPK {aw} x {ah}", anchor="middle", size=2.2)
     for x, y in g.base_screws():
         if y > g.D / 2:
             s.hole(w / 2 - x, 0, 1.0)
-    s.note(f"Amp window {aw} x {ah}, {az0} up from the bottom edge, {r1(w / 2 - aw / 2)} from each side: the amp board's edge "
-           "with its two green screw terminals sits in it, flush with the outside.")
+    pw2 = P["amp_w"] / 2 + 2
+    s.rect(w / 2 - pw2, az0 - 1, w / 2 + pw2, az0 + ah, dash="1 1", sw=0.25, stroke="#3c8d5a")
+    s.note(f"Pocket from INSIDE (green, dashed): {r1(2 * pw2)} x {ah + 1}, {P['amp_pocket_depth']} deep, for the amp board's edge "
+           f"(leaves {P['back_t'] - P['amp_pocket_depth']} mm).")
+    s.note(f"Two speaker windows {aw} x {ah}, {az0} up from the bottom edge, centred {r1(w / 2 - P['amp_block_x'][0])} and "
+           f"{r1(w / 2 - P['amp_block_x'][1])} from the left: one green screw terminal of the amp board shows in each.")
     s.note(f"Jack holes at {P['jacks_z']} mm up: " + ", ".join(f"{j['label']} {j['hole']} mm at {r1(w / 2 - j['x'])} from the left"
                                                            for j in P["jacks"]) + " (as seen from behind).")
     s.note(f"Bottom edge: 2 M4 inserts {P['insert_d']} x {P['insert_len']} at {r1(w / 2 - P['base_screw_x'])} and "

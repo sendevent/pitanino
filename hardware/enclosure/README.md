@@ -6,8 +6,8 @@ The case for the screen, board and amps. It is a 126 × 81 × 100 mm box in soli
   sits 6 mm behind the surface;
 - the knob (right) and the on/off switch (left) on the vertical "chin" below it;
 - the USB-C slot on the left side;
-- on the back, the 5 V jack and a window with the amp board's two screw terminals, so the
-  speaker leads clamp straight in from outside.
+- on the back, the 5 V jack and two small windows, one per screw terminal of the amp board,
+  so the speaker leads clamp straight in from outside.
 
 It sits on a base board with a clamp lip in front. The two TV speakers are external; the
 base's wings and the "ears" that would hold them are an optional add-on.
@@ -62,7 +62,7 @@ In `params.json`:
 | Display module | PCB 86 × 50 (TPM408-2.8); the glass about 73 wide, 1.5 mm off the PCB's centre towards the header (`display_pcb_dx`); corner holes about 3 from the edges, so 80 × 44 (±1, hence 3.5 mm holes in the face); a 50 × 70 perfboard carrier soldered to the header 5 mm behind the PCB; the whole stack from the glass front to the wire ends 14.5 |
 | Pot (volume) | a small module, PCB about 21 × 24 with a 9 mm pot (no threaded bushing), 2 corner holes, knurled 6 mm shaft standing about 18 above the PCB (±2) |
 | On/off switch | round rocker, bezel 23, body 20, so a 20.5 mm hole; its snap-in clips need a panel of 3 mm, hence the 24 mm counterbore 9 deep from inside |
-| ESP32-S3 DevKitC | 70 × 26 with the antenna, loose (no main board), both USB-C ports at one short end |
+| ESP32-S3 DevKitC | 70 × 26 with the antenna, loose (no main board), both USB-C ports at one short end; only the native USB port (for the keyboard) gets a slot, `usb_port_dy` from the board's front edge: flip the board so that port is the front one |
 | Amp board | 20 × 80 perfboard with two MAX98357 and two 5.08 mm screw terminals (about 10 × 10) along one long edge |
 | Speakers | external, not part of the build. The ears (`speaker_*`, `ear_*`) stay in the model as an optional add-on with placeholder sizes |
 
@@ -92,7 +92,7 @@ Still to measure directly:
    in its pocket) and the switch on the chin, the knob on the shaft, and the jacks on the back. Give each cable a plug and 10 cm of slack.
 6. Stick the ESP32 to the base on foam tape at the front left, its USB-C ports right behind
    the left slot. Fix the riser to the base against the back, and lay the amp board on it
-   with its screw terminals in the back's window, flush with the outside (foam tape; the
+   with its edge in the back's pocket and its screw terminals behind the two windows (foam tape; the
    base template shows both). Put cork under the lip and feet underneath.
 7. Plug in the shell's 3 cables (display, knob, switch), lower the shell onto the base, and
    fit the 4 M4 screws from below.

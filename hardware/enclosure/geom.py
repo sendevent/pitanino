@@ -141,7 +141,7 @@ class Geom:
             ("Top", 1, P["top_t"], f"{r(self.inner_w)} x {r(self.D - self.top_y0)}", "front to back",
              f"square, no holes; front edge rounded r{rt}, back edge r{re}", "sides"),
             ("Back", 1, P["back_t"], f"{r(self.inner_w)} x {r(self.H - P['top_t'])}", "vertical",
-             f"square; 5 V jack hole; amp window {P['amp_window_w']} x {P['amp_window_h']} at {P['amp_window_z0']} up",
+             f"square; 5 V jack hole; amp pocket inside; 2 speaker windows {P['amp_window_w']} x {P['amp_window_h']} at {P['amp_window_z0']} up",
              "sides; 2 M4 inserts in the bottom edge"),
             ("Riser", 1, P["base_t"], f"{r(self.inner_w - 4)} x {P['riser_d']}", "left to right",
              "square; the amp board lies on it and on the window's sill", "foam tape or 2 screws down into the base"),
