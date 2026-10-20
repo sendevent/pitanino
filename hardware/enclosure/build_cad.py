@@ -123,7 +123,7 @@ back = back.cut(box(wx0, wx1, g.D - P["back_t"] - 1, g.D + 1, az0, az0 + ah))
 wood["Back"] = back
 
 # The riser the amp board lies on, in front of the window
-wood["Riser"] = box(-(xi - 2), xi - 2, g.D - P["back_t"] - P["riser_d"], g.D - P["back_t"], 0, P["amp_window_z0"] + 1)
+wood["Riser"] = box(-xi, xi, g.D - P["back_t"] - P["riser_d"], g.D - P["back_t"], 0, P["amp_window_z0"] + 1)
 
 # Base with the clamp lip in front; screws up into the shell, inserts for the ear feet
 base = box(-P["base_w"] / 2, P["base_w"] / 2, -P["lip"], g.D, -P["base_t"], 0)

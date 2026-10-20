@@ -202,7 +202,7 @@ def base():
     s.rect(X(ex), Yb(ey), X(ex + P["esp_w"]), Yb(ey + P["esp_d"]), dash="1 1", sw=0.2, stroke="#3c8d5a")
     s.text(X(ex + P["esp_w"] / 2), Yb(ey + P["esp_d"] / 2), "ESP32 (USB-C at the left wall)", anchor="middle", size=2.0, color="#3c8d5a")
     ry = g.D - P["back_t"] - P["riser_d"]
-    s.rect(X(-(g.xi - 2)), Yb(ry), X(g.xi - 2), Yb(ry + P["riser_d"]), dash="1 1", sw=0.2, stroke="#7a5a30")
+    s.rect(X(-g.xi), Yb(ry), X(g.xi), Yb(ry + P["riser_d"]), dash="1 1", sw=0.2, stroke="#7a5a30")
     s.text(X(0), Yb(ry + P["riser_d"] / 2), "riser, the amp board on it", anchor="middle", size=2.0, color="#7a5a30")
     for x, y in g.base_screws():
         s.hole(X(x), Yb(y), P["base_screw_d"], csk=9)

@@ -153,7 +153,7 @@ class Geom:
             ("Back", 1, P["back_t"], f"{r(self.inner_w)} x {r(self.H - P['top_t'])}", "vertical",
              f"square; 5 V jack hole; a dado across the inside, {P['amp_window_h'] + 1} tall, {P['amp_pocket_depth']} deep, for the amp board; speaker window {P['amp_window_h']} tall at {P['amp_window_z0']} up",
              "sides; 2 M4 inserts in the bottom edge"),
-            ("Riser", 1, P["base_t"], f"{r(self.inner_w - 4)} x {P['riser_d']}", "left to right",
+            ("Riser", 1, P["base_t"], f"{r(self.inner_w)} x {P['riser_d']} (cut to fit between the sides)", "left to right",
              "square; the amp board lies on it and on the window's sill", "foam tape or 2 screws down into the base"),
             ("Base", 1, P["base_t"], f"{r(P['base_w'])} x {r(P['lip'] + self.D)}", "left to right",
              f"square; clamp lip in front; top edges rounded r{rb} except the top-back edge (flush with the back panel), bottom edges r{re}",

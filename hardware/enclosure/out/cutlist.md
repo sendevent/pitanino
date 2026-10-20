@@ -5,7 +5,7 @@
 | Face | 1 | 18 | 90 x 67.1 | along the slope | foot bevel 26.6 deg (the only angle); top square, planed flush; window 60 x 46; a dado across the inside, 52 wide, 12 deep, for the display | sides (2 screws each, above and below the dado) |
 | Top | 1 | 18 | 90 x 30.9 | front to back | square, no holes; front edge rounded r8, back edge r4 | sides |
 | Back | 1 | 18 | 90 x 82 | vertical | square; 5 V jack hole; a dado across the inside, 14 tall, 12 deep, for the amp board; speaker window 13 tall at 11 up | sides; 2 M4 inserts in the bottom edge |
-| Riser | 1 | 18 | 86 x 8 | left to right | square; the amp board lies on it and on the window's sill | foam tape or 2 screws down into the base |
+| Riser | 1 | 18 | 90 x 8 (cut to fit between the sides) | left to right | square; the amp board lies on it and on the window's sill | foam tape or 2 screws down into the base |
 | Base | 1 | 18 | 300 x 117 | left to right | square; clamp lip in front; top edges rounded r8 except the top-back edge (flush with the back panel), bottom edges r4 | 4 M4 into the chin and back; 4 inserts for the ear feet |
 | Ear plate | 2 | 18 | 56 x 167 | vertical | square; free edges rounded r4 | 2 screws up from the foot into M4 inserts (end grain); speaker by its grommets |
 | Ear foot | 2 | 18 | 56 x 52 | front to back | square; top edges rounded r4 | 2 M4 thumb screws into the base wing |
