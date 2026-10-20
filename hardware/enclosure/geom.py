@@ -79,8 +79,8 @@ class Geom:
     # ---- the display window and the display (face-local: u along the slope, x across)
     def window(self):
         P = self.p
-        u0 = P["window_from_foot"]
-        return {"x0": -P["window_w"] / 2, "x1": P["window_w"] / 2, "u0": u0, "u1": u0 + P["window_h"]}
+        u0, dx = P["window_from_foot"], P["window_dx"]
+        return {"x0": dx - P["window_w"] / 2, "x1": dx + P["window_w"] / 2, "u0": u0, "u1": u0 + P["window_h"]}
 
     def window_mid_u(self):
         w = self.window()
@@ -97,8 +97,7 @@ class Geom:
         P = self.p
         mid = self.window_mid_u()
         hx, hy = P["display_hole_pitch_x"] / 2, P["display_hole_pitch_y"] / 2
-        dx = P["display_pcb_dx"]
-        return [(dx + sx * hx, mid + sy * hy) for sx in (-1, 1) for sy in (-1, 1)]
+        return [(sx * hx, mid + sy * hy) for sx in (-1, 1) for sy in (-1, 1)]
 
     # ---- the base
     def base_screws(self):

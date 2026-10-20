@@ -41,13 +41,15 @@ parametric model.
 | `build_cad.py` | builds the FreeCAD model (run by `make.sh` through `freecadcmd`) and checks that no part cuts into another |
 | `templates.py` | drilling templates (SVG, print at 1:1) and the cut list |
 | `render.py` | preview pictures |
+| `resave_gui.py` | the final save in the FreeCAD GUI (off-screen): everything visible but the speakers, both groups unfolded |
 | `out/pytanyano_enclosure.FCStd` | the FreeCAD model: groups *Wood* (the parts to make) and *Reference* (the display, boards, pot, switch, adapter lead, speakers, to check the fit) |
 | `out/pytanyano_enclosure.step` | the same for any other CAD program |
 | `out/templates/*.svg` | one sheet per panel, seen from its outside face, with a 50 mm bar to check the print scale |
 | `out/cutlist.md`, `.csv` | the parts, thicknesses, sizes and cuts |
 | `out/view_*.png` | previews: front, back, left, exploded, from below with the base off, section |
 
-`./make.sh` needs FreeCAD 1.x (`freecadcmd`) and Python 3 with numpy and Pillow. It prints
+`./make.sh` needs FreeCAD 1.x (`freecadcmd`, and `freecad` itself for a final off-screen save that
+sets what is visible: without it FreeCAD opens every part hidden) and Python 3 with numpy and Pillow. It prints
 `no overlaps` when every part fits. Otherwise it names the two parts and the size of the
 overlap.
 
@@ -62,7 +64,7 @@ In `params.json`:
 
 | Part | Measured |
 |---|---|
-| Display module | PCB 86 × 50 (TPM408-2.8); the glass about 73 wide, 1.5 mm off the PCB's centre towards the header (`display_pcb_dx`); corner holes about 3 from the edges, so 80 × 44 (±1, hence 3.5 mm holes in the face); a 50 × 70 perfboard carrier soldered to the header 5 mm behind the PCB; the whole stack from the glass front to the wire ends 14.5 |
+| Display module | PCB 86 × 50 (TPM408-2.8), centred on the face with its 4 screws; the glass 69 wide over the full height, 7 mm from the SD end and 10 from the header end, so the window sits 1.5 mm off the face's centre towards the SD end (`window_dx`); corner holes about 3 from the edges, so 80 × 44 (±1, hence 3.5 mm holes in the face); a 50 × 70 perfboard carrier soldered to the header 5 mm behind the PCB; the whole stack from the glass front to the wire ends 14.5 |
 | Pot (volume) | a small module, PCB about 21 × 24 with a 9 mm pot (no threaded bushing) a little above its centre, 2 holes at the bottom corners, knurled 6 mm shaft standing about 18 above the PCB (±2) |
 | On/off switch | round rocker, bezel 23, body 20 with two spring clips at its sides, so a 20.5 mm hole; the clips need a panel of 3 mm and room to spring out, hence the 26 mm counterbore 15 deep from inside |
 | ESP32-S3 DevKitC | 70 × 26 with the antenna, loose (no main board), standing on its 6 mm pins; both USB-C ports at one short end, about 7 and 18.5 from one long edge; only the USB port gets a slot (`usb_port_dy` 7 from the board's front edge: lay the board so that port is the front one) |

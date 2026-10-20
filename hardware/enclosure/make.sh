@@ -5,5 +5,8 @@ set -e
 cd "$(dirname "$0")"
 ENC_DIR=$PWD freecadcmd build_cad.py 2>&1 | sed 's/\x1b\[[0-9;]*m//g' | grep -E '^(parts|wrote|no overlaps|PROBLEMS|  )' || true
 rm -f out/*.FCBak
+# the GUI's own save, off-screen: without it FreeCAD opens every part hidden
+ENC_FCSTD=$PWD/out/pytanyano_enclosure.FCStd QT_QPA_PLATFORM=offscreen timeout 180 freecad resave_gui.py 2>&1 | sed 's/\x1b\[[0-9;]*m//g' | grep -E '^gui resave|rror|xception' || true
+rm -f out/*.FCBak
 python3 templates.py
 python3 render.py

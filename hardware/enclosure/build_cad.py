@@ -235,9 +235,10 @@ for name in list(wood):
 ref = {}
 mid = g.window_mid_u()
 gt, pt = P["display_glass_t"], P["display_pcb_t"]
-ref["Display_glass"] = face_box(-P["display_glass_w"] / 2, P["display_glass_w"] / 2, mid - P["display_glass_h"] / 2,
+gdx = P["window_dx"]                      # the glass sits off the PCB's centre; the window follows the glass
+ref["Display_glass"] = face_box(gdx - P["display_glass_w"] / 2, gdx + P["display_glass_w"] / 2, mid - P["display_glass_h"] / 2,
                                 mid + P["display_glass_h"] / 2, n0, n0 + gt)
-dx = P["display_pcb_dx"]
+dx = 0.0                                  # the PCB, and so its 4 screws, centred on the face
 ref["Display_pcb"] = face_box(dx - P["display_pcb_w"] / 2, dx + P["display_pcb_w"] / 2, mid - P["display_pcb_h"] / 2,
                               mid + P["display_pcb_h"] / 2, n0 + gt, n0 + gt + pt)
 # What sticks out behind the PCB (pins, the SD socket): the stated depth, a bit inside the PCB outline
@@ -246,7 +247,7 @@ ref["Display_back"] = face_box(dx - P["display_pcb_w"] / 2 + 4, dx + P["display_
                                n0 + gt + pt + P["display_depth_behind"] - gt - pt)
 
 # The display's carrier perfboard, soldered to its header behind the PCB
-car_x1 = P["display_pcb_dx"] + P["display_pcb_w"] / 2 - 1   # the header end, where the carrier starts
+car_x1 = P["display_pcb_w"] / 2 - 1       # the header end, where the carrier starts
 ref["Display_carrier"] = face_box(car_x1 - P["display_carrier_w"], car_x1, mid - P["display_carrier_d"] / 2,
                                   mid + P["display_carrier_d"] / 2, n0 + gt + pt + P["display_carrier_gap"],
                                   n0 + gt + pt + P["display_carrier_gap"] + 1.6)
@@ -338,23 +339,6 @@ for grp, parts in ((grp_w, wood), (grp_r, ref)):
 doc.recompute()
 fcstd = os.path.join(OUT, "pytanyano_enclosure.FCStd")
 doc.saveAs(fcstd)
-
-# Visibility lives in the GUI part of the file, which a headless save leaves out: write it,
-# with both groups unfolded and only the speakers hidden
-import zipfile  # noqa: E402
-
-HIDDEN = ("Speaker_",)
-vps = []
-for o in [grp_w, grp_r] + objs:
-    vis = "false" if o.Name.startswith(HIDDEN) else "true"
-    vps.append(f'<ViewProvider name="{o.Name}" expanded="0">\n<Properties Count="1">\n'
-               f'<Property name="Visibility" type="App::PropertyBool">\n<Bool value="{vis}"/>\n</Property>\n'
-               '</Properties>\n</ViewProvider>\n')
-gui = ('<?xml version=\'1.0\' encoding=\'utf-8\'?>\n<Document SchemaVersion="1" HasExpansion="1">\n'
-       f'<Expand name="{doc.Name}">\n<Expand name="{grp_w.Name}"/>\n<Expand name="{grp_r.Name}"/>\n</Expand>\n'
-       f'<ViewProviderData Count="{len(vps)}">\n' + "".join(vps) + '</ViewProviderData>\n</Document>\n')
-with zipfile.ZipFile(fcstd, "a", zipfile.ZIP_DEFLATED) as z:
-    z.writestr("GuiDocument.xml", gui)
 
 import Import  # noqa: E402
 
