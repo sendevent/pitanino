@@ -117,7 +117,8 @@ def chin():
             s.text(cx(x), 3, f"M4 insert {P['insert_d']} x {P['insert_len']} (bottom edge)", size=2.0, anchor="middle")
     s.note(f"Knob: {P['knob_hole']} mm through; from INSIDE a {P['knob_cbore']} mm counterbore {P['knob_cbore_depth']} deep "
            f"(leaves {P['chin_t'] - P['knob_cbore_depth']} mm); pin hole {P['knob_pin_hole']} mm, 2 deep from inside.")
-    s.note(f"Switch: {P['switch_hole']} mm through; from INSIDE an {P['switch_cbore']} mm counterbore {P['switch_cbore_depth']} deep.")
+    s.note(f"Switch (round rocker, {P['switch_bezel']} mm bezel): {P['switch_hole']} mm through; from INSIDE a {P['switch_cbore']} mm "
+           f"counterbore {P['switch_cbore_depth']} deep (leaves {P['chin_t'] - P['switch_cbore_depth']} mm for its snap-in clips).")
     s.note(f"Knob centre {r1(cx(P['knob_x']))} from the left edge, {P['knob_z']} up; switch {r1(cx(P['switch_x']))}, {P['switch_z']} up.")
     s.save("chin.svg")
 
@@ -173,8 +174,12 @@ def base():
     Yb = lambda y: y + P["lip"]
     s.rect(X(-g.W / 2), Yb(0), X(g.W / 2), Yb(g.D), dash="2 1.5", sw=0.3)
     s.text(X(0), Yb(g.D / 2), "the box", anchor="middle", color=NOTE)
-    s.rect(X(P["perfboard_x0"]), Yb(P["chin_t"]), X(P["perfboard_x0"] + P["perfboard_w"]), Yb(P["chin_t"] + P["perfboard_d"]),
-           dash="1 1", sw=0.2, stroke="#3c8d5a")
+    ex, ey = P["esp_x0"], P["esp_y0"]
+    s.rect(X(ex), Yb(ey), X(ex + P["esp_w"]), Yb(ey + P["esp_d"]), dash="1 1", sw=0.2, stroke="#3c8d5a")
+    s.text(X(ex + P["esp_w"] / 2), Yb(ey + P["esp_d"] / 2), "ESP32 (USB-C at the left wall)", anchor="middle", size=2.0, color="#3c8d5a")
+    ax, ay = P["amp_x0"], P["amp_y0"]
+    s.rect(X(ax), Yb(ay), X(ax + P["amp_w"]), Yb(ay + P["amp_d"]), dash="1 1", sw=0.2, stroke="#3c8d5a")
+    s.text(X(ax + P["amp_w"] / 2), Yb(ay + P["amp_d"] / 2), "amp board", anchor="middle", size=2.0, color="#3c8d5a")
     for x, y in g.base_screws():
         s.hole(X(x), Yb(y), P["base_screw_d"], csk=9)
     for x, y in g.ear_inserts():
@@ -184,8 +189,8 @@ def base():
         s.rect(X(xa), Yb(y0), X(xb), Yb(y1), dash="1.5 1", sw=0.2, stroke=NOTE)
     s.text(X(0), 4, f"clamp lip {P['lip']} (cork underneath)", anchor="middle", color=NOTE)
     s.note(f"Box screws: {P['base_screw_d']} mm countersunk from below, M4 into the chin and back inserts.")
-    s.note(f"Ear feet: M4 inserts {P['insert_d']} x {P['insert_len']} from above. Perfboard (green, dashed) on "
-           f"{P['standoff_h']} mm standoffs: drill its holes to match your board.")
+    s.note(f"Ear feet: M4 inserts {P['insert_d']} x {P['insert_len']} from above. Green dashed: where the ESP32 and the amp "
+           "board go (on foam tape, between small cleats); no holes to drill for them.")
     s.save("base.svg")
 
 
@@ -194,14 +199,15 @@ def ear():
     s.rect(0, 0, P["ear_w"], P["ear_plate_h"], fill="#f3e6cf", sw=0.4)
     zc = 1 + P["speaker_len"] / 2
     for dz in (-P["speaker_grommet_pitch"] / 2, P["speaker_grommet_pitch"] / 2):
-        s.hole(P["ear_w"] / 2, zc + dz, 2)
+        s.hole(P["ear_w"] / 2, zc + dz, P["speaker_grommet_hole"])
     s.text(P["ear_w"] / 2, -5, "plate", anchor="middle", color=NOTE)
     fx = P["ear_w"] + 15
     s.rect(fx, 0, fx + P["ear_w"], P["ear_foot_d"], fill="#f3e6cf", sw=0.4)
     for y in P["ear_insert_y"]:
         s.hole(fx + P["ear_w"] / 2, y - P["ear_foot_y0"], 4.5, csk=9)
     s.text(fx + P["ear_w"] / 2, -5, "foot", anchor="middle", color=NOTE)
-    s.note(f"Plate: 2 mm pilots for the speaker's grommet screws, {P['speaker_grommet_pitch']} mm apart (measure your speaker).")
+    s.note(f"Plate: {P['speaker_grommet_hole']} mm holes {P['speaker_grommet_pitch']} mm apart for the speaker's rubber grommet pins "
+           "(push-fit; or 2 mm pilots and screws through the grommets).")
     s.note("Foot: 4.5 mm for the M4 thumb screws into the base wing. The plate screws onto the foot's back edge from below.")
     s.save("ear.svg")
 

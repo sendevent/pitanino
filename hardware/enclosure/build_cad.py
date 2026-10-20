@@ -105,7 +105,7 @@ for x, y in g.ear_inserts():
     base = base.cut(cyl(P["insert_d"], P["insert_len"], (x, y, -P["insert_len"]), Z))
 wood["Base"] = base
 
-# Ears: foot on the base wing, plate standing at its back edge, speaker in front of it
+# Ears: foot on the base wing, plate standing at its back edge, speaker hanging on it by its grommets
 for side, nm in ((-1, "left"), (1, "right")):
     xa, xb, y0, y1 = g.ear_box(side)
     foot = box(xa, xb, y0, y1, 0, P["ear_t"])
@@ -116,7 +116,7 @@ for side, nm in ((-1, "left"), (1, "right")):
     plate = box(xa, xb, y1 - P["ear_t"], y1, P["ear_t"], P["ear_t"] + P["ear_plate_h"])
     zc = P["ear_t"] + 1 + P["speaker_len"] / 2
     for dz in (-P["speaker_grommet_pitch"] / 2, P["speaker_grommet_pitch"] / 2):
-        plate = plate.cut(cyl(2, P["ear_t"] + 2, ((xa + xb) / 2, y1 - P["ear_t"] - 1, zc + dz), Y))
+        plate = plate.cut(cyl(P["speaker_grommet_hole"], P["ear_t"] + 2, ((xa + xb) / 2, y1 - P["ear_t"] - 1, zc + dz), Y))
     wood[f"Ear_plate_{nm}"] = plate
 
 # ----------------------------------------------------------------------------- reference parts
@@ -126,27 +126,39 @@ mid = g.window_mid_u()
 gt, pt = P["display_glass_t"], P["display_pcb_t"]
 ref["Display_glass"] = face_box(-P["display_glass_w"] / 2, P["display_glass_w"] / 2, mid - P["display_glass_h"] / 2,
                                 mid + P["display_glass_h"] / 2, P["face_t"], P["face_t"] + gt)
-ref["Display_pcb"] = face_box(-P["display_pcb_w"] / 2, P["display_pcb_w"] / 2, mid - P["display_pcb_h"] / 2,
+dx = P["display_pcb_dx"]
+ref["Display_pcb"] = face_box(dx - P["display_pcb_w"] / 2, dx + P["display_pcb_w"] / 2, mid - P["display_pcb_h"] / 2,
                               mid + P["display_pcb_h"] / 2, P["face_t"] + gt, P["face_t"] + gt + pt)
 # What sticks out behind the PCB (pins, the SD socket): the stated depth, a bit inside the PCB outline
-ref["Display_back"] = face_box(-P["display_pcb_w"] / 2 + 4, P["display_pcb_w"] / 2 - 4, mid - P["display_pcb_h"] / 2 + 3,
+ref["Display_back"] = face_box(dx - P["display_pcb_w"] / 2 + 4, dx + P["display_pcb_w"] / 2 - 4, mid - P["display_pcb_h"] / 2 + 3,
                                mid + P["display_pcb_h"] / 2 - 3, P["face_t"] + gt + pt,
                                P["face_t"] + gt + pt + P["display_depth_behind"] - gt - pt)
 
-pb_x0, pb_y0, pb_z0 = P["perfboard_x0"], P["chin_t"], P["standoff_h"]
-ref["Perfboard"] = box(pb_x0, pb_x0 + P["perfboard_w"], pb_y0, pb_y0 + P["perfboard_d"], pb_z0, pb_z0 + 1.6)
-ref["ESP32"] = box(pb_x0, pb_x0 + P["esp_w"], pb_y0 + 2, pb_y0 + 2 + P["esp_d"], pb_z0 + 1.6, pb_z0 + 1.6 + P["esp_h"])
-for i in range(2):
-    ax = pb_x0 + 8 + i * (P["amp_w"] + 6)
-    ref[f"Amp_{i + 1}"] = box(ax, ax + P["amp_w"], pb_y0 + P["perfboard_d"] - P["amp_d"] - 1, pb_y0 + P["perfboard_d"] - 1,
-                              pb_z0 + 1.6, pb_z0 + 1.6 + P["amp_h"])
+# The display's carrier perfboard, soldered to its header behind the PCB
+car_x1 = P["display_pcb_dx"] + P["display_pcb_w"] / 2 - 1   # the header end, where the carrier starts
+ref["Display_carrier"] = face_box(car_x1 - P["display_carrier_w"], car_x1, mid - P["display_carrier_d"] / 2,
+                                  mid + P["display_carrier_d"] / 2, P["face_t"] + gt + pt + P["display_carrier_gap"],
+                                  P["face_t"] + gt + pt + P["display_carrier_gap"] + 1.6)
+
+# The ESP32 board (loose, on its pins, USB-C ports at the left wall) and the amp board (flat, front right)
+ex, ey, ez = P["esp_x0"], P["esp_y0"], P["esp_z0"]
+ref["ESP32"] = box(ex, ex + P["esp_w"], ey, ey + P["esp_d"], ez, ez + P["esp_h"])
+ax, ay = P["amp_x0"], P["amp_y0"]
+ref["Amp"] = box(ax, ax + P["amp_w"], ay, ay + P["amp_d"], 0, P["amp_h"])
 
 cb_y = ct - P["knob_cbore_depth"]
-ref["Pot"] = cyl(P["pot_body"], P["pot_depth"], (P["knob_x"], cb_y, P["knob_z"]), Y)
-ref["Knob"] = cyl(P["knob_d"], P["knob_h"], (P["knob_x"], -P["knob_h"], P["knob_z"]), Y)
-ref["Switch_body"] = box(P["switch_x"] - 6.5, P["switch_x"] + 6.5, ct - P["switch_cbore_depth"], ct - P["switch_cbore_depth"] + 13,
-                         P["switch_z"] - 4, P["switch_z"] + 4)
-ref["Switch_lever"] = cyl(3, 10, (P["switch_x"], -10, P["switch_z"]), Y)
+kx, kz = P["knob_x"], P["knob_z"]
+ref["Pot"] = cyl(P["pot_body"], P["pot_depth"], (kx, cb_y, kz), Y)
+ref["Pot_pcb"] = box(kx - P["pot_pcb_w"] / 2, kx + P["pot_pcb_w"] / 2, cb_y + P["pot_depth"], cb_y + P["pot_depth"] + 1.6,
+                     kz - P["pot_pcb_h"] / 2, kz + P["pot_pcb_h"] / 2)
+ref["Pot_pins"] = box(kx + P["pot_pcb_w"] / 2 - 9, kx + P["pot_pcb_w"] / 2 - 1, cb_y + P["pot_depth"] + 1.6,
+                      cb_y + P["pot_depth"] + 1.6 + P["pot_pins"], kz - 1.5, kz + 1.5)
+ref["Knob"] = cyl(P["knob_d"], P["knob_h"], (kx, -P["knob_h"], kz), Y)
+sx, sz = P["switch_x"], P["switch_z"]
+sw_y = ct - P["switch_cbore_depth"]
+ref["Switch_body"] = cyl(P["switch_body_d"], P["switch_depth"], (sx, sw_y, sz), Y)
+ref["Switch_pins"] = box(sx - 5, sx + 5, sw_y + P["switch_depth"], sw_y + P["switch_depth"] + P["switch_pins"], sz - 4, sz + 4)
+ref["Switch_bezel"] = cyl(P["switch_bezel"], 2, (sx, -2, sz), Y)
 for j in P["jacks"]:
     ref[f"Jack_{j['label'].replace(' ', '')}"] = cyl(j["hole"] + 3, 12, (j["x"], g.D - P["back_t"] - 12, P["jacks_z"]), Y)
 for side, nm in ((-1, "left"), (1, "right")):
@@ -162,8 +174,8 @@ problems = []
 names = list(wood) + list(ref)
 shapes = {**wood, **ref}
 # Parts of one assembly may touch or nest; anything else must not overlap
-ASSEMBLIES = [{"Display_glass", "Display_pcb", "Display_back"}, {"Perfboard", "ESP32", "Amp_1", "Amp_2"},
-              {"Pot", "Knob"}, {"Switch_body", "Switch_lever"}]
+ASSEMBLIES = [{"Display_glass", "Display_pcb", "Display_back", "Display_carrier"},
+              {"Pot", "Pot_pcb", "Pot_pins", "Knob"}, {"Switch_body", "Switch_pins", "Switch_bezel"}]
 for i, a in enumerate(names):
     for b in names[i + 1:]:
         if any({a, b} <= asm for asm in ASSEMBLIES):

@@ -108,8 +108,8 @@ def explode_offset(name):
     o = {"Side_left": (-40, 0, 0), "Side_right": (40, 0, 0), "Chin": (0, -30, 0), "Face": (0, -25, 25), "Top": (0, 0, 35),
          "Back": (0, 35, 0), "Base": (0, 0, -45), "Cork": (0, 0, -45), "Ear_foot_left": (-70, 0, -45),
          "Ear_plate_left": (-70, 0, -45), "Speaker_left": (-70, 0, -45), "Ear_foot_right": (70, 0, -45),
-         "Ear_plate_right": (70, 0, -45), "Speaker_right": (70, 0, -45), "Perfboard": (0, 0, -30), "ESP32": (0, 0, -30),
-         "Amp_1": (0, 0, -30), "Amp_2": (0, 0, -30), "Display": (0, -25, 25), "Knob": (0, -30, 0), "Pot": (0, -30, 0),
+         "Ear_plate_right": (70, 0, -45), "Speaker_right": (70, 0, -45), "ESP32": (0, 0, -30),
+         "Amp": (0, 0, -30), "Display": (0, -25, 25), "Knob": (0, -30, 0), "Pot": (0, -30, 0),
          "Switch": (0, -30, 0), "Jack": (0, 35, 0)}
     for k, v in o.items():
         if name.startswith(k):

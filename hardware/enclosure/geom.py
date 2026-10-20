@@ -61,7 +61,8 @@ class Geom:
     # ---- screws through the sides (y, z): into the chin, face, top and back edges
     def side_screws(self):
         P = self.p
-        s = [(P["chin_t"] / 2, P["chin_h"] * 0.25), (P["chin_t"] / 2, P["chin_h"] * 0.75)]
+        # the chin's screws sit below and above the knob and switch counterbores
+        s = [(P["chin_t"] / 2, P["chin_h"] * 0.15), (P["chin_t"] / 2, P["chin_h"] * 0.88)]
         s += [self.fp(self.face_len * f, P["face_t"] / 2) for f in (0.18, 0.5, 0.82)]
         top_len = self.D - self.top_y0
         s += [(self.top_y0 + top_len * f, self.H - P["top_t"] / 2) for f in (0.28, 0.74)]
@@ -84,13 +85,16 @@ class Geom:
         P = self.p
         mid = self.window_mid_u()
         hx, hy = P["display_hole_pitch_x"] / 2, P["display_hole_pitch_y"] / 2
-        return [(sx * hx, mid + sy * hy) for sx in (-1, 1) for sy in (-1, 1)]
+        dx = P["display_pcb_dx"]
+        return [(dx + sx * hx, mid + sy * hy) for sx in (-1, 1) for sy in (-1, 1)]
 
     # ---- the base
     def base_screws(self):
         P = self.p
-        x = P["base_screw_x"]
-        return [(sx * x, y) for sx in (-1, 1) for y in (P["chin_t"] / 2, self.D - P["back_t"] / 2)]
+        """(x, y) of the 4 M4 screws up through the base: 2 into the chin (between the knob and
+        switch counterbores), 2 into the back."""
+        return ([(sx * P["chin_insert_x"], P["chin_t"] / 2) for sx in (-1, 1)] +
+                [(sx * P["base_screw_x"], self.D - P["back_t"] / 2) for sx in (-1, 1)])
 
     def ear_x0(self, side):
         """The ear's inner edge (side = -1 left, +1 right)."""

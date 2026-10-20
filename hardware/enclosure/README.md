@@ -1,7 +1,7 @@
 # Enclosure: "Doorstop v5", a wooden cube
 
 The case for the screen, board and amps. It is a 100 × 75 × 100 mm wooden box:
-- the screen on a face leaning back 26.6°;
+- the screen (with its carrier perfboard) on a face leaning back 26.6°;
 - the knob (right) and the on/off switch (left) on the vertical "chin" below it;
 - the USB-C slot on the left side;
 - the 5 V and speaker jacks on the back.
@@ -50,18 +50,29 @@ See `out/cutlist.md`. In short:
 
 The only angled cut is the face's foot (26.6°).
 
-## To measure before cutting (then update `params.json`)
+## Measured (2026-10-20) and still to check
 
-| Part | Values | Now (assumed) |
+Measured on the real parts, now in `params.json`:
+
+| Part | Measured |
+|---|---|
+| Display module | PCB 86 × 50; glass about 69 wide, sitting about 7 mm from the SD end and 10 mm from the header end (`display_pcb_dx` 1.5); a 50 × 70 perfboard carrier soldered to the header about 8 mm behind the PCB; the whole stack from the glass front to the wire ends about 18 mm |
+| Pot (volume) | a small module, PCB 26 × 20 with the pot in the middle, knurled 6 mm shaft |
+| On/off switch | round rocker, bezel 23, so a 20.5 mm hole; its snap-in clips need a panel of 3 mm, hence the 24 mm counterbore 9 deep from inside |
+| ESP32-S3 DevKitC | 69 × 26, loose (no main board), both USB-C ports at one short end |
+| Amp board | 20 × 50 perfboard with two MAX98357 and two screw terminals, about 13.6 high |
+| Speakers | 165 long; grommet pins 140 apart on a 42 mm side; the body is 51 at the back and 34 at the front |
+
+Still assumed (check before cutting the chin and the back):
+
+| What | Assumed | How to check |
 |---|---|---|
-| Display module | PCB `display_pcb_w/h/t`; glass size and **its offset on the PCB** (`display_glass_*`, the window is centred on it); the 4 corner holes' pitch `display_hole_pitch_x/y`; depth behind the PCB (pins, SD socket) `display_depth_behind` | 86 × 50 × 1.6; glass 69 × 50 × 2; holes 80 × 44; 12 behind |
-| Pot (volume knob) | body diameter and depth `pot_body`, `pot_depth`; bushing diameter `knob_hole`; anti-rotation pin offset `knob_pin_dx`; the knob itself `knob_d`, `knob_h` | Ø17 × 15, M7 bushing, pin 7 mm off |
-| On/off switch | mounting hole `switch_hole`; body (in `build_cad.py`: 13 × 8 × 13) | Ø6 |
-| Jacks | hole per jack (`jacks`) | 5 V 8, speakers 6 |
-| Board | perfboard `perfboard_w/d` and where it sits `perfboard_x0`; ESP32 board `esp_w/d/h`; where its **USB-C ports** are, to place the slot (`usb_slot_*`) | perfboard 70 × 50; ESP 69 × 26 × 14.4; slot 24 × 10, 16 from the front, 3 up |
-| Speakers | `speaker_len/w/t` and the **grommet hole pitch** `speaker_grommet_pitch` | 165 × 48 × 38, 135 |
-| Keyboard | the strip behind the keys (the clamp lip should be 2 mm shorter): `lip` | 36 |
-| Wood | the real thickness of your boards (plywood is often 0.3–0.5 mm off nominal): `side_t`, `chin_t`, `face_t`, `top_t`, `back_t`, `base_t`, `ear_t` | 5 / 12 / 9 / 9 / 12 / 12 / 9 |
+| The pot's mount | a threaded bushing with a nut: 7.5 mm hole, 18 mm counterbore 8 deep from inside (leaves 4 mm) | look at the metal collar around the shaft: thread and nut, or only the 2 holes in the PCB? With PCB holes only, the counterbore goes and the module is screwed to the chin's inside |
+| The knob | Ø20 × 15 | whatever knob you fit; the hole does not change |
+| The display's hole pitch | 80 × 44 | lay the display on the face template before drilling |
+| Jacks on the back | 5 V Ø8, speaker leads Ø6 | if the speaker leads simply pass through, the holes stay; a 4-pin plug needs about Ø12 |
+| Board thicknesses | 5 / 12 / 9 / 9 / 12 / 12 / 9 | measure your plywood: `side_t`, `chin_t`, `face_t`, `top_t`, `back_t`, `base_t`, `ear_t` |
+| Keyboard strip | 36 | the strip behind the keys; the clamp lip should be 2 mm shorter: `lip` |
 
 ## Assembly (no glue)
 
@@ -76,12 +87,15 @@ The only angled cut is the face's foot (26.6°).
 4. Take it apart, sand (180 → 240), ease the edges, oil every part twice, and reassemble.
 5. Fit the display (4 screws through the face, with spacers), the pot, knob and switch on
    the chin, and the jacks on the back. Give each cable a plug and 10 cm of slack.
-6. Put the perfboard on standoffs on the base, with the ESP32's USB-C ports right behind the
-   left slot. Put cork under the lip and feet underneath.
+6. Stick the ESP32 to the base on foam tape at the back left, its USB-C ports right behind the
+   left slot, and the amp board flat at the front right (the base template shows both; a
+   small cleat on each side keeps them from sliding). Put cork under the lip and feet
+   underneath.
 7. Plug in the shell's 5 cables (display, knob, power, speaker L and R), lower the shell
    onto the base, and fit the 4 M4 screws from below.
-8. Ears: screw each plate onto its foot and the speaker onto the plate by its grommets, then
-   fit the foot to a base wing with 2 thumb screws. An ear can also stand alone.
+8. Ears: screw each plate onto its foot and push the speaker's grommet pins into the plate's
+   two holes, then fit the foot to a base wing with 2 thumb screws. An ear can also stand
+   alone.
 
 **Service:** unplug the USB-C cables, undo the clamp and the 4 base screws, and lift the
 shell off. The ears stay on the base.
