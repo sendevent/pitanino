@@ -20,6 +20,9 @@ The design rules:
   brass screws, left showing in a row.
 - **One panel opens:** the base, held by 4 M4 screws into inserts. Everything inside reaches
   the board through plugs.
+- **What shows outside besides the wood:** the screen in its window with its 4 M3 screw heads
+  around it, the knob, the rocker switch, the brass screws along both sides, the USB-C slot on
+  the left, and on the back the terminals' window and the grommet.
 - **Rounded edges:** 4 mm on every outer edge, 8 mm on the top-front edge and the base's top
   edges. The side screws (4 × 45) sit 1 mm past the middle of the panel edges so their heads
   clear the roundover.
@@ -64,7 +67,7 @@ In `params.json`:
 
 | Part | Measured |
 |---|---|
-| Display module | PCB 86 × 50 (TPM408-2.8), centred on the face with its 4 screws; the glass 69 wide over the full height, 7 mm from the SD end and 10 from the header end, so the window sits 1.5 mm off the face's centre towards the SD end (`window_dx`); corner holes about 3 from the edges, so 80 × 44 (±1, hence 3.5 mm holes in the face); a 50 × 70 perfboard carrier soldered to the header 5 mm behind the PCB; the whole stack from the glass front to the wire ends 14.5 |
+| Display module | PCB 86 × 50 (TPM408-2.8), centred on the face with its 4 M3 screws (through the face from the front, nuts behind; the header-side pair also passes through the carrier's corner holes); the glass 69 wide over the full height, 7 mm from the SD end and 10 from the header end, so the window sits 1.5 mm off the face's centre towards the SD end (`window_dx`); corner holes about 3 from the edges, so 80 × 44 (±1, hence 3.5 mm holes in the face); a 50 × 70 perfboard carrier soldered to the header 5 mm behind the PCB; the whole stack from the glass front to the wire ends 14.5 |
 | Pot (volume) | a small module, PCB about 21 × 24 with a 9 mm pot (no threaded bushing) a little above its centre, 2 holes at the bottom corners, knurled 6 mm shaft standing about 18 above the PCB (±2) |
 | On/off switch | round rocker, bezel 23, body 20 with two spring clips at its sides, so a 20.5 mm hole; the clips need a panel of 3 mm and room to spring out, hence the 26 mm counterbore 15 deep from inside |
 | ESP32-S3 DevKitC | 70 × 26 with the antenna, loose (no main board), standing on its 6 mm pins; both USB-C ports at one short end, about 7 and 18.5 from one long edge; only the USB port gets a slot (`usb_port_dy` 7 from the board's front edge: lay the board so that port is the front one) |
@@ -92,12 +95,13 @@ Still to measure directly:
    chin. Pilot every screw hole.
 2. Fit the M4 inserts: 2 in the chin's bottom edge and 2 in the back's bottom edge, plus 4 in
    the base for the ear feet.
-3. Dry-assemble on a flat board: screw the left side to the chin, face, top and back edges
-   (2 mm pilots), then the right side. Check that it is square, plane the face's top flush
+3. Dry-assemble on a flat board: screw the left side to the face, top and back edges
+   (2.5 mm pilots), with the chin standing between the sides under the face's foot, then the
+   right side. Check that it is square, plane the face's top flush
    with the top panel and sand the bottom flat.
 4. Take it apart, round the edges (4 mm; 8 on the top-front edge and the base's top edges),
    sand (180 → 240), oil every part twice, and reassemble with brass screws.
-5. Fit the display in its dado (4 screws through the face), the pot module (2 small screws
+5. Fit the display in its dado (4 M3 screws from the front, nuts behind), the pot module (2 small screws
    in its pocket) and the switch on the chin, and the knob on the shaft. Give each cable a
    plug and 10 cm of slack.
 6. The ESP32 stands on its pins at the front left, its port end in the left side's notch
@@ -105,15 +109,15 @@ Still to measure directly:
    it. Screw a cleat to each side from inside, against the back (the side templates show
    them), a foam pad on each, and lay the amp strip on them with its back edge in the dado
    and its screw terminals behind the window; its wires hang below it. Pass the adapter's
-   lead through the grommet and tie a knot inside. Put cork under the lip and feet
-   underneath.
-7. Plug in the shell's 3 cables (display, knob, switch), lower the shell onto the base, and
-   fit the 4 M4 screws from below.
+   lead through the grommet and tie a knot inside. Feet underneath if you like.
+7. The ESP32 on the base talks to three things in the shell: the display, the knob and the
+   amp strip (I2S and its 5 V). Plug those in, lower the shell onto the base, and fit the
+   4 M4 screws from below.
 8. Ears: screw each plate onto its foot and push the speaker's grommet pins into the plate's
    two holes, then fit the foot to a base wing with 2 thumb screws. An ear can also stand
    alone.
 
-**Service:** unplug the USB-C cables, undo the clamp and the 4 base screws, and lift the
+**Service:** unplug the keyboard, undo the clamp and the 4 base screws, and lift the
 shell off. The ears stay on the base.
 
 **Speaker leads:** cut the TV's JST plugs off, strip 7 mm, twist (or fit ferrules) and clamp

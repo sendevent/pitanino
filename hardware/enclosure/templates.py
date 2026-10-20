@@ -138,6 +138,8 @@ def chin():
     s.note(f"Switch (round rocker, {P['switch_bezel']} mm bezel): {P['switch_hole']} mm through; from INSIDE a {P['switch_cbore']} mm "
            f"counterbore {P['switch_cbore_depth']} deep (leaves {P['chin_t'] - P['switch_cbore_depth']} mm for its snap-in clips).")
     s.note(f"Shaft centre {r1(cx(P['knob_x']))} from the left edge, {P['knob_z']} up; switch {r1(cx(P['switch_x']))}, {P['switch_z']} up.")
+    s.note(f"The pot pockets with Forstner bits: a 32 mm hole {P['pot_pcb_pocket_depth']} deep for the PCB and a 16 mm hole "
+           f"{P['pot_pcb_pocket_depth'] + P['pot_body_h']} deep for the body do the same job as the rectangles.")
     s.save("chin.svg")
 
 
@@ -153,8 +155,10 @@ def face():
     mid = g.window_mid_u()
     ph2 = P["display_pcb_h"] / 2 + P["face_pocket_margin_u"]
     s.rect(0, mid - ph2, w, mid + ph2, dash="1 1", sw=0.25, stroke="#3c8d5a")
-    s.note(f"Window {P['window_w']} x {P['window_h']}: {r1(win['x0'] + w / 2)} from the left, {r1(win['u0'])} up from the foot "
-           f"(centre it on YOUR display's glass, which is often off the PCB's centre).")
+    s.note(f"Window {P['window_w']} x {P['window_h']}: {r1(win['x0'] + w / 2)} from the left, {r1(win['u0'])} up from the foot. "
+           "The lit area is about 58 x 43: light the display and check where it sits in the glass BEFORE cutting; move the window if needed.")
+    s.note("The 4 display screws (M3 x 25 with nuts) go through from the front; their heads show on the face. The two on the "
+           "header side pass through the carrier perfboard's corner holes as well.")
     s.note(f"Dado right across the INSIDE (green, dashed, seen through the wood): {r1(2 * ph2)} wide from {r1(mid - ph2)} to "
            f"{r1(mid + ph2)} up from the foot, {P['face_pocket_depth']} deep, leaving {P['face_t'] - P['face_pocket_depth']} mm at the "
            "window; the display lies in it, glass towards the window. Its open ends hide under the sides.")
@@ -217,7 +221,7 @@ def base():
     for side in (-1, 1):
         xa, xb, y0, y1 = g.ear_box(side)
         s.rect(X(xa), Yb(y0), X(xb), Yb(y1), dash="1.5 1", sw=0.2, stroke=NOTE)
-    s.text(X(0), 4, f"clamp lip {P['lip']} (cork underneath)", anchor="middle", color=NOTE)
+    s.text(X(0), 4, f"clamp lip {P['lip']}", anchor="middle", color=NOTE)
     s.note(f"Box screws: {P['base_screw_d']} mm countersunk from below, M4 into the chin and back inserts.")
     s.note(f"Ear feet: M4 inserts {P['insert_d']} x {P['insert_len']} from above. Green dashed: where the ESP32 and the amp "
            "board go (on foam tape, between small cleats); no holes to drill for them.")

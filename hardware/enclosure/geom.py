@@ -61,19 +61,18 @@ class Geom:
     # ---- screws through the sides (y, z): into the chin, face, top and back edges
     def side_screws(self):
         """(y, z) of the screws through each side into the panel edges. Every one sits 1 mm past
-        the middle of its panel's thickness (10 mm in from the side's outline), so the heads
-        clear the edge_r roundover; the chin's and the back's bottom screws share a height."""
+        the middle of its panel's thickness (10 mm in from the side's outline). None into the
+        chin: its pockets leave no room for one, and the base's inserts hold it."""
         P = self.p
         o = 1.0
-        zc = P["chin_h"] / 2
-        s = [(P["chin_t"] / 2 + o, zc)]                                        # the chin: one, mid-height
         # the face: in the full-thickness bands above the foot and below the top, outside the
         # display dado
-        s += [self.fp(u, P["face_t"] / 2 + o) for u in (4.0, self.face_len - 4.0)]
+        s = [self.fp(u, P["face_t"] / 2 + o) for u in (4.0, self.face_len - 4.0)]
         top_len = self.D - self.top_y0
         s += [(self.top_y0 + top_len * 0.5, self.H - P["top_t"] / 2 - o)]      # the top: one, in the middle
         bh = self.H - P["top_t"]
-        s += [(self.D - P["back_t"] / 2 - o, zc), (self.D - P["back_t"] / 2 - o, bh - 2)]  # the back: bottom and top
+        # the back: 16 from its bottom (above the base inserts) and 16 from its top
+        s += [(self.D - P["back_t"] / 2 - o, 16.0), (self.D - P["back_t"] / 2 - o, bh - 16.0)]
         return s
 
     # ---- the display window and the display (face-local: u along the slope, x across)
@@ -141,7 +140,8 @@ class Geom:
              f"outer edges rounded r{re} (the top-front corner r{rt}); the left one: a notch inside its bottom edge for the ESP32's port end",
              f"{len(self.side_screws())} csk screws each into the panel edges"),
             ("Chin", 1, P["chin_t"], f"{r(self.inner_w)} x {r(P['chin_h'])}", "vertical",
-             "square; switch hole counterbored inside; pot pockets inside", "sides; 2 M4 inserts in the bottom edge"),
+             "square; switch hole counterbored inside; pot pockets inside (Forstner 32 and 16, or chisel)",
+             "2 M4 inserts in the bottom edge (the base screws); no side screws, the face's foot sits on it"),
             ("Face", 1, P["face_t"], f"{r(self.inner_w)} x {r(self.face_len)}", "along the slope",
              f"foot bevel {r(P['face_angle'])} deg (the only angle); top square, planed flush; window {P['window_w']} x {P['window_h']}; "
              f"a dado across the inside, {r(P['display_pcb_h'] + 2 * P['face_pocket_margin_u'])} wide, {P['face_pocket_depth']} deep, for the display",

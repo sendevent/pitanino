@@ -299,7 +299,6 @@ for side, nm in ((-1, "left"), (1, "right")):
     cx = (xa + xb) / 2
     ref[f"Speaker_{nm}"] = box(cx - P["speaker_w"] / 2, cx + P["speaker_w"] / 2, y1 - P["ear_t"] - P["speaker_t"], y1 - P["ear_t"],
                                P["ear_t"] + 1, P["ear_t"] + 1 + P["speaker_len"])
-ref["Cork"] = box(-P["base_w"] / 2, P["base_w"] / 2, -P["lip"], 0, -P["base_t"] - P["cork_t"], -P["base_t"])
 
 # ----------------------------------------------------------------------------- checks
 
