@@ -111,13 +111,14 @@ for j in P["jacks"]:
 for x, y in g.base_screws():
     if y > g.D / 2:
         back = back.cut(cyl(P["insert_d"], P["insert_len"], (x, y, -0.01), Z))
-# A pocket from inside for the amp board's edge, then two windows through the remaining wood,
-# one per screw terminal
-aw, az0, ah = P["amp_window_w"], P["amp_window_z0"], P["amp_window_h"]
+# A pocket from inside for the amp board's edge, then one window through the remaining wood,
+# just wide enough for the two screw terminals
+az0, ah = P["amp_window_z0"], P["amp_window_h"]
 pw2 = P["amp_w"] / 2 + 2
 back = back.cut(box(-pw2, pw2, g.D - P["back_t"] - 1, g.D - P["back_t"] + P["amp_pocket_depth"], az0 - 1, az0 + ah))
-for bx in P["amp_block_x"]:
-    back = back.cut(box(bx - aw / 2, bx + aw / 2, g.D - P["back_t"] - 1, g.D + 1, az0, az0 + ah))
+wx0 = min(P["amp_block_x"]) - P["amp_block_w"] / 2 - P["amp_window_margin"]
+wx1 = max(P["amp_block_x"]) + P["amp_block_w"] / 2 + P["amp_window_margin"]
+back = back.cut(box(wx0, wx1, g.D - P["back_t"] - 1, g.D + 1, az0, az0 + ah))
 wood["Back"] = back
 
 # The riser the amp board lies on, in front of the window

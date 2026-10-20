@@ -113,10 +113,10 @@
     35
   ],
   "amp_block_x": [
-    -28,
-    28
+    -3,
+    21
   ],
-  "amp_window_w": 12,
   "usb_port_dy": 7.5,
-  "amp_pocket_depth": 12
+  "amp_pocket_depth": 12,
+  "amp_window_margin": 3
 }
