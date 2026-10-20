@@ -80,8 +80,8 @@ pot_z = kz + P["pot_pcb_dz"]                      # the module's PCB centre
 pd = P["pot_pcb_pocket_depth"]
 bd = pd + P["pot_body_h"]                      # the pot body's pocket, measured from the inside
 chin = chin.cut(cyl(P["knob_hole"], ct + 2, (kx, -1, kz), Y))
-bp = P["pot_body_pocket"]
-chin = chin.cut(box(kx - bp / 2, kx + bp / 2, ct - bd, ct + 1, kz - bp / 2, kz + bp / 2))
+bpw, bph = P["pot_body_pocket_w"], P["pot_body_pocket_h"]
+chin = chin.cut(box(kx - bpw / 2, kx + bpw / 2, ct - bd, ct + 1, kz - bph / 2, kz + bph / 2))
 pw, ph = P["pot_pcb_pocket_w"], P["pot_pcb_pocket_h"]
 chin = chin.cut(box(kx - pw / 2, kx + pw / 2, ct - pd, ct + 1, pot_z - ph / 2, pot_z + ph / 2))
 for s_ in (-1, 1):
@@ -268,8 +268,8 @@ for i, bx in enumerate(P["amp_block_x"]):
 # The pot module: PCB against its pocket's floor, the pot body in the deeper pocket, the shaft out the front
 y_pcb = ct - pd
 ref["Pot_pcb"] = box(kx - P["pot_pcb_w"] / 2, kx + P["pot_pcb_w"] / 2, y_pcb, y_pcb + 1.6, pot_z - P["pot_pcb_h"] / 2, pot_z + P["pot_pcb_h"] / 2)
-pb = P["pot_body"]
-ref["Pot"] = box(kx - pb / 2, kx + pb / 2, y_pcb - P["pot_body_h"], y_pcb, kz - pb / 2, kz + pb / 2)
+pbw, pbh = P["pot_body_w"], P["pot_body_hgt"]
+ref["Pot"] = box(kx - pbw / 2, kx + pbw / 2, y_pcb - P["pot_body_h"], y_pcb, kz - pbh / 2, kz + pbh / 2)
 ref["Pot_shaft"] = cyl(6, P["pot_shaft"] - P["pot_body_h"], (kx, y_pcb - P["pot_shaft"], kz), Y)
 ref["Pot_pins"] = box(kx - 4, kx + 4, y_pcb + 1.6, y_pcb + 1.6 + P["pot_pins"], pot_z + P["pot_pcb_h"] / 2 - 4, pot_z + P["pot_pcb_h"] / 2 - 1)
 ref["Knob"] = cyl(P["knob_d"], P["knob_h"], (kx, -P["knob_h"] - 0.5, kz), Y)
