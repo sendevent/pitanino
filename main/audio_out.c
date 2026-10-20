@@ -24,7 +24,7 @@ static const char *TAG = "AUDIO";
 #define POT_DEADZONE      0.02f
 #define POT_RAW_MIN       40                // ADC reading at the bottom of travel
 #define POT_RAW_MAX       3900              // the ESP32-S3 ADC tops out below 4095 (read 3955 at the top)
-#define POT_SHOW_STEP     3                 // only update the displayed % on changes this big
+#define POT_SHOW_HYST     0.75f             // the displayed % moves 1 % at a time, once the reading is this far past it
 
 static i2s_chan_handle_t s_tx;
 static adc_oneshot_unit_handle_t s_adc;
@@ -114,11 +114,11 @@ static void audio_task(void *arg)
             float pos = read_pot();
             // Squared curve feels roughly logarithmic; bottom of travel is true silence
             gain = pos < POT_DEADZONE ? 0.0f : pos * pos;
-            // ADC noise moves the reading by about 1%; hold the shown value until it really moves
-            int pct = (int)(pos * 100.0f + 0.5f);
+            // 1 % steps with a little hysteresis, so ADC noise at a boundary doesn't flicker the digit
+            float v = pos * 100.0f;
             int shown = g_state.volume_pct;
-            if (abs(pct - shown) >= POT_SHOW_STEP || (pct != shown && (pct == 0 || pct == 100))) {
-                g_state.volume_pct = pct;
+            if (v >= shown + POT_SHOW_HYST || v <= shown - POT_SHOW_HYST) {
+                g_state.volume_pct = (int)(v + 0.5f);
             }
         }
 
