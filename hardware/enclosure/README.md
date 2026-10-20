@@ -23,8 +23,10 @@ The design rules:
 - **What shows outside besides the wood:** the screen in its window, the knob, the rocker switch, the brass screws along both sides, the USB-C slot on
   the left, and on the back the terminals' window and the grommet.
 - **Rounded edges:** 4 mm on every outer edge, 8 mm on the top-front edge and the base's top
-  edges. The side screws (4 × 45) sit 1 mm past the middle of the panel edges so their heads
-  clear the roundover.
+  edges. The side screws (4 × 45) sit 1 mm past the middle of the panel edges, 10 mm in from
+  the side's outline, so their heads clear the roundover. One exception: the face's top screw
+  is 8.5 mm from the top edge, because the display dado reaches to 60.5 mm up the face and
+  leaves it no room lower down. `out/clearances.md` lists every spacing.
 - **Solid wood rules:** the grain runs as the cut list says (so every side screw enters
   long grain), every screw gets a pilot hole, and inserts go where a joint is undone again
   (the base, the ear feet) or where a screw would enter end grain (the ear plates).

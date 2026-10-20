@@ -71,8 +71,9 @@ class Geom:
         top_len = self.D - self.top_y0
         s += [(self.top_y0 + top_len * 0.5, self.H - P["top_t"] / 2 - o)]      # the top: one, in the middle
         bh = self.H - P["top_t"]
-        # the back: 16 from its bottom (above the base inserts) and 16 from its top
-        s += [(self.D - P["back_t"] / 2 - o, 16.0), (self.D - P["back_t"] / 2 - o, bh - 16.0)]
+        # the back: 16 from its bottom (above the base inserts) and 18 from its top, both about
+        # 10 clear of the amp strip's dado
+        s += [(self.D - P["back_t"] / 2 - o, 16.0), (self.D - P["back_t"] / 2 - o, bh - 18.0)]
         return s
 
     # ---- the display window and the display (face-local: u along the slope, x across)

@@ -59,12 +59,12 @@ Pairs marked *seated* touch by design (a part lying on or in its wood).
 
 ## Side screws
 
-5 per side at (y, z): (10.7, 39.1), (36.9, 91.5), (65.6, 90.0), (71.0, 16.0), (71.0, 66.0)
-closest pair: 24.6 mm between (65.6, 90.0) and (71.0, 66.0)
+5 per side at (y, z): (10.7, 39.1), (36.9, 91.5), (65.6, 90.0), (71.0, 16.0), (71.0, 64.0)
+closest pair: 26.6 mm between (65.6, 90.0) and (71.0, 64.0)
 distance from the outline: 10.0, 8.5, 10.0, 10.0, 10.0
 
 ## Base screws
 
 at (x, y): (-38, 9.0), (38, 9.0), (-38, 72.0), (38, 72.0)
 
-**Result:** no clearance under 1 mm except seated pairs; screws no closer than 24.6 mm, 8.5-10.0 mm from the outline.
+**Result:** no clearance under 1 mm except seated pairs; screws no closer than 26.6 mm, 8.5-10.0 mm from the outline.
