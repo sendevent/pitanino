@@ -525,7 +525,7 @@ static void toast_frame(uint32_t now)
 // (CC7); they multiply. When either moves, a pop-up shows both for a moment.
 #define VOL_POPUP_MS     1500
 #define VOL_SETTLE_MS    2500       // the knob's first readings after boot are not a change
-#define VOL_KNOB_STEP    5          // knob % that counts as turning it (smaller = reading noise)
+#define VOL_KNOB_STEP    1          // knob % that counts as turning it (audio_out already holds the reading steady)
 
 static lv_obj_t *s_vol, *s_vol_bar[2], *s_vol_val[2];
 static uint32_t s_vol_ms;
