@@ -60,22 +60,20 @@ class Geom:
 
     # ---- screws through the sides (y, z): into the chin, face, top and back edges
     def side_screws(self):
-        """(y, z) of the screws through each side into the panel edges. They sit 1 mm past the
-        middle of the panel's thickness, so the heads clear the edge_r roundover outside."""
+        """(y, z) of the screws through each side into the panel edges. Every one sits 1 mm past
+        the middle of its panel's thickness (10 mm in from the side's outline), so the heads
+        clear the edge_r roundover; the chin's and the back's bottom screws share a height."""
         P = self.p
         o = 1.0
-        # the chin's screws sit below and above the switch counterbore and the pot pocket
-        s = [(P["chin_t"] / 2 + o, P["chin_h"] * 0.15), (P["chin_t"] / 2 + o, P["chin_h"] * 0.88)]
-        # the face's screws sit in the full-thickness bands above the foot and below the top,
-        # outside the display dado
-        mid, hp = self.window_mid_u(), P["display_pcb_h"] / 2 + P["face_pocket_margin_u"]
-        s += [self.fp(u, P["face_t"] / 2 + o) for u in ((mid - hp) / 2, (mid + hp + self.face_len) / 2)]
+        zc = P["chin_h"] / 2
+        s = [(P["chin_t"] / 2 + o, zc)]                                        # the chin: one, mid-height
+        # the face: in the full-thickness bands above the foot and below the top, outside the
+        # display dado
+        s += [self.fp(u, P["face_t"] / 2 + o) for u in (4.0, self.face_len - 4.0)]
         top_len = self.D - self.top_y0
-        s += [(self.top_y0 + top_len * 0.5, self.H - P["top_t"] / 2 - o)]
+        s += [(self.top_y0 + top_len * 0.5, self.H - P["top_t"] / 2 - o)]      # the top: one, in the middle
         bh = self.H - P["top_t"]
-        # the back's screws sit below and above the amp strip's dado (which leaves too little
-        # wood for one in between): just above the base inserts, and near the top
-        s += [(self.D - P["back_t"] / 2 - o, P["insert_len"] + 8), (self.D - P["back_t"] / 2 - o, bh - 2)]
+        s += [(self.D - P["back_t"] / 2 - o, zc), (self.D - P["back_t"] / 2 - o, bh - 2)]  # the back: bottom and top
         return s
 
     # ---- the display window and the display (face-local: u along the slope, x across)
