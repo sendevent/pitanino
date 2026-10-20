@@ -2,10 +2,11 @@
 
 The case for the screen, board and amps. It is a 126 × 81 × 100 mm box in solid hardwood
 (beech or oak), 18 mm everywhere, the thinnest board the shop sells:
-- the screen (with its carrier perfboard) in a pocket behind a face leaning back 26.6°, so it
-  sits 6 mm behind the surface;
+- the screen (with its carrier perfboard) in a dado across the inside of a face leaning back
+  26.6°, so it sits 6 mm behind the surface;
 - the knob (right) and the on/off switch (left) on the vertical "chin" below it;
-- the USB-C slot on the left side;
+- a slot on the left side for both of the ESP32's USB-C ports (USB for the keyboard, UART
+  for flashing with a cable);
 - on the back, the 5 V jack and a window just wide enough for the amp board's two screw
   terminals, so the speaker leads clamp straight in from outside.
 
@@ -60,10 +61,11 @@ In `params.json`:
 | Part | Measured |
 |---|---|
 | Display module | PCB 86 × 50 (TPM408-2.8); the glass about 73 wide, 1.5 mm off the PCB's centre towards the header (`display_pcb_dx`); corner holes about 3 from the edges, so 80 × 44 (±1, hence 3.5 mm holes in the face); a 50 × 70 perfboard carrier soldered to the header 5 mm behind the PCB; the whole stack from the glass front to the wire ends 14.5 |
-| Pot (volume) | a small module, PCB about 21 × 24 with a 9 mm pot (no threaded bushing), 2 corner holes, knurled 6 mm shaft standing about 18 above the PCB (±2) |
-| On/off switch | round rocker, bezel 23, body 20, so a 20.5 mm hole; its snap-in clips need a panel of 3 mm, hence the 24 mm counterbore 9 deep from inside |
-| ESP32-S3 DevKitC | 70 × 26 with the antenna, loose (no main board), both USB-C ports at one short end; only the native USB port (for the keyboard) gets a slot, `usb_port_dy` from the board's front edge: flip the board so that port is the front one |
+| Pot (volume) | a small module, PCB about 21 × 24 with a 9 mm pot (no threaded bushing) a little above its centre, 2 holes at the bottom corners, knurled 6 mm shaft standing about 18 above the PCB (±2) |
+| On/off switch | round rocker, bezel 23, body 20 with two spring clips at its sides, so a 20.5 mm hole; the clips need a panel of 3 mm and room to spring out, hence the 26 mm counterbore 15 deep from inside |
+| ESP32-S3 DevKitC | 70 × 26 with the antenna, loose (no main board), standing on its 6 mm pins; both USB-C ports at one short end, about 7 and 18.5 from one long edge (`usb_port_dy`); the slot covers both |
 | Amp board | 20 × 80 perfboard with two MAX98357; their two 5.08 mm screw terminals (about 10 × 10) sit on one long edge, about 37 and 61 mm from the board's left end (`amp_block_x`, ±3 from the photo: check before cutting the window) |
+| 5 V supply | **not seen in the photos**: the back has an 8 mm hole for a barrel jack (`jacks`). Tell me what the supply lead ends in |
 | Speakers | external, not part of the build. The ears (`speaker_*`, `ear_*`) stay in the model as an optional add-on with placeholder sizes |
 
 Still to measure directly:
@@ -88,7 +90,7 @@ Still to measure directly:
    with the top panel and sand the bottom flat.
 4. Take it apart, round the edges (4 mm; 8 on the top-front edge and the base's top edges),
    sand (180 → 240), oil every part twice, and reassemble with brass screws.
-5. Fit the display in its pocket (4 screws through the face), the pot module (2 small screws
+5. Fit the display in its dado (4 screws through the face), the pot module (2 small screws
    in its pocket) and the switch on the chin, the knob on the shaft, and the jacks on the back. Give each cable a plug and 10 cm of slack.
 6. Stick the ESP32 to the base on foam tape at the front left, its USB-C ports right behind
    the left slot. Fix the riser to the base against the back, and lay the amp board on it

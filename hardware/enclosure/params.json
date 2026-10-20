@@ -42,7 +42,7 @@
   "knob_h": 10,
   "pot_pcb_w": 21,
   "pot_pcb_h": 24,
-  "pot_pcb_dz": -1,
+  "pot_pcb_dz": -2.5,
   "pot_hole_dx": 7.5,
   "pot_hole_dz": -9,
   "pot_screw_pilot": 2,
@@ -61,7 +61,7 @@
   "switch_body_d": 20,
   "switch_depth": 15,
   "switch_pins": 7,
-  "switch_cbore": 24,
+  "switch_cbore": 26,
   "switch_cbore_depth": 15,
   "jacks_z": 50,
   "jacks": [
@@ -71,15 +71,14 @@
       "hole": 8
     }
   ],
-  "usb_slot_w": 13,
   "usb_slot_z0": 5,
   "usb_slot_h": 8,
   "esp_x0": -45,
   "esp_y0": 19,
-  "esp_z0": 2,
+  "esp_z0": 0,
   "esp_w": 70,
   "esp_d": 26,
-  "esp_h": 14.4,
+  "esp_h": 14.6,
   "amp_x0": -40,
   "amp_y0": 55,
   "amp_w": 80,
@@ -93,7 +92,7 @@
   "side_screw_d": 4,
   "side_screw_pilot": 2.5,
   "base_screw_x": 30,
-  "chin_insert_x": 8,
+  "chin_insert_x": 5,
   "base_screw_d": 4.5,
   "insert_d": 6,
   "insert_len": 10,
@@ -116,7 +115,14 @@
     -3,
     21
   ],
-  "usb_port_dy": 7.5,
+  "usb_port_dy": [
+    7,
+    18.5
+  ],
   "amp_pocket_depth": 12,
-  "amp_window_margin": 3
+  "amp_window_margin": 3,
+  "esp_pins_h": 6,
+  "usb_slot_margin": 5.5,
+  "face_pocket_margin_u": 1,
+  "switch_rocker_d": 17
 }

@@ -91,10 +91,10 @@ def side(left):
     for y, z in g.side_screws():
         s.hole(m(y), z, P["side_screw_d"], csk=P["side_screw_d"] * 2)
     if left:
-        y0, z0 = P["esp_y0"] + P["usb_port_dy"] - P["usb_slot_w"] / 2, P["usb_slot_z0"]
-        s.rect(m(y0 + P["usb_slot_w"]), z0, m(y0), z0 + P["usb_slot_h"], fill="#fff", sw=0.3)
-        s.text(m(y0 + P["usb_slot_w"]), z0 + P["usb_slot_h"] + 2, f"USB-C slot {P['usb_slot_w']} x {P['usb_slot_h']}, "
-               f"{r1(m(y0 + P['usb_slot_w']))} from the back, {P['usb_slot_z0']} up", size=2.2)
+        (y0, y1), z0 = g.usb_slot(), P["usb_slot_z0"]
+        s.rect(m(y1), z0, m(y0), z0 + P["usb_slot_h"], fill="#fff", sw=0.3)
+        s.text(m(y1), z0 + P["usb_slot_h"] + 2, f"USB-C slot {r1(y1 - y0)} x {P['usb_slot_h']} (both ports), "
+               f"{r1(m(y1))} from the back, {P['usb_slot_z0']} up", size=2.2)
     s.text(m(0), -5, "FRONT", anchor="middle", color=NOTE)
     s.note(f"Holes: {P['side_screw_d']} mm, countersunk; {P['side_screw_pilot']} mm pilots into the panel edges, always. "
            f"Outer edges rounded r{P['edge_r']} (the top-front corner r{P['edge_r_top']}); the bottom edge stays square. Brass screws.")
@@ -140,13 +140,14 @@ def face():
     s.text(w / 2, (win["u0"] + win["u1"]) / 2, f"window {P['window_w']} x {P['window_h']}", anchor="middle")
     for x, u in g.display_screws():
         s.hole(x + w / 2, u, P["display_screw_d"])
-    dxp, mid = P["display_pcb_dx"], g.window_mid_u()
-    pw2, ph2 = P["display_pcb_w"] / 2 + 2, P["display_pcb_h"] / 2 + 2
-    s.rect(w / 2 + dxp - pw2, mid - ph2, w / 2 + dxp + pw2, mid + ph2, dash="1 1", sw=0.25, stroke="#3c8d5a")
+    mid = g.window_mid_u()
+    ph2 = P["display_pcb_h"] / 2 + P["face_pocket_margin_u"]
+    s.rect(0, mid - ph2, w, mid + ph2, dash="1 1", sw=0.25, stroke="#3c8d5a")
     s.note(f"Window {P['window_w']} x {P['window_h']}: {r1(win['x0'] + w / 2)} from the left, {r1(win['u0'])} up from the foot "
            f"(centre it on YOUR display's glass, which is often off the PCB's centre).")
-    s.note(f"Pocket from INSIDE (green, dashed, seen through the wood): {r1(2 * pw2)} x {r1(2 * ph2)}, {P['face_pocket_depth']} deep, "
-           f"leaving {P['face_t'] - P['face_pocket_depth']} mm at the window; the display lies in it, glass towards the window.")
+    s.note(f"Dado right across the INSIDE (green, dashed, seen through the wood): {r1(2 * ph2)} wide from {r1(mid - ph2)} to "
+           f"{r1(mid + ph2)} up from the foot, {P['face_pocket_depth']} deep, leaving {P['face_t'] - P['face_pocket_depth']} mm at the "
+           "window; the display lies in it, glass towards the window. Its open ends hide under the sides.")
     s.note(f"Display screws {P['display_screw_d']} mm at the PCB's corner holes ({P['display_hole_pitch_x']} x "
            f"{P['display_hole_pitch_y']} pitch: measure); {P['display_glass_t']} mm spacers behind the face.")
     s.note(f"Foot: {r1(P['face_angle'])} deg bevel so it sits flat on the chin. Top: square, planed flush with the top panel.")
@@ -177,10 +178,9 @@ def back():
     for x, y in g.base_screws():
         if y > g.D / 2:
             s.hole(w / 2 - x, 0, 1.0)
-    pw2 = P["amp_w"] / 2 + 2
-    s.rect(w / 2 - pw2, az0 - 1, w / 2 + pw2, az0 + ah, dash="1 1", sw=0.25, stroke="#3c8d5a")
-    s.note(f"Pocket from INSIDE (green, dashed): {r1(2 * pw2)} x {ah + 1}, {P['amp_pocket_depth']} deep, for the amp board's edge "
-           f"(leaves {P['back_t'] - P['amp_pocket_depth']} mm).")
+    s.rect(0, az0 - 1, w, az0 + ah, dash="1 1", sw=0.25, stroke="#3c8d5a")
+    s.note(f"Dado right across the INSIDE (green, dashed): {ah + 1} tall from {az0 - 1} to {az0 + ah} up, {P['amp_pocket_depth']} deep, "
+           f"for the amp board's edge (leaves {P['back_t'] - P['amp_pocket_depth']} mm). Its open ends hide under the sides.")
     s.note(f"Speaker window {r1(wx1 - wx0)} x {ah}, {az0} up from the bottom edge, from {r1(w / 2 - wx1)} to {r1(w / 2 - wx0)} "
            "from the left: the amp board's two green screw terminals show in it. Check against YOUR board before cutting.")
     s.note(f"Jack holes at {P['jacks_z']} mm up: " + ", ".join(f"{j['label']} {j['hole']} mm at {r1(w / 2 - j['x'])} from the left"

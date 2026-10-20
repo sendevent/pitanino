@@ -66,7 +66,10 @@ class Geom:
         o = 1.0
         # the chin's screws sit below and above the switch counterbore and the pot pocket
         s = [(P["chin_t"] / 2 + o, P["chin_h"] * 0.15), (P["chin_t"] / 2 + o, P["chin_h"] * 0.88)]
-        s += [self.fp(self.face_len * f, P["face_t"] / 2 + o) for f in (0.18, 0.5, 0.82)]
+        # the face's screws sit in the full-thickness bands above the foot and below the top,
+        # outside the display dado
+        mid, hp = self.window_mid_u(), P["display_pcb_h"] / 2 + P["face_pocket_margin_u"]
+        s += [self.fp(u, P["face_t"] / 2 + o) for u in ((mid - hp) / 2, (mid + hp + self.face_len) / 2)]
         top_len = self.D - self.top_y0
         s += [(self.top_y0 + top_len * f, self.H - P["top_t"] / 2 - o) for f in (0.28, 0.74)]
         bh = self.H - P["top_t"]
@@ -83,6 +86,12 @@ class Geom:
     def window_mid_u(self):
         w = self.window()
         return (w["u0"] + w["u1"]) / 2
+
+    def usb_slot(self):
+        """(y0, y1) of the slot in the left side for the ESP32's USB-C ports."""
+        P = self.p
+        ys = [P["esp_y0"] + d for d in P["usb_port_dy"]]
+        return min(ys) - P["usb_slot_margin"], max(ys) + P["usb_slot_margin"]
 
     def display_screws(self):
         """(x, u) of the 4 screws through the face into the display PCB's corner holes."""
@@ -136,12 +145,13 @@ class Geom:
             ("Chin", 1, P["chin_t"], f"{r(self.inner_w)} x {r(P['chin_h'])}", "vertical",
              "square; switch hole counterbored inside; pot pockets inside", "sides; 2 M4 inserts in the bottom edge"),
             ("Face", 1, P["face_t"], f"{r(self.inner_w)} x {r(self.face_len)}", "along the slope",
-             f"foot bevel {r(P['face_angle'])} deg (the only angle); top square, planed flush; window {P['window_w']} x {P['window_h']}",
-             "sides"),
+             f"foot bevel {r(P['face_angle'])} deg (the only angle); top square, planed flush; window {P['window_w']} x {P['window_h']}; "
+             f"a dado across the inside, {r(P['display_pcb_h'] + 2 * P['face_pocket_margin_u'])} wide, {P['face_pocket_depth']} deep, for the display",
+             "sides (2 screws each, above and below the dado)"),
             ("Top", 1, P["top_t"], f"{r(self.inner_w)} x {r(self.D - self.top_y0)}", "front to back",
              f"square, no holes; front edge rounded r{rt}, back edge r{re}", "sides"),
             ("Back", 1, P["back_t"], f"{r(self.inner_w)} x {r(self.H - P['top_t'])}", "vertical",
-             f"square; 5 V jack hole; amp pocket inside; speaker window {P['amp_window_h']} tall at {P['amp_window_z0']} up (its width from the terminal positions)",
+             f"square; 5 V jack hole; a dado across the inside, {P['amp_window_h'] + 1} tall, {P['amp_pocket_depth']} deep, for the amp board; speaker window {P['amp_window_h']} tall at {P['amp_window_z0']} up",
              "sides; 2 M4 inserts in the bottom edge"),
             ("Riser", 1, P["base_t"], f"{r(self.inner_w - 4)} x {P['riser_d']}", "left to right",
              "square; the amp board lies on it and on the window's sill", "foam tape or 2 screws down into the base"),

@@ -60,8 +60,8 @@ for name, x0, x1 in (("Side_left", -g.W / 2, -xi), ("Side_right", xi, g.W / 2)):
     for y, z in g.side_screws():
         s = s.cut(cyl(P["side_screw_d"], P["side_t"] + 2, (x0 - 1, y, z), X))
     if name == "Side_left":
-        yc, z0 = P["esp_y0"] + P["usb_port_dy"], P["usb_slot_z0"]
-        s = s.cut(box(x0 - 1, x1 + 1, yc - P["usb_slot_w"] / 2, yc + P["usb_slot_w"] / 2, z0, z0 + P["usb_slot_h"]))
+        (y0, y1), z0 = g.usb_slot(), P["usb_slot_z0"]
+        s = s.cut(box(x0 - 1, x1 + 1, y0, y1, z0, z0 + P["usb_slot_h"]))
     wood[name] = s
 
 # Chin: the switch (left) counterbored from inside for its clips; the pot module (right) in a pocket
@@ -96,10 +96,12 @@ for x, u in g.display_screws():
     face = face.cut(cyl(P["display_screw_d"], P["face_t"] + 2, (x, py, pz), FACE_IN))
 # The display pocket from inside, so the glass sits close behind the window
 n0 = P["face_t"] - P["face_pocket_depth"]          # where the glass front sits, measured into the face
+# A dado right across the face's inside (its ends hide under the sides), so the display's
+# glass sits n0 behind the front
 if P["face_pocket_depth"] > 0:
-    dxp, mid_u = P["display_pcb_dx"], g.window_mid_u()
-    pw2, ph2 = P["display_pcb_w"] / 2 + 2, P["display_pcb_h"] / 2 + 2
-    face = face.cut(face_box(dxp - pw2, dxp + pw2, mid_u - ph2, mid_u + ph2, n0, P["face_t"] + 1))
+    mid_u = g.window_mid_u()
+    ph2 = P["display_pcb_h"] / 2 + P["face_pocket_margin_u"]
+    face = face.cut(face_box(-xi - 1, xi + 1, mid_u - ph2, mid_u + ph2, n0, P["face_t"] + 1))
 wood["Face"] = face
 
 wood["Top"] = prism(g.top_profile(), -xi, xi)
@@ -111,11 +113,10 @@ for j in P["jacks"]:
 for x, y in g.base_screws():
     if y > g.D / 2:
         back = back.cut(cyl(P["insert_d"], P["insert_len"], (x, y, -0.01), Z))
-# A pocket from inside for the amp board's edge, then one window through the remaining wood,
-# just wide enough for the two screw terminals
+# A dado across the back's inside for the amp board's edge (its ends hide under the sides),
+# then one window through the remaining wood, just wide enough for the two screw terminals
 az0, ah = P["amp_window_z0"], P["amp_window_h"]
-pw2 = P["amp_w"] / 2 + 2
-back = back.cut(box(-pw2, pw2, g.D - P["back_t"] - 1, g.D - P["back_t"] + P["amp_pocket_depth"], az0 - 1, az0 + ah))
+back = back.cut(box(-xi - 1, xi + 1, g.D - P["back_t"] - 1, g.D - P["back_t"] + P["amp_pocket_depth"], az0 - 1, az0 + ah))
 wx0 = min(P["amp_block_x"]) - P["amp_block_w"] / 2 - P["amp_window_margin"]
 wx1 = max(P["amp_block_x"]) + P["amp_block_w"] / 2 + P["amp_window_margin"]
 back = back.cut(box(wx0, wx1, g.D - P["back_t"] - 1, g.D + 1, az0, az0 + ah))
@@ -236,7 +237,10 @@ ref["Display_carrier"] = face_box(car_x1 - P["display_carrier_w"], car_x1, mid -
 
 # The ESP32 board (loose, on its pins, USB-C ports at the left wall) and the amp board (flat, front right)
 ex, ey, ez = P["esp_x0"], P["esp_y0"], P["esp_z0"]
-ref["ESP32"] = box(ex, ex + P["esp_w"], ey, ey + P["esp_d"], ez, ez + P["esp_h"])
+ref["ESP32"] = box(ex, ex + P["esp_w"], ey, ey + P["esp_d"], ez + P["esp_pins_h"], ez + P["esp_h"])
+ref["ESP32_pins"] = box(ex + 2, ex + P["esp_w"] - 2, ey, ey + P["esp_d"], ez, ez + P["esp_pins_h"])
+for dy in P["usb_port_dy"]:
+    ref[f"ESP32_usb_{round(dy)}"] = box(ex - 1.5, ex + 7, ey + dy - 4.5, ey + dy + 4.5, ez + P["esp_pins_h"] + 1.6, ez + P["esp_pins_h"] + 1.6 + 3.3)
 ax, ay, az = P["amp_x0"], P["amp_y0"], P["amp_window_z0"] + 1
 ref["Amp"] = box(ax, ax + P["amp_w"], ay, ay + P["amp_d"], az, az + 1.6)
 bw, bh = P["amp_block_w"], P["amp_block_h"]
@@ -256,6 +260,15 @@ sw_y = ct - P["switch_cbore_depth"]
 ref["Switch_body"] = cyl(P["switch_body_d"], P["switch_depth"], (sx, sw_y, sz), Y)
 ref["Switch_pins"] = box(sx - 5, sx + 5, sw_y + P["switch_depth"], sw_y + P["switch_depth"] + P["switch_pins"], sz - 4, sz + 4)
 ref["Switch_bezel"] = cyl(P["switch_bezel"], 2, (sx, -2, sz), Y)
+# the rocker: a shallow cylinder tilted 10 deg, standing out of the bezel
+rocker = cyl(P["switch_rocker_d"], 3, (0, 0, 0), Y)
+rocker.rotate(V(0, 0, 0), V(1, 0, 0), 10)
+rocker.translate(V(sx, -4, sz))
+ref["Switch_rocker"] = rocker
+# the two snap-in clips, left and right of the body
+for s_ in (-1, 1):
+    cx0, cx1 = sorted((sx + s_ * 10, sx + s_ * 12))
+    ref[f"Switch_clip_{'l' if s_ < 0 else 'r'}"] = box(cx0, cx1, sw_y, sw_y + 10, sz - 3, sz + 3)
 for j in P["jacks"]:
     ref[f"Jack_{j['label'].replace(' ', '')}"] = cyl(j["hole"] + 3, 12, (j["x"], g.D - P["back_t"] - 12, P["jacks_z"]), Y)
 for side, nm in ((-1, "left"), (1, "right")):
@@ -272,7 +285,9 @@ names = list(wood) + list(ref)
 shapes = {**wood, **ref}
 # Parts of one assembly may touch or nest; anything else must not overlap
 ASSEMBLIES = [{"Display_glass", "Display_pcb", "Display_back", "Display_carrier"}, {"Amp", "Amp_block_1", "Amp_block_2"},
-              {"Pot", "Pot_pcb", "Pot_pins", "Pot_shaft", "Knob"}, {"Switch_body", "Switch_pins", "Switch_bezel"}]
+              {"Pot", "Pot_pcb", "Pot_pins", "Pot_shaft", "Knob"},
+              {"Switch_body", "Switch_pins", "Switch_bezel", "Switch_rocker", "Switch_clip_l", "Switch_clip_r"},
+              {"ESP32", "ESP32_pins", "ESP32_usb_7", "ESP32_usb_18"}]
 for i, a in enumerate(names):
     for b in names[i + 1:]:
         if any({a, b} <= asm for asm in ASSEMBLIES):
