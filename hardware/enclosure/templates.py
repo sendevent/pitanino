@@ -164,9 +164,14 @@ def back():
         x = w / 2 - j["x"]                        # seen from behind, left and right swap
         s.hole(x, P["jacks_z"], j["hole"])
         s.text(x, P["jacks_z"] + j["hole"] / 2 + 2, j["label"], anchor="middle", size=2.4)
+    aw, az0, ah = P["amp_window_w"], P["amp_window_z0"], P["amp_window_h"]
+    s.rect(w / 2 - aw / 2, az0, w / 2 + aw / 2, az0 + ah, fill="#fff", sw=0.4)
+    s.text(w / 2, az0 + ah / 2, f"amp window {aw} x {ah}", anchor="middle", size=2.4)
     for x, y in g.base_screws():
         if y > g.D / 2:
             s.hole(w / 2 - x, 0, 1.0)
+    s.note(f"Amp window {aw} x {ah}, {az0} up from the bottom edge, {r1(w / 2 - aw / 2)} from each side: the amp board's edge "
+           "with its two green screw terminals sits in it, flush with the outside.")
     s.note(f"Jack holes at {P['jacks_z']} mm up: " + ", ".join(f"{j['label']} {j['hole']} mm at {r1(w / 2 - j['x'])} from the left"
                                                            for j in P["jacks"]) + " (as seen from behind).")
     s.note(f"Bottom edge: 2 M4 inserts {P['insert_d']} x {P['insert_len']} at {r1(w / 2 - P['base_screw_x'])} and "
@@ -185,9 +190,9 @@ def base():
     ex, ey = P["esp_x0"], P["esp_y0"]
     s.rect(X(ex), Yb(ey), X(ex + P["esp_w"]), Yb(ey + P["esp_d"]), dash="1 1", sw=0.2, stroke="#3c8d5a")
     s.text(X(ex + P["esp_w"] / 2), Yb(ey + P["esp_d"] / 2), "ESP32 (USB-C at the left wall)", anchor="middle", size=2.0, color="#3c8d5a")
-    ax, ay = P["amp_x0"], P["amp_y0"]
-    s.rect(X(ax), Yb(ay), X(ax + P["amp_w"]), Yb(ay + P["amp_d"]), dash="1 1", sw=0.2, stroke="#3c8d5a")
-    s.text(X(ax + P["amp_w"] / 2), Yb(ay + P["amp_d"] / 2), "amp board", anchor="middle", size=2.0, color="#3c8d5a")
+    ay = P["amp_y0"]
+    s.rect(X(-(g.xi - 2)), Yb(ay), X(g.xi - 2), Yb(ay + P["riser_d"]), dash="1 1", sw=0.2, stroke="#7a5a30")
+    s.text(X(0), Yb(ay + P["riser_d"] / 2), "riser, the amp board on it", anchor="middle", size=2.0, color="#7a5a30")
     for x, y in g.base_screws():
         s.hole(X(x), Yb(y), P["base_screw_d"], csk=9)
     for x, y in g.ear_inserts():

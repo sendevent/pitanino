@@ -70,7 +70,8 @@ class Geom:
         top_len = self.D - self.top_y0
         s += [(self.top_y0 + top_len * f, self.H - P["top_t"] / 2 - o) for f in (0.28, 0.74)]
         bh = self.H - P["top_t"]
-        s += [(self.D - P["back_t"] / 2 - o, bh * f) for f in (0.16, 0.55, 0.93)]
+        # the back's lowest screw sits above the amp window
+        s += [(self.D - P["back_t"] / 2 - o, bh * f) for f in (0.34, 0.65, 0.93)]
         return s
 
     # ---- the display window and the display (face-local: u along the slope, x across)
@@ -139,8 +140,11 @@ class Geom:
              "sides"),
             ("Top", 1, P["top_t"], f"{r(self.inner_w)} x {r(self.D - self.top_y0)}", "front to back",
              f"square, no holes; front edge rounded r{rt}, back edge r{re}", "sides"),
-            ("Back", 1, P["back_t"], f"{r(self.inner_w)} x {r(self.H - P['top_t'])}", "vertical", "square; 3 jack holes",
+            ("Back", 1, P["back_t"], f"{r(self.inner_w)} x {r(self.H - P['top_t'])}", "vertical",
+             f"square; 5 V jack hole; amp window {P['amp_window_w']} x {P['amp_window_h']} at {P['amp_window_z0']} up",
              "sides; 2 M4 inserts in the bottom edge"),
+            ("Riser", 1, P["base_t"], f"{r(self.inner_w - 4)} x {P['riser_d']}", "left to right",
+             "square; the amp board lies on it and on the window's sill", "foam tape or 2 screws down into the base"),
             ("Base", 1, P["base_t"], f"{r(P['base_w'])} x {r(P['lip'] + self.D)}", "left to right",
              f"square; clamp lip in front; top edges rounded r{rb} except the top-back edge (flush with the back panel), bottom edges r{re}",
              "4 M4 into the chin and back; 4 inserts for the ear feet"),

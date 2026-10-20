@@ -105,7 +105,13 @@ for j in P["jacks"]:
 for x, y in g.base_screws():
     if y > g.D / 2:
         back = back.cut(cyl(P["insert_d"], P["insert_len"], (x, y, -0.01), Z))
+# The amp window: the board's edge with its two screw terminals comes flush with the outside
+aw, az0, ah = P["amp_window_w"], P["amp_window_z0"], P["amp_window_h"]
+back = back.cut(box(-aw / 2, aw / 2, g.D - P["back_t"] - 1, g.D + 1, az0, az0 + ah))
 wood["Back"] = back
+
+# The riser the amp board lies on, in front of the window
+wood["Riser"] = box(-(xi - 2), xi - 2, P["amp_y0"], P["amp_y0"] + P["riser_d"], 0, P["amp_window_z0"])
 
 # Base with the clamp lip in front; screws up into the shell, inserts for the ear feet
 base = box(-P["base_w"] / 2, P["base_w"] / 2, -P["lip"], g.D, -P["base_t"], 0)
@@ -220,8 +226,11 @@ ref["Display_carrier"] = face_box(car_x1 - P["display_carrier_w"], car_x1, mid -
 # The ESP32 board (loose, on its pins, USB-C ports at the left wall) and the amp board (flat, front right)
 ex, ey, ez = P["esp_x0"], P["esp_y0"], P["esp_z0"]
 ref["ESP32"] = box(ex, ex + P["esp_w"], ey, ey + P["esp_d"], ez, ez + P["esp_h"])
-ax, ay = P["amp_x0"], P["amp_y0"]
-ref["Amp"] = box(ax, ax + P["amp_w"], ay, ay + P["amp_d"], 0, P["amp_h"])
+ax, ay, az = P["amp_x0"], P["amp_y0"], P["amp_window_z0"]
+ref["Amp"] = box(ax, ax + P["amp_w"], ay, ay + P["amp_d"], az, az + 1.6)
+bw, bh = P["amp_block_w"], P["amp_block_h"]
+for i, bx in enumerate((ax + 12, ax + P["amp_w"] - 12)):
+    ref[f"Amp_block_{i + 1}"] = box(bx - bw / 2, bx + bw / 2, g.D - bw, g.D, az + 1.6, az + 1.6 + bh)
 
 # The pot module: PCB against its pocket's floor, the pot body in the deeper pocket, the shaft out the front
 y_pcb = ct - pd
@@ -251,7 +260,7 @@ problems = []
 names = list(wood) + list(ref)
 shapes = {**wood, **ref}
 # Parts of one assembly may touch or nest; anything else must not overlap
-ASSEMBLIES = [{"Display_glass", "Display_pcb", "Display_back", "Display_carrier"},
+ASSEMBLIES = [{"Display_glass", "Display_pcb", "Display_back", "Display_carrier"}, {"Amp", "Amp_block_1", "Amp_block_2"},
               {"Pot", "Pot_pcb", "Pot_pins", "Pot_shaft", "Knob"}, {"Switch_body", "Switch_pins", "Switch_bezel"}]
 for i, a in enumerate(names):
     for b in names[i + 1:]:
