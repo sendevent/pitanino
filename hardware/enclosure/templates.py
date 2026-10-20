@@ -91,6 +91,11 @@ def side(left):
     for y, z in g.side_screws():
         s.hole(m(y), z, P["side_screw_d"], csk=P["side_screw_d"] * 2)
     if left:
+        ey0, ed = P["esp_y0"], P["esp_d"]
+        s.rect(m(ey0 + ed + 1), 0, m(ey0 - 1), P["esp_h"] + 1, dash="1 1", sw=0.25, stroke="#3c8d5a")
+        s.note(f"Notch from the INSIDE bottom edge (green, dashed): {r1(ed + 2)} wide from {r1(m(ey0 + ed + 1))} to {r1(m(ey0 - 1))} "
+               f"from the back, {r1(P['esp_h'] + 1)} tall, {P['esp_pocket_depth']} deep (leaves {P['side_t'] - P['esp_pocket_depth']} mm): "
+               "the ESP32's port end sits in it.")
         (y0, y1), z0 = g.usb_slot(), P["usb_slot_z0"]
         s.rect(m(y1), z0, m(y0), z0 + P["usb_slot_h"], fill="#fff", sw=0.3)
         s.text(m(y1), z0 + P["usb_slot_h"] + 2, f"USB-C slot {r1(y1 - y0)} x {P['usb_slot_h']} (the USB port), "

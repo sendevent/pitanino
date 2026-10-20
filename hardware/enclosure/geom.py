@@ -140,7 +140,7 @@ class Geom:
         return [
             ("Side", 2, P["side_t"], f"{r(self.D)} x {r(self.H)} profile", "front to back",
              f"chin {r(P['chin_h'])} vertical, face to the top at y {r(self.run)}, flat top {r(self.D - self.run)}; square cuts; "
-             f"outer edges rounded r{re} (the top-front corner r{rt})",
+             f"outer edges rounded r{re} (the top-front corner r{rt}); the left one: a notch inside its bottom edge for the ESP32's port end",
              f"{len(self.side_screws())} csk screws each into the panel edges"),
             ("Chin", 1, P["chin_t"], f"{r(self.inner_w)} x {r(P['chin_h'])}", "vertical",
              "square; switch hole counterbored inside; pot pockets inside", "sides; 2 M4 inserts in the bottom edge"),

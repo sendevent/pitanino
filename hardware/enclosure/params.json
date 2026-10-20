@@ -65,7 +65,7 @@
   "switch_cbore_depth": 15,
   "usb_slot_z0": 5,
   "usb_slot_h": 8,
-  "esp_x0": -45,
+  "esp_x0": -55.5,
   "esp_y0": 19,
   "esp_z0": 0,
   "esp_w": 70,
@@ -119,5 +119,6 @@
   "power_inlet_hole": 6,
   "amp_board_z": 17,
   "amp_wire_gap": 5,
-  "amp_screw_access": 10
+  "amp_screw_access": 10,
+  "esp_pocket_depth": 12
 }

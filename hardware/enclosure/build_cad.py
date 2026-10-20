@@ -60,6 +60,10 @@ for name, x0, x1 in (("Side_left", -g.W / 2, -xi), ("Side_right", xi, g.W / 2)):
     for y, z in g.side_screws():
         s = s.cut(cyl(P["side_screw_d"], P["side_t"] + 2, (x0 - 1, y, z), X))
     if name == "Side_left":
+        # A notch from the inside bottom edge for the ESP32's port end, so the plug has only
+        # the remaining wall to pass; then the slot for the USB port
+        ey0, ed = P["esp_y0"], P["esp_d"]
+        s = s.cut(box(x1 - P["esp_pocket_depth"], x1 + 1, ey0 - 1, ey0 + ed + 1, -1, P["esp_h"] + 1))
         (y0, y1), z0 = g.usb_slot(), P["usb_slot_z0"]
         s = s.cut(box(x0 - 1, x1 + 1, y0, y1, z0, z0 + P["usb_slot_h"]))
     wood[name] = s
@@ -239,12 +243,14 @@ ref["Display_carrier"] = face_box(car_x1 - P["display_carrier_w"], car_x1, mid -
                                   mid + P["display_carrier_d"] / 2, n0 + gt + pt + P["display_carrier_gap"],
                                   n0 + gt + pt + P["display_carrier_gap"] + 1.6)
 
-# The ESP32 board (loose, on its pins, USB-C ports at the left wall) and the amp board (flat, front right)
+# The ESP32 as one body: the PCB with the module on it, the pins below, both USB-C ports at
+# its end (the port end sits in the left side's notch)
 ex, ey, ez = P["esp_x0"], P["esp_y0"], P["esp_z0"]
-ref["ESP32"] = box(ex, ex + P["esp_w"], ey, ey + P["esp_d"], ez + P["esp_pins_h"], ez + P["esp_h"])
-ref["ESP32_pins"] = box(ex + 2, ex + P["esp_w"] - 2, ey, ey + P["esp_d"], ez, ez + P["esp_pins_h"])
-for dy in P["usb_port_dy"]:
-    ref[f"ESP32_usb_{round(dy)}"] = box(ex - 1.5, ex + 7, ey + dy - 4.5, ey + dy + 4.5, ez + P["esp_pins_h"] + 1.6, ez + P["esp_pins_h"] + 1.6 + 3.3)
+esp = box(ex, ex + P["esp_w"], ey, ey + P["esp_d"], ez + P["esp_pins_h"], ez + P["esp_h"])
+esp = esp.fuse(box(ex + 2, ex + P["esp_w"] - 2, ey, ey + P["esp_d"], ez, ez + P["esp_pins_h"]))
+for dy in (7, 18.5):
+    esp = esp.fuse(box(ex - 1.5, ex + 7, ey + dy - 4.5, ey + dy + 4.5, ez + P["esp_pins_h"] + 1.6, ez + P["esp_pins_h"] + 1.6 + 3.3))
+ref["ESP32"] = esp.removeSplitter()
 ax, ay, az = P["amp_x0"], P["amp_y0"], P["amp_board_z"]
 ref["Amp"] = box(ax, ax + P["amp_w"], ay, ay + P["amp_d"], az, az + 1.6)
 bw, bh = P["amp_block_w"], P["amp_block_h"]
@@ -294,7 +300,7 @@ shapes = {**wood, **ref}
 ASSEMBLIES = [{"Display_glass", "Display_pcb", "Display_back", "Display_carrier"}, {"Amp", "Amp_block_1", "Amp_block_2", "Amp_bridge_2", "Amp_bridge_18"},
               {"Pot", "Pot_pcb", "Pot_pins", "Pot_shaft", "Knob"},
               {"Switch_body", "Switch_pins", "Switch_bezel", "Switch_rocker", "Switch_clip_l", "Switch_clip_r"},
-              {"ESP32", "ESP32_pins", "ESP32_usb_7", "ESP32_usb_18"}]
+              ]
 for i, a in enumerate(names):
     for b in names[i + 1:]:
         if any({a, b} <= asm for asm in ASSEMBLIES):

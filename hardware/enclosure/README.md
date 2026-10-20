@@ -6,7 +6,8 @@ The case for the screen, board and amps. It is a 126 × 81 × 100 mm box in soli
   26.6°, so it sits 6 mm behind the surface;
 - the knob (right) and the on/off switch (left) on the vertical "chin" below it;
 - a slot on the left side for the ESP32's USB port (the keyboard; the board is a USB host
-  with the OTG jumper closed and flashes over the air, so the UART port stays inside);
+  with the OTG jumper closed and flashes over the air, so the UART port stays inside). The
+  board's port end sits in a notch inside that wall, so the plug passes only 6 mm of wood;
 - on the back, a window for the amp strip's two screw terminals, tall enough to reach their
   screws with a screwdriver from behind, so the speaker leads clamp in from outside; and a
   grommet hole for the 5 V adapter's lead.
