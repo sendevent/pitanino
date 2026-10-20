@@ -8,8 +8,8 @@ The case for the screen, board and amps. It is a 114 × 75 × 100 mm box in soli
 - on the back, the 5 V jack and a window with the amp board's two screw terminals, so the
   speaker leads clamp straight in from outside.
 
-It sits on a base board with a clamp lip in front, and the two TV speakers stand on the
-base's wings as "ears".
+It sits on a base board with a clamp lip in front. The two TV speakers are external; the
+base's wings and the "ears" that would hold them are an optional add-on.
 
 The design rules:
 - **No glue:** the sides are screwed into the edges of the chin, face, top and back with
@@ -63,13 +63,12 @@ In `params.json`:
 | On/off switch | round rocker, bezel 23, body 20, so a 20.5 mm hole; its snap-in clips need a panel of 3 mm, hence the 24 mm counterbore 9 deep from inside |
 | ESP32-S3 DevKitC | 70 × 26 with the antenna, loose (no main board), both USB-C ports at one short end |
 | Amp board | 20 × 80 perfboard with two MAX98357 and two 5.08 mm screw terminals (about 10 × 10) along one long edge |
-| Speakers | **not settled**: the photos give 135–150 long and 125–136 between the grommet pins, but every one has parallax. The model holds 145 / 130 until measured |
+| Speakers | external, not part of the build. The ears (`speaker_*`, `ear_*`) stay in the model as an optional add-on with placeholder sizes |
 
 Still to measure directly:
 
 | What | How |
 |---|---|
-| Speaker length and grommet pitch | lay the ruler on the grommet face, touching both pins, and shoot from straight above; one photo gives both |
 | The pot's shaft | the module flat on the table, the ruler standing beside the shaft, camera at table level |
 | Stock thickness | the planed boards: `side_t`, `chin_t`, `face_t`, `top_t`, `back_t`, `base_t`, `ear_t` |
 | Keyboard strip | the strip behind the keys; the clamp lip should be 2 mm shorter: `lip` |

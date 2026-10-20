@@ -1,5 +1,5 @@
 {
-  "_note": "All sizes in mm. Doorstop v5 (wood cube), from the Claude Design concept, in solid hardwood (beech or oak), 12 mm everywhere. Measured on the real parts on 2026-10-20 (photos). Still to measure directly: the speakers (speaker_len, speaker_grommet_pitch: the photos have too much parallax), the pot shaft (pot_shaft, +-2).",
+  "_note": "All sizes in mm. Doorstop v5 (wood cube), from the Claude Design concept, in solid hardwood (beech or oak), 12 mm everywhere. Measured on the real parts on 2026-10-20 (photos). The speakers are external: speaker_* and the ears are placeholders, to be measured only if the ears are ever built.",
   "body_w": 114,
   "body_d": 75,
   "body_h": 100,
