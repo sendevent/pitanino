@@ -140,8 +140,13 @@ def face():
     s.text(w / 2, (win["u0"] + win["u1"]) / 2, f"window {P['window_w']} x {P['window_h']}", anchor="middle")
     for x, u in g.display_screws():
         s.hole(x + w / 2, u, P["display_screw_d"])
+    dxp, mid = P["display_pcb_dx"], g.window_mid_u()
+    pw2, ph2 = P["display_pcb_w"] / 2 + 2, P["display_pcb_h"] / 2 + 2
+    s.rect(w / 2 + dxp - pw2, mid - ph2, w / 2 + dxp + pw2, mid + ph2, dash="1 1", sw=0.25, stroke="#3c8d5a")
     s.note(f"Window {P['window_w']} x {P['window_h']}: {r1(win['x0'] + w / 2)} from the left, {r1(win['u0'])} up from the foot "
            f"(centre it on YOUR display's glass, which is often off the PCB's centre).")
+    s.note(f"Pocket from INSIDE (green, dashed, seen through the wood): {r1(2 * pw2)} x {r1(2 * ph2)}, {P['face_pocket_depth']} deep, "
+           f"leaving {P['face_t'] - P['face_pocket_depth']} mm at the window; the display lies in it, glass towards the window.")
     s.note(f"Display screws {P['display_screw_d']} mm at the PCB's corner holes ({P['display_hole_pitch_x']} x "
            f"{P['display_hole_pitch_y']} pitch: measure); {P['display_glass_t']} mm spacers behind the face.")
     s.note(f"Foot: {r1(P['face_angle'])} deg bevel so it sits flat on the chin. Top: square, planed flush with the top panel.")
@@ -190,9 +195,9 @@ def base():
     ex, ey = P["esp_x0"], P["esp_y0"]
     s.rect(X(ex), Yb(ey), X(ex + P["esp_w"]), Yb(ey + P["esp_d"]), dash="1 1", sw=0.2, stroke="#3c8d5a")
     s.text(X(ex + P["esp_w"] / 2), Yb(ey + P["esp_d"] / 2), "ESP32 (USB-C at the left wall)", anchor="middle", size=2.0, color="#3c8d5a")
-    ay = P["amp_y0"]
-    s.rect(X(-(g.xi - 2)), Yb(ay), X(g.xi - 2), Yb(ay + P["riser_d"]), dash="1 1", sw=0.2, stroke="#7a5a30")
-    s.text(X(0), Yb(ay + P["riser_d"] / 2), "riser, the amp board on it", anchor="middle", size=2.0, color="#7a5a30")
+    ry = g.D - P["back_t"] - P["riser_d"]
+    s.rect(X(-(g.xi - 2)), Yb(ry), X(g.xi - 2), Yb(ry + P["riser_d"]), dash="1 1", sw=0.2, stroke="#7a5a30")
+    s.text(X(0), Yb(ry + P["riser_d"] / 2), "riser, the amp board on it", anchor="middle", size=2.0, color="#7a5a30")
     for x, y in g.base_screws():
         s.hole(X(x), Yb(y), P["base_screw_d"], csk=9)
     for x, y in g.ear_inserts():

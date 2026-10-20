@@ -94,6 +94,12 @@ face = face.cut(face_box(w["x0"], w["x1"], w["u0"], w["u1"], -1, P["face_t"] + 1
 for x, u in g.display_screws():
     py, pz = g.fp(u, -1)
     face = face.cut(cyl(P["display_screw_d"], P["face_t"] + 2, (x, py, pz), FACE_IN))
+# The display pocket from inside, so the glass sits close behind the window
+n0 = P["face_t"] - P["face_pocket_depth"]          # where the glass front sits, measured into the face
+if P["face_pocket_depth"] > 0:
+    dxp, mid_u = P["display_pcb_dx"], g.window_mid_u()
+    pw2, ph2 = P["display_pcb_w"] / 2 + 2, P["display_pcb_h"] / 2 + 2
+    face = face.cut(face_box(dxp - pw2, dxp + pw2, mid_u - ph2, mid_u + ph2, n0, P["face_t"] + 1))
 wood["Face"] = face
 
 wood["Top"] = prism(g.top_profile(), -xi, xi)
@@ -111,7 +117,7 @@ back = back.cut(box(-aw / 2, aw / 2, g.D - P["back_t"] - 1, g.D + 1, az0, az0 + 
 wood["Back"] = back
 
 # The riser the amp board lies on, in front of the window
-wood["Riser"] = box(-(xi - 2), xi - 2, P["amp_y0"], P["amp_y0"] + P["riser_d"], 0, P["amp_window_z0"])
+wood["Riser"] = box(-(xi - 2), xi - 2, g.D - P["back_t"] - P["riser_d"], g.D - P["back_t"], 0, P["amp_window_z0"])
 
 # Base with the clamp lip in front; screws up into the shell, inserts for the ear feet
 base = box(-P["base_w"] / 2, P["base_w"] / 2, -P["lip"], g.D, -P["base_t"], 0)
@@ -208,20 +214,20 @@ ref = {}
 mid = g.window_mid_u()
 gt, pt = P["display_glass_t"], P["display_pcb_t"]
 ref["Display_glass"] = face_box(-P["display_glass_w"] / 2, P["display_glass_w"] / 2, mid - P["display_glass_h"] / 2,
-                                mid + P["display_glass_h"] / 2, P["face_t"], P["face_t"] + gt)
+                                mid + P["display_glass_h"] / 2, n0, n0 + gt)
 dx = P["display_pcb_dx"]
 ref["Display_pcb"] = face_box(dx - P["display_pcb_w"] / 2, dx + P["display_pcb_w"] / 2, mid - P["display_pcb_h"] / 2,
-                              mid + P["display_pcb_h"] / 2, P["face_t"] + gt, P["face_t"] + gt + pt)
+                              mid + P["display_pcb_h"] / 2, n0 + gt, n0 + gt + pt)
 # What sticks out behind the PCB (pins, the SD socket): the stated depth, a bit inside the PCB outline
 ref["Display_back"] = face_box(dx - P["display_pcb_w"] / 2 + 4, dx + P["display_pcb_w"] / 2 - 4, mid - P["display_pcb_h"] / 2 + 3,
-                               mid + P["display_pcb_h"] / 2 - 3, P["face_t"] + gt + pt,
-                               P["face_t"] + gt + pt + P["display_depth_behind"] - gt - pt)
+                               mid + P["display_pcb_h"] / 2 - 3, n0 + gt + pt,
+                               n0 + gt + pt + P["display_depth_behind"] - gt - pt)
 
 # The display's carrier perfboard, soldered to its header behind the PCB
 car_x1 = P["display_pcb_dx"] + P["display_pcb_w"] / 2 - 1   # the header end, where the carrier starts
 ref["Display_carrier"] = face_box(car_x1 - P["display_carrier_w"], car_x1, mid - P["display_carrier_d"] / 2,
-                                  mid + P["display_carrier_d"] / 2, P["face_t"] + gt + pt + P["display_carrier_gap"],
-                                  P["face_t"] + gt + pt + P["display_carrier_gap"] + 1.6)
+                                  mid + P["display_carrier_d"] / 2, n0 + gt + pt + P["display_carrier_gap"],
+                                  n0 + gt + pt + P["display_carrier_gap"] + 1.6)
 
 # The ESP32 board (loose, on its pins, USB-C ports at the left wall) and the amp board (flat, front right)
 ex, ey, ez = P["esp_x0"], P["esp_y0"], P["esp_z0"]

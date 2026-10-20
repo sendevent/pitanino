@@ -1,8 +1,9 @@
 # Enclosure: "Doorstop v5", a wooden cube
 
-The case for the screen, board and amps. It is a 114 × 75 × 100 mm box in solid hardwood
-(beech or oak), 12 mm everywhere:
-- the screen (with its carrier perfboard) on a face leaning back 26.6°;
+The case for the screen, board and amps. It is a 126 × 81 × 100 mm box in solid hardwood
+(beech or oak), 18 mm everywhere, the thinnest board the shop sells:
+- the screen (with its carrier perfboard) in a pocket behind a face leaning back 26.6°, so it
+  sits 6 mm behind the surface;
 - the knob (right) and the on/off switch (left) on the vertical "chin" below it;
 - the USB-C slot on the left side;
 - on the back, the 5 V jack and a window with the amp board's two screw terminals, so the
@@ -17,8 +18,8 @@ The design rules:
 - **One panel opens:** the base, held by 4 M4 screws into inserts. Everything inside reaches
   the board through plugs.
 - **Rounded edges:** 4 mm on every outer edge, 8 mm on the top-front edge and the base's top
-  edges. The side screws sit 1 mm past the middle of the panel edges so their heads clear
-  the roundover.
+  edges. The side screws (4 × 45) sit 1 mm past the middle of the panel edges so their heads
+  clear the roundover.
 - **Solid wood rules:** the grain runs as the cut list says (so every side screw enters
   long grain), every screw gets a pilot hole, and inserts go where a joint is undone again
   (the base, the ear feet) or where a screw would enter end grain (the ear plates).
@@ -49,7 +50,7 @@ overlap.
 
 ## Cut list (current values)
 
-See `out/cutlist.md`: every part is 12 mm; the base is 300 × 111. The only angled cut is
+See `out/cutlist.md`: every part is 18 mm; the base is 300 × 117. The only angled cut is
 the face's foot (26.6°). The grain direction per part is in the list.
 
 ## Measured (2026-10-20, from the ruler photos) and still to check
@@ -76,9 +77,10 @@ Still to measure directly:
 ## Assembly (no glue)
 
 1. Cut all parts square, with the grain as the cut list says. Bevel the face's foot at
-   26.6°. Tape on the templates and drill every hole flat: window, slot, jacks, the shaft
-   hole and the pot pockets, the switch with its counterbore (from inside), and the
-   countersinks. Pilot every screw hole.
+   26.6°. Tape on the templates and drill every hole flat: window, slot, jack, the shaft
+   hole, the countersinks. Pockets from inside (router, or Forstner bit and chisel): the
+   display pocket in the face, the pot pockets and the switch counterbore in the chin.
+   Pilot every screw hole.
 2. Fit the M4 inserts: 2 in the chin's bottom edge and 2 in the back's bottom edge, plus 4 in
    the base for the ear feet.
 3. Dry-assemble on a flat board: screw the left side to the chin, face, top and back edges
@@ -86,7 +88,7 @@ Still to measure directly:
    with the top panel and sand the bottom flat.
 4. Take it apart, round the edges (4 mm; 8 on the top-front edge and the base's top edges),
    sand (180 → 240), oil every part twice, and reassemble with brass screws.
-5. Fit the display (4 screws through the face, with spacers), the pot module (2 small screws
+5. Fit the display in its pocket (4 screws through the face), the pot module (2 small screws
    in its pocket) and the switch on the chin, the knob on the shaft, and the jacks on the back. Give each cable a plug and 10 cm of slack.
 6. Stick the ESP32 to the base on foam tape at the front left, its USB-C ports right behind
    the left slot. Fix the riser to the base against the back, and lay the amp board on it
