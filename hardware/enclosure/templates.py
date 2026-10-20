@@ -168,19 +168,19 @@ def back():
     s.rect(0, 0, w, h, fill="#f3e6cf", sw=0.4)
     px = w / 2 - P["power_inlet_x"]              # seen from behind, left and right swap
     s.hole(px, P["power_inlet_z"], P["power_inlet_hole"], label=f"5 V lead {P['power_inlet_hole']}")
-    az0, ah = P["amp_window_z0"], P["amp_window_h"]
+    abz = P["amp_board_z"]
+    az0 = abz - P["amp_wire_gap"]
+    az1 = abz + 1.6 + P["amp_block_h"] + P["amp_screw_access"]
     wx0 = min(P["amp_block_x"]) - P["amp_block_w"] / 2 - P["amp_window_margin"]
     wx1 = max(P["amp_block_x"]) + P["amp_block_w"] / 2 + P["amp_window_margin"]
-    s.rect(w / 2 - wx1, az0, w / 2 - wx0, az0 + ah, fill="#fff", sw=0.4)
-    s.text(w / 2 - (wx0 + wx1) / 2, az0 + ah + 3, f"SPK terminals {r1(wx1 - wx0)} x {ah}", anchor="middle", size=2.2)
-    for x, y in g.base_screws():
-        if y > g.D / 2:
-            s.hole(w / 2 - x, 0, 1.0)
-    s.rect(0, az0 - 1, w, az0 + ah, dash="1 1", sw=0.25, stroke="#3c8d5a")
-    s.note(f"Dado right across the INSIDE (green, dashed): {ah + 1} tall from {az0 - 1} to {az0 + ah} up, {P['amp_pocket_depth']} deep, "
-           f"for the amp board's edge (leaves {P['back_t'] - P['amp_pocket_depth']} mm). Its open ends hide under the sides.")
-    s.note(f"Speaker window {r1(wx1 - wx0)} x {ah}, {az0} up from the bottom edge, from {r1(w / 2 - wx1)} to {r1(w / 2 - wx0)} "
-           "from the left: the amp board's two green screw terminals show in it. Check against YOUR board before cutting.")
+    s.rect(w / 2 - wx1, abz + 1, w / 2 - wx0, az1, fill="#fff", sw=0.4)
+    s.text(w / 2 - (wx0 + wx1) / 2, az1 + 3, f"SPK terminals {r1(wx1 - wx0)} x {r1(az1 - abz - 1)}", anchor="middle", size=2.2)
+    s.note(f"Speaker window {r1(wx1 - wx0)} x {r1(az1 - abz - 1)}, from {abz + 1} to {r1(az1)} up, from {r1(w / 2 - wx1)} to "
+           f"{r1(w / 2 - wx0)} from the left: the strip's two green terminals show in its lower part, the space above them is "
+           "for a screwdriver to reach their screws. Check against YOUR strip before cutting.")
+    s.rect(0, az0, w, az1, dash="1 1", sw=0.25, stroke="#3c8d5a")
+    s.note(f"Dado right across the INSIDE (green, dashed): from {az0} to {r1(az1)} up, {P['amp_pocket_depth']} deep, for the amp "
+           f"strip's edge (leaves {P['back_t'] - P['amp_pocket_depth']} mm). Its open ends hide under the sides.")
     s.note(f"5 V inlet: {P['power_inlet_hole']} mm hole for the adapter's lead (bare wires, to the switch and the amp strip's GND "
            f"rail), {r1(px)} from the left, {P['power_inlet_z']} up (seen from behind); a rubber grommet, and a knot or a cable "
            "tie inside as strain relief.")
@@ -202,7 +202,7 @@ def base():
     s.text(X(ex + P["esp_w"] / 2), Yb(ey + P["esp_d"] / 2), "ESP32 (USB-C at the left wall)", anchor="middle", size=2.0, color="#3c8d5a")
     ry = g.D - P["back_t"] - P["riser_d"]
     s.rect(X(-g.xi), Yb(ry), X(g.xi), Yb(ry + P["riser_d"]), dash="1 1", sw=0.2, stroke="#7a5a30")
-    s.text(X(0), Yb(ry + P["riser_d"] / 2), "riser (2 mm foam tape on top), the amp strip on it", anchor="middle", size=2.0, color="#7a5a30")
+    s.text(X(0), Yb(ry + P["riser_d"] / 2), "riser, the amp strip on it on 5 mm foam pads", anchor="middle", size=2.0, color="#7a5a30")
     for x, y in g.base_screws():
         s.hole(X(x), Yb(y), P["base_screw_d"], csk=9)
     for x, y in g.ear_inserts():

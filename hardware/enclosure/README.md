@@ -7,8 +7,9 @@ The case for the screen, board and amps. It is a 126 × 81 × 100 mm box in soli
 - the knob (right) and the on/off switch (left) on the vertical "chin" below it;
 - a slot on the left side for the ESP32's USB port (the keyboard; the board is a USB host
   with the OTG jumper closed and flashes over the air, so the UART port stays inside);
-- on the back, a window just wide enough for the amp strip's two screw terminals, so the
-  speaker leads clamp straight in from outside, and a grommet hole for the 5 V adapter's lead.
+- on the back, a window for the amp strip's two screw terminals, tall enough to reach their
+  screws with a screwdriver from behind, so the speaker leads clamp in from outside; and a
+  grommet hole for the 5 V adapter's lead.
 
 It sits on a base board with a clamp lip in front. The two TV speakers are external; the
 base's wings and the "ears" that would hold them are an optional add-on.
@@ -39,7 +40,7 @@ parametric model.
 | `build_cad.py` | builds the FreeCAD model (run by `make.sh` through `freecadcmd`) and checks that no part cuts into another |
 | `templates.py` | drilling templates (SVG, print at 1:1) and the cut list |
 | `render.py` | preview pictures |
-| `out/pytanyano_enclosure.FCStd` | the FreeCAD model: groups *Wood* (the parts to make) and *Reference* (the display, boards, capacitors, pot, switch, adapter lead, speakers, to check the fit) |
+| `out/pytanyano_enclosure.FCStd` | the FreeCAD model: groups *Wood* (the parts to make) and *Reference* (the display, boards, pot, switch, adapter lead, speakers, to check the fit) |
 | `out/pytanyano_enclosure.step` | the same for any other CAD program |
 | `out/templates/*.svg` | one sheet per panel, seen from its outside face, with a 50 mm bar to check the print scale |
 | `out/cutlist.md`, `.csv` | the parts, thicknesses, sizes and cuts |
@@ -64,9 +65,8 @@ In `params.json`:
 | Pot (volume) | a small module, PCB about 21 × 24 with a 9 mm pot (no threaded bushing) a little above its centre, 2 holes at the bottom corners, knurled 6 mm shaft standing about 18 above the PCB (±2) |
 | On/off switch | round rocker, bezel 23, body 20 with two spring clips at its sides, so a 20.5 mm hole; the clips need a panel of 3 mm and room to spring out, hence the 26 mm counterbore 15 deep from inside |
 | ESP32-S3 DevKitC | 70 × 26 with the antenna, loose (no main board), standing on its 6 mm pins; both USB-C ports at one short end, about 7 and 18.5 from one long edge; only the USB port gets a slot (`usb_port_dy` 7 from the board's front edge: lay the board so that port is the front one) |
-| Amp strip | 20 × 80 perfboard with two MAX98357, their 7-pin headers along the front edge (solder bumps underneath), their two 5.08 mm screw terminals (about 10 × 10) along the back edge, about 37 and 61 mm from the strip's left end (`amp_block_x`, ±3 from the photo: check before cutting the window) |
+| Amp strip | 20 × 80 perfboard with two MAX98357, wire bridges on its underside (so it stands on 5 mm foam pads at its corners, `amp_wire_gap`), their two 5.08 mm screw terminals (about 10 × 10, screws on top, wire holes to the back) along the back edge, about 37 and 61 mm from the strip's left end (`amp_block_x`, ±3 from the photo: check before cutting the window). The window is 10 mm taller than the blocks so a screwdriver reaches the screws from behind (`amp_screw_access`) |
 | 5 V supply | one Alien CS-0520 5 V / 2 A wall adapter, its lead ending in two bare wires (`docs/wiring.md`, `hardware/harness`): + goes to the rocker switch in the chin, − to the amp strip's GND rail. A 6 mm grommet hole in the back (`power_inlet_*`) |
-| Capacitors | C1 1000 µF stands on the amp strip at its right end (10 × 17), C2 220 µF on the ESP32's 5V / GND pins (6.3 × 11); both only if fitted, the box leaves room (`cap_*`) |
 | Keyboard cable | a USB-B to USB-C cable: its USB-C plug fits the side slot. The other variant from `docs/wiring.md`, a USB-A cable plus an OTG adapter, does not: the adapter is too thick for the slot |
 | Speakers | external, not part of the build. The ears (`speaker_*`, `ear_*`) stay in the model as an optional add-on with placeholder sizes |
 

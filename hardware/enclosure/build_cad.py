@@ -112,19 +112,22 @@ back = back.cut(cyl(P["power_inlet_hole"], P["back_t"] + 2, (P["power_inlet_x"],
 for x, y in g.base_screws():
     if y > g.D / 2:
         back = back.cut(cyl(P["insert_d"], P["insert_len"], (x, y, -0.01), Z))
-# A dado across the back's inside for the amp board's edge (its ends hide under the sides),
+# A dado across the back's inside for the amp strip's edge (its ends hide under the sides),
 # then one window through the remaining wood, just wide enough for the two screw terminals
-az0, ah = P["amp_window_z0"], P["amp_window_h"]
-back = back.cut(box(-xi - 1, xi + 1, g.D - P["back_t"] - 1, g.D - P["back_t"] + P["amp_pocket_depth"], az0 - 1, az0 + ah))
+# and tall enough above them for a screwdriver to reach their screws from behind
+abz = P["amp_board_z"]
+az0 = abz - P["amp_wire_gap"]                                    # the dado's floor: the wire bridges under the strip hang free
+az1 = abz + 1.6 + P["amp_block_h"] + P["amp_screw_access"]       # the window's top
+back = back.cut(box(-xi - 1, xi + 1, g.D - P["back_t"] - 1, g.D - P["back_t"] + P["amp_pocket_depth"], az0, az1))
 wx0 = min(P["amp_block_x"]) - P["amp_block_w"] / 2 - P["amp_window_margin"]
 wx1 = max(P["amp_block_x"]) + P["amp_block_w"] / 2 + P["amp_window_margin"]
-back = back.cut(box(wx0, wx1, g.D - P["back_t"] - 1, g.D + 1, az0, az0 + ah))
+back = back.cut(box(wx0, wx1, g.D - P["back_t"] - 1, g.D + 1, abz + 1, az1))
 wood["Back"] = back
 
 # The riser the amp board lies on, in front of the window
-# The riser's top is level with the dado's floor; 2 mm of foam tape on both carry the board
-# clear of the solder bumps under its headers
-wood["Riser"] = box(-xi, xi, g.D - P["back_t"] - P["riser_d"], g.D - P["back_t"], 0, P["amp_window_z0"] - 1)
+# The riser's top is level with the dado's floor; foam pads at the strip's corners carry it
+# amp_wire_gap higher, clear of the wire bridges under it
+wood["Riser"] = box(-xi, xi, g.D - P["back_t"] - P["riser_d"], g.D - P["back_t"], 0, az0)
 
 # Base with the clamp lip in front; screws up into the shell, inserts for the ear feet
 base = box(-P["base_w"] / 2, P["base_w"] / 2, -P["lip"], g.D, -P["base_t"], 0)
@@ -242,7 +245,7 @@ ref["ESP32"] = box(ex, ex + P["esp_w"], ey, ey + P["esp_d"], ez + P["esp_pins_h"
 ref["ESP32_pins"] = box(ex + 2, ex + P["esp_w"] - 2, ey, ey + P["esp_d"], ez, ez + P["esp_pins_h"])
 for dy in P["usb_port_dy"]:
     ref[f"ESP32_usb_{round(dy)}"] = box(ex - 1.5, ex + 7, ey + dy - 4.5, ey + dy + 4.5, ez + P["esp_pins_h"] + 1.6, ez + P["esp_pins_h"] + 1.6 + 3.3)
-ax, ay, az = P["amp_x0"], P["amp_y0"], P["amp_window_z0"] + 1
+ax, ay, az = P["amp_x0"], P["amp_y0"], P["amp_board_z"]
 ref["Amp"] = box(ax, ax + P["amp_w"], ay, ay + P["amp_d"], az, az + 1.6)
 bw, bh = P["amp_block_w"], P["amp_block_h"]
 for i, bx in enumerate(P["amp_block_x"]):
@@ -270,9 +273,9 @@ ref["Switch_rocker"] = rocker
 for s_ in (-1, 1):
     cx0, cx1 = sorted((sx + s_ * 10, sx + s_ * 12))
     ref[f"Switch_clip_{'l' if s_ < 0 else 'r'}"] = box(cx0, cx1, sw_y, sw_y + 10, sz - 3, sz + 3)
-# The capacitors, if fitted: C1 standing on the amp strip at its right end, C2 on the ESP32's 5V / GND pins
-ref["Cap_C1"] = cyl(P["cap_c1_d"], P["cap_c1_h"], (P["cap_c1_x"], P["cap_c1_y"], az + 1.6), Z)
-ref["Cap_C2"] = cyl(P["cap_c2_d"], P["cap_c2_h"], (ex + P["cap_c2_dx"], ey + P["cap_c2_dy"], ez + P["esp_pins_h"] + 1.6), Z)
+# The wire bridges under the strip (the rails along its long edges)
+for dy in (2, P["amp_d"] - 2):
+    ref[f"Amp_bridge_{int(dy)}"] = box(ax + 4, ax + P["amp_w"] - 4, ay + dy - 0.5, ay + dy + 0.5, az - 2.5, az)
 # The adapter lead coming through the inlet
 ref["Adapter_lead"] = cyl(3.5, 30, (P["power_inlet_x"], g.D - P["back_t"] - 15, P["power_inlet_z"]), Y)
 for side, nm in ((-1, "left"), (1, "right")):
@@ -288,10 +291,10 @@ problems = []
 names = list(wood) + list(ref)
 shapes = {**wood, **ref}
 # Parts of one assembly may touch or nest; anything else must not overlap
-ASSEMBLIES = [{"Display_glass", "Display_pcb", "Display_back", "Display_carrier"}, {"Amp", "Amp_block_1", "Amp_block_2", "Cap_C1"},
+ASSEMBLIES = [{"Display_glass", "Display_pcb", "Display_back", "Display_carrier"}, {"Amp", "Amp_block_1", "Amp_block_2", "Amp_bridge_2", "Amp_bridge_18"},
               {"Pot", "Pot_pcb", "Pot_pins", "Pot_shaft", "Knob"},
               {"Switch_body", "Switch_pins", "Switch_bezel", "Switch_rocker", "Switch_clip_l", "Switch_clip_r"},
-              {"ESP32", "ESP32_pins", "ESP32_usb_7", "ESP32_usb_18", "Cap_C2"}]
+              {"ESP32", "ESP32_pins", "ESP32_usb_7", "ESP32_usb_18"}]
 for i, a in enumerate(names):
     for b in names[i + 1:]:
         if any({a, b} <= asm for asm in ASSEMBLIES):
