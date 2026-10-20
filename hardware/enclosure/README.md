@@ -57,17 +57,17 @@ Measured on the real parts, now in `params.json`:
 | Part | Measured |
 |---|---|
 | Display module | PCB 86 × 50; glass about 69 wide, sitting about 7 mm from the SD end and 10 mm from the header end (`display_pcb_dx` 1.5); a 50 × 70 perfboard carrier soldered to the header about 8 mm behind the PCB; the whole stack from the glass front to the wire ends about 18 mm |
-| Pot (volume) | a small module, PCB 26 × 20 with the pot in the middle, knurled 6 mm shaft |
+| Pot (volume) | a small module, PCB about 21 × 24 with a 9 mm pot (no threaded bushing), 2 corner holes, knurled 6 mm shaft |
 | On/off switch | round rocker, bezel 23, so a 20.5 mm hole; its snap-in clips need a panel of 3 mm, hence the 24 mm counterbore 9 deep from inside |
 | ESP32-S3 DevKitC | 69 × 26, loose (no main board), both USB-C ports at one short end |
-| Amp board | 20 × 50 perfboard with two MAX98357 and two screw terminals, about 13.6 high |
+| Amp board | 20 × 80 perfboard with two MAX98357 and two screw terminals, about 13.6 high |
 | Speakers | 165 long; grommet pins 140 apart on a 42 mm side; the body is 51 at the back and 34 at the front |
 
 Still assumed (check before cutting the chin and the back):
 
 | What | Assumed | How to check |
 |---|---|---|
-| The pot's mount | a threaded bushing with a nut: 7.5 mm hole, 18 mm counterbore 8 deep from inside (leaves 4 mm) | look at the metal collar around the shaft: thread and nut, or only the 2 holes in the PCB? With PCB holes only, the counterbore goes and the module is screwed to the chin's inside |
+| The pot's shaft | 15 mm from the PCB's surface to its tip (`pot_shaft`); the module then stands in a 4 mm pocket with the pot body in a 9.5 mm pocket, 2.5 mm of wood left, and 7 mm of shaft shows for the knob | measure from the PCB's top surface (the pot side) to the tip of the shaft; a longer shaft means a shallower pocket (`pot_pcb_pocket_depth`) |
 | The knob | Ø20 × 15 | whatever knob you fit; the hole does not change |
 | The display's hole pitch | 80 × 44 | lay the display on the face template before drilling |
 | Jacks on the back | 5 V Ø8, speaker leads Ø6 | if the speaker leads simply pass through, the holes stay; a 4-pin plug needs about Ø12 |
@@ -85,8 +85,8 @@ Still assumed (check before cutting the chin and the back):
    (2 mm pilots), then the right side. Check that it is square, plane the face's top flush
    with the top panel and sand the bottom flat.
 4. Take it apart, sand (180 → 240), ease the edges, oil every part twice, and reassemble.
-5. Fit the display (4 screws through the face, with spacers), the pot, knob and switch on
-   the chin, and the jacks on the back. Give each cable a plug and 10 cm of slack.
+5. Fit the display (4 screws through the face, with spacers), the pot module (2 small screws
+   in its pocket) and the switch on the chin, the knob on the shaft, and the jacks on the back. Give each cable a plug and 10 cm of slack.
 6. Stick the ESP32 to the base on foam tape at the back left, its USB-C ports right behind the
    left slot, and the amp board flat at the front right (the base template shows both; a
    small cleat on each side keeps them from sliding). Put cork under the lip and feet

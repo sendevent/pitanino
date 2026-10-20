@@ -63,15 +63,24 @@ for name, x0, x1 in (("Side_left", -g.W / 2, -xi), ("Side_right", xi, g.W / 2)):
         s = s.cut(box(x0 - 1, x1 + 1, y0, y0 + P["usb_slot_w"], z0, z0 + P["usb_slot_h"]))
     wood[name] = s
 
-# Chin: knob (right) and switch (left), counterbored from inside; inserts underneath
+# Chin: the switch (left) counterbored from inside for its clips; the pot module (right) in a pocket
+# from inside, its body in a deeper pocket, the shaft through a plain hole; inserts underneath
 chin = prism(g.chin_profile(), -xi, xi)
 ct = P["chin_t"]
-for x, hole, cb, cbd in ((P["knob_x"], P["knob_hole"], P["knob_cbore"], P["knob_cbore_depth"]),
-                         (P["switch_x"], P["switch_hole"], P["switch_cbore"], P["switch_cbore_depth"])):
-    z = P["knob_z"] if x == P["knob_x"] else P["switch_z"]
-    chin = chin.cut(cyl(hole, ct + 2, (x, -1, z), Y))
-    chin = chin.cut(cyl(cb, cbd + 1, (x, ct - cbd, z), Y))
-chin = chin.cut(cyl(P["knob_pin_hole"], 2 + 1, (P["knob_x"] + P["knob_pin_dx"], ct - P["knob_cbore_depth"] - 2, P["knob_z"]), Y))
+sx, sz = P["switch_x"], P["switch_z"]
+chin = chin.cut(cyl(P["switch_hole"], ct + 2, (sx, -1, sz), Y))
+chin = chin.cut(cyl(P["switch_cbore"], P["switch_cbore_depth"] + 1, (sx, ct - P["switch_cbore_depth"], sz), Y))
+kx, kz = P["knob_x"], P["knob_z"]
+pot_z = kz + P["pot_pcb_dz"]                      # the module's PCB centre
+pd = P["pot_pcb_pocket_depth"]
+bd = pd + P["pot_body_h"]                      # the pot body's pocket, measured from the inside
+chin = chin.cut(cyl(P["knob_hole"], ct + 2, (kx, -1, kz), Y))
+bp = P["pot_body_pocket"]
+chin = chin.cut(box(kx - bp / 2, kx + bp / 2, ct - bd, ct + 1, kz - bp / 2, kz + bp / 2))
+pw, ph = P["pot_pcb_pocket_w"], P["pot_pcb_pocket_h"]
+chin = chin.cut(box(kx - pw / 2, kx + pw / 2, ct - pd, ct + 1, pot_z - ph / 2, pot_z + ph / 2))
+for s_ in (-1, 1):
+    chin = chin.cut(cyl(P["pot_screw_pilot"], 6, (kx + s_ * P["pot_hole_dx"], ct - pd - 5, pot_z + P["pot_hole_dz"]), Y))
 for x, y in g.base_screws():
     if y < g.D / 2:
         chin = chin.cut(cyl(P["insert_d"], P["insert_len"], (x, y, -0.01), Z))
@@ -146,14 +155,14 @@ ref["ESP32"] = box(ex, ex + P["esp_w"], ey, ey + P["esp_d"], ez, ez + P["esp_h"]
 ax, ay = P["amp_x0"], P["amp_y0"]
 ref["Amp"] = box(ax, ax + P["amp_w"], ay, ay + P["amp_d"], 0, P["amp_h"])
 
-cb_y = ct - P["knob_cbore_depth"]
-kx, kz = P["knob_x"], P["knob_z"]
-ref["Pot"] = cyl(P["pot_body"], P["pot_depth"], (kx, cb_y, kz), Y)
-ref["Pot_pcb"] = box(kx - P["pot_pcb_w"] / 2, kx + P["pot_pcb_w"] / 2, cb_y + P["pot_depth"], cb_y + P["pot_depth"] + 1.6,
-                     kz - P["pot_pcb_h"] / 2, kz + P["pot_pcb_h"] / 2)
-ref["Pot_pins"] = box(kx + P["pot_pcb_w"] / 2 - 9, kx + P["pot_pcb_w"] / 2 - 1, cb_y + P["pot_depth"] + 1.6,
-                      cb_y + P["pot_depth"] + 1.6 + P["pot_pins"], kz - 1.5, kz + 1.5)
-ref["Knob"] = cyl(P["knob_d"], P["knob_h"], (kx, -P["knob_h"], kz), Y)
+# The pot module: PCB against its pocket's floor, the pot body in the deeper pocket, the shaft out the front
+y_pcb = ct - pd
+ref["Pot_pcb"] = box(kx - P["pot_pcb_w"] / 2, kx + P["pot_pcb_w"] / 2, y_pcb, y_pcb + 1.6, pot_z - P["pot_pcb_h"] / 2, pot_z + P["pot_pcb_h"] / 2)
+pb = P["pot_body"]
+ref["Pot"] = box(kx - pb / 2, kx + pb / 2, y_pcb - P["pot_body_h"], y_pcb, kz - pb / 2, kz + pb / 2)
+ref["Pot_shaft"] = cyl(6, P["pot_shaft"] - P["pot_body_h"], (kx, y_pcb - P["pot_shaft"], kz), Y)
+ref["Pot_pins"] = box(kx - 4, kx + 4, y_pcb + 1.6, y_pcb + 1.6 + P["pot_pins"], pot_z + P["pot_pcb_h"] / 2 - 4, pot_z + P["pot_pcb_h"] / 2 - 1)
+ref["Knob"] = cyl(P["knob_d"], P["knob_h"], (kx, -P["knob_h"] - 0.5, kz), Y)
 sx, sz = P["switch_x"], P["switch_z"]
 sw_y = ct - P["switch_cbore_depth"]
 ref["Switch_body"] = cyl(P["switch_body_d"], P["switch_depth"], (sx, sw_y, sz), Y)
@@ -175,7 +184,7 @@ names = list(wood) + list(ref)
 shapes = {**wood, **ref}
 # Parts of one assembly may touch or nest; anything else must not overlap
 ASSEMBLIES = [{"Display_glass", "Display_pcb", "Display_back", "Display_carrier"},
-              {"Pot", "Pot_pcb", "Pot_pins", "Knob"}, {"Switch_body", "Switch_pins", "Switch_bezel"}]
+              {"Pot", "Pot_pcb", "Pot_pins", "Pot_shaft", "Knob"}, {"Switch_body", "Switch_pins", "Switch_bezel"}]
 for i, a in enumerate(names):
     for b in names[i + 1:]:
         if any({a, b} <= asm for asm in ASSEMBLIES):

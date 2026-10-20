@@ -108,18 +108,26 @@ def chin():
     s = Sheet(f"CHIN, {P['chin_t']} mm, from the front", w, h)
     s.rect(0, 0, w, h, fill="#f3e6cf", sw=0.4)
     cx = lambda x: x + w / 2
-    s.hole(cx(P["knob_x"]), P["knob_z"], P["knob_hole"], label=f"KNOB {P['knob_hole']}", csk=P["knob_cbore"])
-    s.hole(cx(P["knob_x"] + P["knob_pin_dx"]), P["knob_z"], P["knob_pin_hole"])
+    kx, kz = cx(P["knob_x"]), P["knob_z"]
+    s.hole(kx, kz, P["knob_hole"], label=f"KNOB {P['knob_hole']}")
+    bp = P["pot_body_pocket"]
+    s.rect(kx - bp / 2, kz - bp / 2, kx + bp / 2, kz + bp / 2, dash="1 1", sw=0.25, stroke="#3c8d5a")
+    pw, ph, pz = P["pot_pcb_pocket_w"], P["pot_pcb_pocket_h"], kz + P["pot_pcb_dz"]
+    s.rect(kx - pw / 2, pz - ph / 2, kx + pw / 2, pz + ph / 2, dash="1 1", sw=0.25, stroke="#3c8d5a")
+    for s_ in (-1, 1):
+        s.hole(kx + s_ * P["pot_hole_dx"], pz + P["pot_hole_dz"], P["pot_screw_pilot"])
     s.hole(cx(P["switch_x"]), P["switch_z"], P["switch_hole"], label=f"ON/OFF {P['switch_hole']}", csk=P["switch_cbore"])
     for x, y in g.base_screws():
         if y < g.D / 2:
             s.hole(cx(x), 0, 1.0)
             s.text(cx(x), 3, f"M4 insert {P['insert_d']} x {P['insert_len']} (bottom edge)", size=2.0, anchor="middle")
-    s.note(f"Knob: {P['knob_hole']} mm through; from INSIDE a {P['knob_cbore']} mm counterbore {P['knob_cbore_depth']} deep "
-           f"(leaves {P['chin_t'] - P['knob_cbore_depth']} mm); pin hole {P['knob_pin_hole']} mm, 2 deep from inside.")
+    s.note(f"Pot module (green, dashed, seen through the wood): {P['knob_hole']} mm through for the shaft; from INSIDE a "
+           f"{pw} x {ph} pocket {P['pot_pcb_pocket_depth']} deep for the PCB, and inside it a {bp} x {bp} pocket "
+           f"{P['pot_pcb_pocket_depth'] + P['pot_body_h']} deep for the pot body (leaves "
+           f"{P['chin_t'] - P['pot_pcb_pocket_depth'] - P['pot_body_h']} mm); 2 pilots {P['pot_screw_pilot']} mm for its screws.")
     s.note(f"Switch (round rocker, {P['switch_bezel']} mm bezel): {P['switch_hole']} mm through; from INSIDE a {P['switch_cbore']} mm "
            f"counterbore {P['switch_cbore_depth']} deep (leaves {P['chin_t'] - P['switch_cbore_depth']} mm for its snap-in clips).")
-    s.note(f"Knob centre {r1(cx(P['knob_x']))} from the left edge, {P['knob_z']} up; switch {r1(cx(P['switch_x']))}, {P['switch_z']} up.")
+    s.note(f"Shaft centre {r1(cx(P['knob_x']))} from the left edge, {P['knob_z']} up; switch {r1(cx(P['switch_x']))}, {P['switch_z']} up.")
     s.save("chin.svg")
 
 
