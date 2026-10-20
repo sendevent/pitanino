@@ -21,7 +21,7 @@ COLORS = {
     "Display_glass": (40, 60, 90), "Display_pcb": (184, 58, 58), "Display_back": (60, 60, 70),
     "Perfboard": (60, 141, 90), "ESP32": (38, 48, 79), "Amp": (126, 95, 160), "Pot": (185, 188, 200),
     "Knob": (43, 43, 47), "Switch": (185, 188, 200), "ESP32_usb": (200, 200, 205), "Jack": (58, 61, 76), "Speaker": (43, 45, 56),
-    "Cork": (120, 90, 60),
+    "Cork": (120, 90, 60), "Cap": (30, 30, 35), "Adapter_lead": (20, 20, 20),
 }
 
 
@@ -110,7 +110,7 @@ def explode_offset(name):
          "Ear_plate_left": (-70, 0, -45), "Speaker_left": (-70, 0, -45), "Ear_foot_right": (70, 0, -45),
          "Ear_plate_right": (70, 0, -45), "Speaker_right": (70, 0, -45), "ESP32": (0, 0, -30),
          "Amp": (0, 0, -30), "Riser": (0, 0, -30), "Display": (0, -25, 25), "Knob": (0, -30, 0), "Pot": (0, -30, 0),
-         "Switch": (0, -30, 0), "Jack": (0, 35, 0)}
+         "Switch": (0, -30, 0), "Jack": (0, 35, 0), "Adapter_lead": (0, 35, 0), "Cap_C1": (0, 0, -30), "Cap_C2": (0, 0, -30)}
     for k, v in o.items():
         if name.startswith(k):
             return np.array(v, float)

@@ -166,10 +166,8 @@ def back():
     w, h = g.inner_w, g.H - P["top_t"]
     s = Sheet(f"BACK, {P['back_t']} mm, from behind", w, h)
     s.rect(0, 0, w, h, fill="#f3e6cf", sw=0.4)
-    for j in P["jacks"]:
-        x = w / 2 - j["x"]                        # seen from behind, left and right swap
-        s.hole(x, P["jacks_z"], j["hole"])
-        s.text(x, P["jacks_z"] + j["hole"] / 2 + 2, j["label"], anchor="middle", size=2.4)
+    px = w / 2 - P["power_inlet_x"]              # seen from behind, left and right swap
+    s.hole(px, P["power_inlet_z"], P["power_inlet_hole"], label=f"5 V lead {P['power_inlet_hole']}")
     az0, ah = P["amp_window_z0"], P["amp_window_h"]
     wx0 = min(P["amp_block_x"]) - P["amp_block_w"] / 2 - P["amp_window_margin"]
     wx1 = max(P["amp_block_x"]) + P["amp_block_w"] / 2 + P["amp_window_margin"]
@@ -183,11 +181,9 @@ def back():
            f"for the amp board's edge (leaves {P['back_t'] - P['amp_pocket_depth']} mm). Its open ends hide under the sides.")
     s.note(f"Speaker window {r1(wx1 - wx0)} x {ah}, {az0} up from the bottom edge, from {r1(w / 2 - wx1)} to {r1(w / 2 - wx0)} "
            "from the left: the amp board's two green screw terminals show in it. Check against YOUR board before cutting.")
-    if P["jacks"]:
-        s.note(f"Jack holes at {P['jacks_z']} mm up: " + ", ".join(f"{j['label']} {j['hole']} mm at {r1(w / 2 - j['x'])} from the left"
-                                                               for j in P["jacks"]) + " (as seen from behind).")
-    else:
-        s.note("5 V inlet: NOT decided yet, no hole drawn.")
+    s.note(f"5 V inlet: {P['power_inlet_hole']} mm hole for the adapter's lead (bare wires, to the switch and the amp strip's GND "
+           f"rail), {r1(px)} from the left, {P['power_inlet_z']} up (seen from behind); a rubber grommet, and a knot or a cable "
+           "tie inside as strain relief.")
     s.note(f"Bottom edge: 2 M4 inserts {P['insert_d']} x {P['insert_len']} at {r1(w / 2 - P['base_screw_x'])} and "
            f"{r1(w / 2 + P['base_screw_x'])} from the left, centred in the thickness.")
     s.save("back.svg")
@@ -206,7 +202,7 @@ def base():
     s.text(X(ex + P["esp_w"] / 2), Yb(ey + P["esp_d"] / 2), "ESP32 (USB-C at the left wall)", anchor="middle", size=2.0, color="#3c8d5a")
     ry = g.D - P["back_t"] - P["riser_d"]
     s.rect(X(-g.xi), Yb(ry), X(g.xi), Yb(ry + P["riser_d"]), dash="1 1", sw=0.2, stroke="#7a5a30")
-    s.text(X(0), Yb(ry + P["riser_d"] / 2), "riser, the amp board on it", anchor="middle", size=2.0, color="#7a5a30")
+    s.text(X(0), Yb(ry + P["riser_d"] / 2), "riser (2 mm foam tape on top), the amp strip on it", anchor="middle", size=2.0, color="#7a5a30")
     for x, y in g.base_screws():
         s.hole(X(x), Yb(y), P["base_screw_d"], csk=9)
     for x, y in g.ear_inserts():

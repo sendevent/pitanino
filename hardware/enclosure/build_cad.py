@@ -106,10 +106,9 @@ wood["Face"] = face
 
 wood["Top"] = prism(g.top_profile(), -xi, xi)
 
-# Back: the jacks; inserts underneath
+# Back: the adapter lead's inlet (a grommet); inserts underneath
 back = prism(g.back_profile(), -xi, xi)
-for j in P["jacks"]:
-    back = back.cut(cyl(j["hole"], P["back_t"] + 2, (j["x"], g.D - P["back_t"] - 1, P["jacks_z"]), Y))
+back = back.cut(cyl(P["power_inlet_hole"], P["back_t"] + 2, (P["power_inlet_x"], g.D - P["back_t"] - 1, P["power_inlet_z"]), Y))
 for x, y in g.base_screws():
     if y > g.D / 2:
         back = back.cut(cyl(P["insert_d"], P["insert_len"], (x, y, -0.01), Z))
@@ -123,7 +122,9 @@ back = back.cut(box(wx0, wx1, g.D - P["back_t"] - 1, g.D + 1, az0, az0 + ah))
 wood["Back"] = back
 
 # The riser the amp board lies on, in front of the window
-wood["Riser"] = box(-xi, xi, g.D - P["back_t"] - P["riser_d"], g.D - P["back_t"], 0, P["amp_window_z0"] + 1)
+# The riser's top is level with the dado's floor; 2 mm of foam tape on both carry the board
+# clear of the solder bumps under its headers
+wood["Riser"] = box(-xi, xi, g.D - P["back_t"] - P["riser_d"], g.D - P["back_t"], 0, P["amp_window_z0"] - 1)
 
 # Base with the clamp lip in front; screws up into the shell, inserts for the ear feet
 base = box(-P["base_w"] / 2, P["base_w"] / 2, -P["lip"], g.D, -P["base_t"], 0)
@@ -269,8 +270,11 @@ ref["Switch_rocker"] = rocker
 for s_ in (-1, 1):
     cx0, cx1 = sorted((sx + s_ * 10, sx + s_ * 12))
     ref[f"Switch_clip_{'l' if s_ < 0 else 'r'}"] = box(cx0, cx1, sw_y, sw_y + 10, sz - 3, sz + 3)
-for j in P["jacks"]:
-    ref[f"Jack_{j['label'].replace(' ', '')}"] = cyl(j["hole"] + 3, 12, (j["x"], g.D - P["back_t"] - 12, P["jacks_z"]), Y)
+# The capacitors, if fitted: C1 standing on the amp strip at its right end, C2 on the ESP32's 5V / GND pins
+ref["Cap_C1"] = cyl(P["cap_c1_d"], P["cap_c1_h"], (P["cap_c1_x"], P["cap_c1_y"], az + 1.6), Z)
+ref["Cap_C2"] = cyl(P["cap_c2_d"], P["cap_c2_h"], (ex + P["cap_c2_dx"], ey + P["cap_c2_dy"], ez + P["esp_pins_h"] + 1.6), Z)
+# The adapter lead coming through the inlet
+ref["Adapter_lead"] = cyl(3.5, 30, (P["power_inlet_x"], g.D - P["back_t"] - 15, P["power_inlet_z"]), Y)
 for side, nm in ((-1, "left"), (1, "right")):
     xa, xb, y0, y1 = g.ear_box(side)
     cx = (xa + xb) / 2
@@ -284,10 +288,10 @@ problems = []
 names = list(wood) + list(ref)
 shapes = {**wood, **ref}
 # Parts of one assembly may touch or nest; anything else must not overlap
-ASSEMBLIES = [{"Display_glass", "Display_pcb", "Display_back", "Display_carrier"}, {"Amp", "Amp_block_1", "Amp_block_2"},
+ASSEMBLIES = [{"Display_glass", "Display_pcb", "Display_back", "Display_carrier"}, {"Amp", "Amp_block_1", "Amp_block_2", "Cap_C1"},
               {"Pot", "Pot_pcb", "Pot_pins", "Pot_shaft", "Knob"},
               {"Switch_body", "Switch_pins", "Switch_bezel", "Switch_rocker", "Switch_clip_l", "Switch_clip_r"},
-              {"ESP32", "ESP32_pins", "ESP32_usb_7", "ESP32_usb_18"}]
+              {"ESP32", "ESP32_pins", "ESP32_usb_7", "ESP32_usb_18", "Cap_C2"}]
 for i, a in enumerate(names):
     for b in names[i + 1:]:
         if any({a, b} <= asm for asm in ASSEMBLIES):
