@@ -60,14 +60,17 @@ class Geom:
 
     # ---- screws through the sides (y, z): into the chin, face, top and back edges
     def side_screws(self):
+        """(y, z) of the screws through each side into the panel edges. They sit 1 mm past the
+        middle of the panel's thickness, so the heads clear the edge_r roundover outside."""
         P = self.p
-        # the chin's screws sit below and above the knob and switch counterbores
-        s = [(P["chin_t"] / 2, P["chin_h"] * 0.15), (P["chin_t"] / 2, P["chin_h"] * 0.88)]
-        s += [self.fp(self.face_len * f, P["face_t"] / 2) for f in (0.18, 0.5, 0.82)]
+        o = 1.0
+        # the chin's screws sit below and above the switch counterbore and the pot pocket
+        s = [(P["chin_t"] / 2 + o, P["chin_h"] * 0.15), (P["chin_t"] / 2 + o, P["chin_h"] * 0.88)]
+        s += [self.fp(self.face_len * f, P["face_t"] / 2 + o) for f in (0.18, 0.5, 0.82)]
         top_len = self.D - self.top_y0
-        s += [(self.top_y0 + top_len * f, self.H - P["top_t"] / 2) for f in (0.28, 0.74)]
+        s += [(self.top_y0 + top_len * f, self.H - P["top_t"] / 2 - o) for f in (0.28, 0.74)]
         bh = self.H - P["top_t"]
-        s += [(self.D - P["back_t"] / 2, bh * f) for f in (0.16, 0.55, 0.93)]
+        s += [(self.D - P["back_t"] / 2 - o, bh * f) for f in (0.16, 0.55, 0.93)]
         return s
 
     # ---- the display window and the display (face-local: u along the slope, x across)
@@ -123,20 +126,26 @@ class Geom:
         P = self.p
         r = lambda v: round(v, 1)
         ear_plate_h = P["ear_plate_h"]
+        re, rt, rb = P["edge_r"], P["edge_r_top"], P["edge_r_base"]
         return [
-            ("Side", 2, P["side_t"], f"{r(self.D)} x {r(self.H)} profile",
-             f"chin {r(P['chin_h'])} vertical, face to the top at y {r(self.run)}, flat top {r(self.D - self.run)}; square cuts",
+            ("Side", 2, P["side_t"], f"{r(self.D)} x {r(self.H)} profile", "front to back",
+             f"chin {r(P['chin_h'])} vertical, face to the top at y {r(self.run)}, flat top {r(self.D - self.run)}; square cuts; "
+             f"outer edges rounded r{re} (the top-front corner r{rt})",
              f"{len(self.side_screws())} csk screws each into the panel edges"),
-            ("Chin", 1, P["chin_t"], f"{r(self.inner_w)} x {r(P['chin_h'])}", "square; knob and switch holes, counterbored inside",
-             "sides; 2 M4 inserts in the bottom edge"),
-            ("Face", 1, P["face_t"], f"{r(self.inner_w)} x {r(self.face_len)}",
+            ("Chin", 1, P["chin_t"], f"{r(self.inner_w)} x {r(P['chin_h'])}", "vertical",
+             "square; switch hole counterbored inside; pot pockets inside", "sides; 2 M4 inserts in the bottom edge"),
+            ("Face", 1, P["face_t"], f"{r(self.inner_w)} x {r(self.face_len)}", "along the slope",
              f"foot bevel {r(P['face_angle'])} deg (the only angle); top square, planed flush; window {P['window_w']} x {P['window_h']}",
              "sides"),
-            ("Top", 1, P["top_t"], f"{r(self.inner_w)} x {r(self.D - self.top_y0)}", "square, no holes", "sides"),
-            ("Back", 1, P["back_t"], f"{r(self.inner_w)} x {r(self.H - P['top_t'])}", "square; 3 jack holes",
+            ("Top", 1, P["top_t"], f"{r(self.inner_w)} x {r(self.D - self.top_y0)}", "front to back",
+             f"square, no holes; front edge rounded r{rt}, back edge r{re}", "sides"),
+            ("Back", 1, P["back_t"], f"{r(self.inner_w)} x {r(self.H - P['top_t'])}", "vertical", "square; 3 jack holes",
              "sides; 2 M4 inserts in the bottom edge"),
-            ("Base", 1, P["base_t"], f"{r(P['base_w'])} x {r(P['lip'] + self.D)}", "square, eased; clamp lip in front",
+            ("Base", 1, P["base_t"], f"{r(P['base_w'])} x {r(P['lip'] + self.D)}", "left to right",
+             f"square; clamp lip in front; top edges rounded r{rb} except the top-back edge (flush with the back panel), bottom edges r{re}",
              "4 M4 into the chin and back; 4 inserts for the ear feet"),
-            ("Ear plate", 2, P["ear_t"], f"{P['ear_w']} x {ear_plate_h}", "square", "2 screws up from the foot; speaker by its grommets"),
-            ("Ear foot", 2, P["ear_t"], f"{P['ear_w']} x {P['ear_foot_d']}", "square", "2 M4 thumb screws into the base wing"),
+            ("Ear plate", 2, P["ear_t"], f"{P['ear_w']} x {ear_plate_h}", "vertical", f"square; free edges rounded r{re}",
+             "2 screws up from the foot into M4 inserts (end grain); speaker by its grommets"),
+            ("Ear foot", 2, P["ear_t"], f"{P['ear_w']} x {P['ear_foot_d']}", "front to back", f"square; top edges rounded r{re}",
+             "2 M4 thumb screws into the base wing"),
         ]

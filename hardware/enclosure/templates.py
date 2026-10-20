@@ -96,8 +96,8 @@ def side(left):
         s.text(m(y0 + P["usb_slot_w"]), z0 + P["usb_slot_h"] + 2, f"USB-C slot {P['usb_slot_w']} x {P['usb_slot_h']}, "
                f"{r1(m(y0 + P['usb_slot_w']))} from the back, {P['usb_slot_z0']} up", size=2.2)
     s.text(m(0), -5, "FRONT", anchor="middle", color=NOTE)
-    s.note(f"Holes: {P['side_screw_d']} mm, countersunk lightly (the side is only {P['side_t']} mm); "
-           f"{P['side_screw_pilot']} mm pilots into the panel edges.")
+    s.note(f"Holes: {P['side_screw_d']} mm, countersunk; {P['side_screw_pilot']} mm pilots into the panel edges, always. "
+           f"Outer edges rounded r{P['edge_r']} (the top-front corner r{P['edge_r_top']}); the bottom edge stays square. Brass screws.")
     s.note("Screw positions (from the back-bottom corner): " +
            ", ".join(f"({r1(m(y))}, {r1(z)})" for y, z in g.side_screws()))
     s.save(f"side_{'left' if left else 'right'}.svg")
@@ -224,10 +224,10 @@ def cut_list():
     rows = g.cut_list()
     with open(os.path.join(OUT, "cutlist.csv"), "w", newline="") as f:
         w = csv.writer(f)
-        w.writerow(["part", "qty", "thickness", "size", "cuts", "fixed by"])
+        w.writerow(["part", "qty", "thickness", "size", "grain", "cuts", "fixed by"])
         w.writerows(rows)
     with open(os.path.join(OUT, "cutlist.md"), "w") as f:
-        f.write("| Part | Qty | Thickness | Size | Cuts | Fixed by |\n|---|---|---|---|---|---|\n")
+        f.write("| Part | Qty | Thickness | Size | Grain | Cuts | Fixed by |\n|---|---|---|---|---|---|---|\n")
         for r in rows:
             f.write("| " + " | ".join(str(c) for c in r) + " |\n")
     print("wrote cutlist.csv, cutlist.md")

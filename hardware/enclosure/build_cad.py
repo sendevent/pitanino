@@ -6,6 +6,7 @@ every pair of parts for overlaps: wood touching wood is fine, wood cutting into 
 into a reference part (display, board, pot, speaker...) is reported.
 """
 import json
+import math
 import os
 import sys
 
@@ -127,6 +128,73 @@ for side, nm in ((-1, "left"), (1, "right")):
     for dz in (-P["speaker_grommet_pitch"] / 2, P["speaker_grommet_pitch"] / 2):
         plate = plate.cut(cyl(P["speaker_grommet_hole"], P["ear_t"] + 2, ((xa + xb) / 2, y1 - P["ear_t"] - 1, zc + dz), Y))
     wood[f"Ear_plate_{nm}"] = plate
+
+# ----------------------------------------------------------------------------- roundovers
+# A roundover of radius r along an edge: the sliver between the corner and the arc, cut from
+# every wood part it touches (so an edge shared by the top and the sides rounds as one).
+
+
+def roundover(p, e, na, nb, length, r, margin=5.0):
+    """p: a point on the edge; e: the edge's direction; na, nb: the outward normals of the two
+    faces meeting there; the sliver runs from p for length along e."""
+    p, e, na, nb = V(*p), V(*e), V(*na), V(*nb)
+    e.normalize()
+    c = na.dot(nb)
+    a2 = (-na + nb * c).normalize()        # along face b, away from the edge
+    b2 = (-nb + na * c).normalize()        # along face a, away from the edge
+    theta = math.pi - math.acos(max(-1.0, min(1.0, c)))   # the faces' interior angle
+    t = r / math.tan(theta / 2)
+    centre = p + (a2 + b2).normalize() * (r / math.sin(theta / 2))
+    p0 = p - e * margin
+    tri = Part.Face(Part.makePolygon([p0, p0 + a2 * t, p0 + b2 * t, p0])).extrude(e * (length + 2 * margin))
+    return tri.cut(Part.makeCylinder(r, length + 2 * margin, centre - e * margin, e))
+
+
+R, RT, RB = P["edge_r"], P["edge_r_top"], P["edge_r_base"]
+W2, D, H = g.W / 2, g.D, g.H
+FACE_OUT = (0, -g.cos, g.sin)
+SLOPE = (0, g.sin, g.cos)
+slivers = []
+for sx_ in (-1, 1):
+    nx = (sx_, 0, 0)
+    x = sx_ * W2
+    slivers += [roundover((x, 0, 0), Z, nx, (0, -1, 0), P["chin_h"], R),             # the chin's front corner
+                roundover((x, 0, P["chin_h"]), SLOPE, nx, FACE_OUT, g.face_len, R),  # along the face
+                roundover((x, g.run, H), Y, nx, Z, D - g.run, R),                    # along the top
+                roundover((x, D, 0), Z, nx, Y, H, R)]                                # the back corner
+slivers += [roundover((-W2, D, H), X, Y, Z, g.W, R),                                 # the top-back edge
+            roundover((-W2, g.run, H), X, FACE_OUT, Z, g.W, RT)]                     # the face-top edge
+# the base: top edges edge_r_base, except the top-back one (the back panel stands flush on
+# it); bottom and vertical edges edge_r
+bx, by0, by1, bz = P["base_w"] / 2, -P["lip"], D, -P["base_t"]
+slivers += [roundover((-bx, by0, 0), X, (0, -1, 0), Z, 2 * bx, RB),
+            roundover((-bx, by0, bz), X, (0, -1, 0), (0, 0, -1), 2 * bx, R),
+            roundover((-bx, by1, bz), X, Y, (0, 0, -1), 2 * bx, R)]
+for sx_ in (-1, 1):
+    nx = (sx_, 0, 0)
+    slivers += [roundover((sx_ * bx, by0, 0), Y, nx, Z, by1 - by0, RB),
+                roundover((sx_ * bx, by0, bz), Y, nx, (0, 0, -1), by1 - by0, R),
+                roundover((sx_ * bx, by0, bz), Z, nx, (0, -1, 0), P["base_t"], R),
+                roundover((sx_ * bx, by1, bz), Z, nx, Y, P["base_t"], R)]
+# the ears: the plate's top and vertical edges, the foot's top edges
+for side in (-1, 1):
+    xa, xb, y0, y1 = g.ear_box(side)
+    zt = P["ear_t"] + P["ear_plate_h"]
+    ya = y1 - P["ear_t"]
+    slivers += [roundover((xa, ya, zt), X, (0, -1, 0), Z, xb - xa, R), roundover((xa, y1, zt), X, Y, Z, xb - xa, R),
+                roundover((xa, ya, P["ear_t"]), Z, (-1, 0, 0), (0, -1, 0), zt - P["ear_t"], R),
+                roundover((xb, ya, P["ear_t"]), Z, (1, 0, 0), (0, -1, 0), zt - P["ear_t"], R),
+                roundover((xa, y1, P["ear_t"]), Z, (-1, 0, 0), Y, zt - P["ear_t"], R),
+                roundover((xb, y1, P["ear_t"]), Z, (1, 0, 0), Y, zt - P["ear_t"], R),
+                roundover((xa, y0, P["ear_t"]), X, (0, -1, 0), Z, xb - xa, R),
+                roundover((xa, y0, P["ear_t"]), Y, (-1, 0, 0), Z, ya - y0, R),
+                roundover((xb, y0, P["ear_t"]), Y, (1, 0, 0), Z, ya - y0, R)]
+for name in list(wood):
+    shp = wood[name]
+    for sl in slivers:
+        if shp.BoundBox.intersect(sl.BoundBox):
+            shp = shp.cut(sl)
+    wood[name] = shp
 
 # ----------------------------------------------------------------------------- reference parts
 

@@ -1,6 +1,7 @@
 # Enclosure: "Doorstop v5", a wooden cube
 
-The case for the screen, board and amps. It is a 100 × 75 × 100 mm wooden box:
+The case for the screen, board and amps. It is a 114 × 75 × 100 mm box in solid hardwood
+(beech or oak), 12 mm everywhere:
 - the screen (with its carrier perfboard) on a face leaning back 26.6°;
 - the knob (right) and the on/off switch (left) on the vertical "chin" below it;
 - the USB-C slot on the left side;
@@ -10,10 +11,16 @@ It sits on a base board with a clamp lip in front, and the two TV speakers stand
 base's wings as "ears".
 
 The design rules:
-- **No glue:** the thin 5 mm sides are screwed into the edges of the thicker chin, face, top
-  and back.
+- **No glue:** the sides are screwed into the edges of the chin, face, top and back with
+  brass screws, left showing in a row.
 - **One panel opens:** the base, held by 4 M4 screws into inserts. Everything inside reaches
   the board through plugs.
+- **Rounded edges:** 4 mm on every outer edge, 8 mm on the top-front edge and the base's top
+  edges. The side screws sit 1 mm past the middle of the panel edges so their heads clear
+  the roundover.
+- **Solid wood rules:** the grain runs as the cut list says (so every side screw enters
+  long grain), every screw gets a pilot hole, and inserts go where a joint is undone again
+  (the base, the ear feet) or where a screw would enter end grain (the ear plates).
 
 The concept comes from Claude Design ("Doorstop v5 (wood cube)"). This folder is the
 parametric model.
@@ -41,14 +48,8 @@ overlap.
 
 ## Cut list (current values)
 
-See `out/cutlist.md`. In short:
-- sides 5 mm;
-- chin and back 12 mm;
-- face and top 9 mm;
-- base 12 mm (300 × 111);
-- ear plates and feet 9 mm.
-
-The only angled cut is the face's foot (26.6°).
+See `out/cutlist.md`: every part is 12 mm; the base is 300 × 111. The only angled cut is
+the face's foot (26.6°). The grain direction per part is in the list.
 
 ## Measured (2026-10-20) and still to check
 
@@ -71,20 +72,22 @@ Still assumed (check before cutting the chin and the back):
 | The knob | Ø20 × 15 | whatever knob you fit; the hole does not change |
 | The display's hole pitch | 80 × 44 | lay the display on the face template before drilling |
 | Jacks on the back | 5 V Ø8, speaker leads Ø6 | if the speaker leads simply pass through, the holes stay; a 4-pin plug needs about Ø12 |
-| Board thicknesses | 5 / 12 / 9 / 9 / 12 / 12 / 9 | measure your plywood: `side_t`, `chin_t`, `face_t`, `top_t`, `back_t`, `base_t`, `ear_t` |
+| Stock thickness | 12 everywhere | measure the planed boards: `side_t`, `chin_t`, `face_t`, `top_t`, `back_t`, `base_t`, `ear_t` |
 | Keyboard strip | 36 | the strip behind the keys; the clamp lip should be 2 mm shorter: `lip` |
 
 ## Assembly (no glue)
 
-1. Cut all parts square. Bevel the face's foot at 26.6°. Tape on the templates and drill
-   every hole flat: window, slot, jacks, knob and switch with their counterbores (drilled
-   from inside), and the countersinks.
+1. Cut all parts square, with the grain as the cut list says. Bevel the face's foot at
+   26.6°. Tape on the templates and drill every hole flat: window, slot, jacks, the shaft
+   hole and the pot pockets, the switch with its counterbore (from inside), and the
+   countersinks. Pilot every screw hole.
 2. Fit the M4 inserts: 2 in the chin's bottom edge and 2 in the back's bottom edge, plus 4 in
    the base for the ear feet.
 3. Dry-assemble on a flat board: screw the left side to the chin, face, top and back edges
    (2 mm pilots), then the right side. Check that it is square, plane the face's top flush
    with the top panel and sand the bottom flat.
-4. Take it apart, sand (180 → 240), ease the edges, oil every part twice, and reassemble.
+4. Take it apart, round the edges (4 mm; 8 on the top-front edge and the base's top edges),
+   sand (180 → 240), oil every part twice, and reassemble with brass screws.
 5. Fit the display (4 screws through the face, with spacers), the pot module (2 small screws
    in its pocket) and the switch on the chin, the knob on the shaft, and the jacks on the back. Give each cable a plug and 10 cm of slack.
 6. Stick the ESP32 to the base on foam tape at the back left, its USB-C ports right behind the
