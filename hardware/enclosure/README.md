@@ -42,17 +42,19 @@ parametric model.
 | `geom.py` | the geometry derived from them (shared by the scripts below) |
 | `build_cad.py` | builds the FreeCAD model (run by `make.sh` through `freecadcmd`) and checks that no part cuts into another |
 | `templates.py` | drilling templates (SVG, print at 1:1) and the cut list |
+| `check_fit.py` | measures every clearance and the screw spacing in the built model, writes `out/clearances.md` |
 | `render.py` | preview pictures |
 | `resave_gui.py` | the final save in the FreeCAD GUI (off-screen): everything visible but the speakers, both groups unfolded |
 | `out/pytanyano_enclosure.FCStd` | the FreeCAD model: groups *Wood* (the parts to make) and *Reference* (the display, boards, pot, switch, adapter lead, speakers, to check the fit) |
 | `out/pytanyano_enclosure.step` | the same for any other CAD program |
 | `out/templates/*.svg` | one sheet per panel, seen from its outside face, with a 50 mm bar to check the print scale |
 | `out/cutlist.md`, `.csv` | the parts, thicknesses, sizes and cuts |
+| `out/clearances.md` | computed by `check_fit.py` on every build: the distance between each internal part and everything else, and the screw spacing |
 | `out/view_*.png` | previews: front, back, left, exploded, from below with the base off, section |
 
 `./make.sh` needs FreeCAD 1.x (`freecadcmd`, and `freecad` itself for a final off-screen save that
 sets what is visible: without it FreeCAD opens every part hidden) and Python 3 with numpy and Pillow. It prints
-`no overlaps` when every part fits. Otherwise it names the two parts and the size of the
+`no overlaps` when no part cuts into another, and a `Result` line with the smallest clearance and screw spacing. Otherwise it names the two parts and the size of the
 overlap.
 
 ## Cut list (current values)

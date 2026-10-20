@@ -67,7 +67,7 @@ class Geom:
         o = 1.0
         # the face: in the full-thickness bands above the foot and below the top, outside the
         # display dado
-        s = [self.fp(u, P["face_t"] / 2 + o) for u in (4.0, self.face_len - 4.0)]
+        s = [self.fp(u, P["face_t"] / 2 + o) for u in (4.0, self.face_len - 4.5)]
         top_len = self.D - self.top_y0
         s += [(self.top_y0 + top_len * 0.5, self.H - P["top_t"] / 2 - o)]      # the top: one, in the middle
         bh = self.H - P["top_t"]
