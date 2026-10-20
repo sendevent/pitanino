@@ -183,8 +183,11 @@ def back():
            f"for the amp board's edge (leaves {P['back_t'] - P['amp_pocket_depth']} mm). Its open ends hide under the sides.")
     s.note(f"Speaker window {r1(wx1 - wx0)} x {ah}, {az0} up from the bottom edge, from {r1(w / 2 - wx1)} to {r1(w / 2 - wx0)} "
            "from the left: the amp board's two green screw terminals show in it. Check against YOUR board before cutting.")
-    s.note(f"Jack holes at {P['jacks_z']} mm up: " + ", ".join(f"{j['label']} {j['hole']} mm at {r1(w / 2 - j['x'])} from the left"
-                                                           for j in P["jacks"]) + " (as seen from behind).")
+    if P["jacks"]:
+        s.note(f"Jack holes at {P['jacks_z']} mm up: " + ", ".join(f"{j['label']} {j['hole']} mm at {r1(w / 2 - j['x'])} from the left"
+                                                               for j in P["jacks"]) + " (as seen from behind).")
+    else:
+        s.note("5 V inlet: NOT decided yet, no hole drawn.")
     s.note(f"Bottom edge: 2 M4 inserts {P['insert_d']} x {P['insert_len']} at {r1(w / 2 - P['base_screw_x'])} and "
            f"{r1(w / 2 + P['base_screw_x'])} from the left, centred in the thickness.")
     s.save("back.svg")

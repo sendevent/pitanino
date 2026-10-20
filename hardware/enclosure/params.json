@@ -1,5 +1,5 @@
 {
-  "_note": "All sizes in mm. Doorstop v5 (wood cube), from the Claude Design concept, in solid hardwood (beech or oak), 18 mm everywhere (the thinnest board the shop has). Measured on the real parts on 2026-10-20 (photos). The speakers are external: speaker_* and the ears are placeholders, to be measured only if the ears are ever built.",
+  "_note": "All sizes in mm. Doorstop v5 (wood cube), from the Claude Design concept, in solid hardwood (beech or oak), 18 mm everywhere (the thinnest board the shop has). Measured on the real parts on 2026-10-20 (photos). The speakers are external: speaker_* and the ears are placeholders, to be measured only if the ears are ever built. The 5 V inlet is NOT decided yet (jacks is empty).",
   "body_w": 126,
   "body_d": 81,
   "body_h": 100,
@@ -64,13 +64,7 @@
   "switch_cbore": 26,
   "switch_cbore_depth": 15,
   "jacks_z": 50,
-  "jacks": [
-    {
-      "label": "5 V",
-      "x": 0,
-      "hole": 8
-    }
-  ],
+  "jacks": [],
   "usb_slot_z0": 5,
   "usb_slot_h": 8,
   "esp_x0": -45,

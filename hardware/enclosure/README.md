@@ -7,8 +7,9 @@ The case for the screen, board and amps. It is a 126 × 81 × 100 mm box in soli
 - the knob (right) and the on/off switch (left) on the vertical "chin" below it;
 - a slot on the left side for the ESP32's USB port (the keyboard; the board is a USB host
   with the OTG jumper closed and flashes over the air, so the UART port stays inside);
-- on the back, the 5 V jack and a window just wide enough for the amp board's two screw
-  terminals, so the speaker leads clamp straight in from outside.
+- on the back, a window just wide enough for the amp board's two screw terminals, so the
+  speaker leads clamp straight in from outside;
+- **the 5 V inlet is not decided yet** and is not in the model.
 
 It sits on a base board with a clamp lip in front. The two TV speakers are external; the
 base's wings and the "ears" that would hold them are an optional add-on.
@@ -65,7 +66,7 @@ In `params.json`:
 | On/off switch | round rocker, bezel 23, body 20 with two spring clips at its sides, so a 20.5 mm hole; the clips need a panel of 3 mm and room to spring out, hence the 26 mm counterbore 15 deep from inside |
 | ESP32-S3 DevKitC | 70 × 26 with the antenna, loose (no main board), standing on its 6 mm pins; both USB-C ports at one short end, about 7 and 18.5 from one long edge; only the USB port gets a slot (`usb_port_dy` 7 from the board's front edge: lay the board so that port is the front one) |
 | Amp board | 20 × 80 perfboard with two MAX98357; their two 5.08 mm screw terminals (about 10 × 10) sit on one long edge, about 37 and 61 mm from the board's left end (`amp_block_x`, ±3 from the photo: check before cutting the window) |
-| 5 V supply | **not seen in the photos**: the back has an 8 mm hole for a barrel jack (`jacks`). Tell me what the supply lead ends in |
+| 5 V supply | **not decided**: nothing in the model (`jacks` is empty). Barrel jack, USB-C socket, or the lead through a grommet |
 | Speakers | external, not part of the build. The ears (`speaker_*`, `ear_*`) stay in the model as an optional add-on with placeholder sizes |
 
 Still to measure directly:
@@ -91,7 +92,7 @@ Still to measure directly:
 4. Take it apart, round the edges (4 mm; 8 on the top-front edge and the base's top edges),
    sand (180 → 240), oil every part twice, and reassemble with brass screws.
 5. Fit the display in its dado (4 screws through the face), the pot module (2 small screws
-   in its pocket) and the switch on the chin, the knob on the shaft, and the jacks on the back. Give each cable a plug and 10 cm of slack.
+   in its pocket) and the switch on the chin, and the knob on the shaft. Give each cable a plug and 10 cm of slack.
 6. Stick the ESP32 to the base on foam tape at the front left, its USB-C ports right behind
    the left slot. Fix the riser to the base against the back, and lay the amp board on it
    with its edge in the back's pocket and its screw terminals behind the window (foam tape; the
