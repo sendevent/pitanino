@@ -339,6 +339,23 @@ doc.recompute()
 fcstd = os.path.join(OUT, "pytanyano_enclosure.FCStd")
 doc.saveAs(fcstd)
 
+# Visibility lives in the GUI part of the file, which a headless save leaves out: write it,
+# with the optional ears and the speakers hidden
+import zipfile  # noqa: E402
+
+HIDDEN = ("Speaker_", "Ear_")
+vps = []
+for o in [grp_w, grp_r] + objs:
+    vis = "false" if o.Name.startswith(HIDDEN) else "true"
+    vps.append(f'<ViewProvider name="{o.Name}" expanded="0">\n<Properties Count="1">\n'
+               f'<Property name="Visibility" type="App::PropertyBool">\n<Bool value="{vis}"/>\n</Property>\n'
+               '</Properties>\n</ViewProvider>\n')
+gui = ('<?xml version=\'1.0\' encoding=\'utf-8\'?>\n<Document SchemaVersion="1" HasExpansion="1">\n'
+       f'<Expand name="{doc.Name}">\n<Expand name="{grp_w.Name}"/>\n</Expand>\n'
+       f'<ViewProviderData Count="{len(vps)}">\n' + "".join(vps) + '</ViewProviderData>\n</Document>\n')
+with zipfile.ZipFile(fcstd, "a", zipfile.ZIP_DEFLATED) as z:
+    z.writestr("GuiDocument.xml", gui)
+
 import Import  # noqa: E402
 
 Import.export(objs, os.path.join(OUT, "pytanyano_enclosure.step"))
