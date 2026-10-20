@@ -71,7 +71,7 @@ class Geom:
         mid, hp = self.window_mid_u(), P["display_pcb_h"] / 2 + P["face_pocket_margin_u"]
         s += [self.fp(u, P["face_t"] / 2 + o) for u in ((mid - hp) / 2, (mid + hp + self.face_len) / 2)]
         top_len = self.D - self.top_y0
-        s += [(self.top_y0 + top_len * f, self.H - P["top_t"] / 2 - o) for f in (0.28, 0.74)]
+        s += [(self.top_y0 + top_len * 0.5, self.H - P["top_t"] / 2 - o)]
         bh = self.H - P["top_t"]
         # the back's screws sit above the amp strip's dado
         az1 = P["amp_board_z"] + 1.6 + P["amp_block_h"] + P["amp_screw_access"] + 3
