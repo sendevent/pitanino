@@ -116,13 +116,12 @@
     21
   ],
   "usb_port_dy": [
-    7,
-    18.5
+    7
   ],
   "amp_pocket_depth": 12,
   "amp_window_margin": 3,
   "esp_pins_h": 6,
-  "usb_slot_margin": 5.5,
+  "usb_slot_margin": 6.5,
   "face_pocket_margin_u": 1,
   "switch_rocker_d": 17
 }

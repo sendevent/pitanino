@@ -93,7 +93,7 @@ def side(left):
     if left:
         (y0, y1), z0 = g.usb_slot(), P["usb_slot_z0"]
         s.rect(m(y1), z0, m(y0), z0 + P["usb_slot_h"], fill="#fff", sw=0.3)
-        s.text(m(y1), z0 + P["usb_slot_h"] + 2, f"USB-C slot {r1(y1 - y0)} x {P['usb_slot_h']} (both ports), "
+        s.text(m(y1), z0 + P["usb_slot_h"] + 2, f"USB-C slot {r1(y1 - y0)} x {P['usb_slot_h']} (the USB port), "
                f"{r1(m(y1))} from the back, {P['usb_slot_z0']} up", size=2.2)
     s.text(m(0), -5, "FRONT", anchor="middle", color=NOTE)
     s.note(f"Holes: {P['side_screw_d']} mm, countersunk; {P['side_screw_pilot']} mm pilots into the panel edges, always. "
