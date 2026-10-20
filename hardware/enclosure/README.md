@@ -21,7 +21,9 @@ The design rules:
 - **One panel opens:** the base, held by 4 M4 screws into inserts. Everything inside reaches
   the board through plugs.
 - **What shows outside besides the wood:** the screen in its window with its 4 M3 screw heads
-  around it, the knob, the rocker switch, the brass screws along both sides, the USB-C slot on
+  around it (brass, like the side screws; if you'd rather not see them, two battens across
+  the dado's ends, screwed into the sides from inside like the cleats, clamp the display
+  instead), the knob, the rocker switch, the brass screws along both sides, the USB-C slot on
   the left, and on the back the terminals' window and the grommet.
 - **Rounded edges:** 4 mm on every outer edge, 8 mm on the top-front edge and the base's top
   edges. The side screws (4 × 45) sit 1 mm past the middle of the panel edges so their heads
@@ -67,7 +69,7 @@ In `params.json`:
 
 | Part | Measured |
 |---|---|
-| Display module | PCB 86 × 50 (TPM408-2.8), centred on the face with its 4 M3 screws (through the face from the front, nuts behind; the header-side pair also passes through the carrier's corner holes); the glass 69 wide over the full height, 7 mm from the SD end and 10 from the header end, so the window sits 1.5 mm off the face's centre towards the SD end (`window_dx`); corner holes about 3 from the edges, so 80 × 44 (±1, hence 3.5 mm holes in the face); a 50 × 70 perfboard carrier soldered to the header 5 mm behind the PCB; the whole stack from the glass front to the wire ends 14.5 |
+| Display module | PCB 86 × 50 (TPM408-2.8), centred on the face with its 4 M3 screws (through the face from the front, nuts behind; the header-side pair also passes through the carrier's corner holes); the glass 69 wide over the full height, 7 mm from the SD end and 10 from the header end, so the window sits 1.5 mm off the face's centre towards the SD end (`window_dx`); the lit area 57.6 × 43.2 is centred on the glass by design, the window 62 × 48 leaves 2 mm all round, to be checked on the lit display before cutting; corner holes about 3 from the edges, so 80 × 44 (±1, hence 3.5 mm holes in the face); a 50 × 70 perfboard carrier soldered to the header 5 mm behind the PCB; the whole stack from the glass front to the wire ends 14.5 |
 | Pot (volume) | a small module, PCB about 21 × 24 with a 9 mm pot (no threaded bushing) a little above its centre, 2 holes at the bottom corners, knurled 6 mm shaft standing about 18 above the PCB (±2) |
 | On/off switch | round rocker, bezel 23, body 20 with two spring clips at its sides, so a 20.5 mm hole; the clips need a panel of 3 mm and room to spring out, hence the 26 mm counterbore 15 deep from inside |
 | ESP32-S3 DevKitC | 70 × 26 with the antenna, loose (no main board), standing on its 6 mm pins; both USB-C ports at one short end, about 7 and 18.5 from one long edge; only the USB port gets a slot (`usb_port_dy` 7 from the board's front edge: lay the board so that port is the front one) |

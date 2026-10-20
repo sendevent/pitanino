@@ -156,7 +156,8 @@ def face():
     ph2 = P["display_pcb_h"] / 2 + P["face_pocket_margin_u"]
     s.rect(0, mid - ph2, w, mid + ph2, dash="1 1", sw=0.25, stroke="#3c8d5a")
     s.note(f"Window {P['window_w']} x {P['window_h']}: {r1(win['x0'] + w / 2)} from the left, {r1(win['u0'])} up from the foot. "
-           "The lit area is about 58 x 43: light the display and check where it sits in the glass BEFORE cutting; move the window if needed.")
+           "The lit area is 57.6 x 43.2, centred on the glass by the module's design, so the window leaves 2 mm all round. "
+           "Still: light the display and check where it sits BEFORE cutting the window; move the window if it is off.")
     s.note("The 4 display screws (M3 x 25 with nuts) go through from the front; their heads show on the face. The two on the "
            "header side pass through the carrier perfboard's corner holes as well.")
     s.note(f"Dado right across the INSIDE (green, dashed, seen through the wood): {r1(2 * ph2)} wide from {r1(mid - ph2)} to "
