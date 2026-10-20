@@ -73,9 +73,9 @@ class Geom:
         top_len = self.D - self.top_y0
         s += [(self.top_y0 + top_len * 0.5, self.H - P["top_t"] / 2 - o)]
         bh = self.H - P["top_t"]
-        # the back's screws sit above the amp strip's dado
-        az1 = P["amp_board_z"] + 1.6 + P["amp_block_h"] + P["amp_screw_access"] + 3
-        s += [(self.D - P["back_t"] / 2 - o, z) for z in (az1 + (bh - az1) * f for f in (0.15, 0.55, 0.9))]
+        # the back's screws sit below and above the amp strip's dado (which leaves too little
+        # wood for one in between): just above the base inserts, and near the top
+        s += [(self.D - P["back_t"] / 2 - o, P["insert_len"] + 8), (self.D - P["back_t"] / 2 - o, bh - 2)]
         return s
 
     # ---- the display window and the display (face-local: u along the slope, x across)

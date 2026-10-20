@@ -1,6 +1,6 @@
 | Part | Qty | Thickness | Size | Grain | Cuts | Fixed by |
 |---|---|---|---|---|---|---|
-| Side | 2 | 18 | 81 x 100 profile | front to back | chin 40 vertical, face to the top at y 30.0, flat top 51.0; square cuts; outer edges rounded r4 (the top-front corner r8); the left one: a notch inside its bottom edge for the ESP32's port end | 8 csk screws each into the panel edges |
+| Side | 2 | 18 | 81 x 100 profile | front to back | chin 40 vertical, face to the top at y 30.0, flat top 51.0; square cuts; outer edges rounded r4 (the top-front corner r8); the left one: a notch inside its bottom edge for the ESP32's port end | 7 csk screws each into the panel edges |
 | Chin | 1 | 18 | 90 x 40 | vertical | square; switch hole counterbored inside; pot pockets inside | sides; 2 M4 inserts in the bottom edge |
 | Face | 1 | 18 | 90 x 67.1 | along the slope | foot bevel 26.6 deg (the only angle); top square, planed flush; window 60 x 46; a dado across the inside, 52 wide, 12 deep, for the display | sides (2 screws each, above and below the dado) |
 | Top | 1 | 18 | 90 x 30.9 | front to back | square, no holes; front edge rounded r8, back edge r4 | sides |
