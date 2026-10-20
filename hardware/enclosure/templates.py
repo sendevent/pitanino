@@ -156,8 +156,8 @@ def face():
     ph2 = P["display_pcb_h"] / 2 + P["face_pocket_margin_u"]
     s.rect(0, mid - ph2, w, mid + ph2, dash="1 1", sw=0.25, stroke="#3c8d5a")
     s.note(f"Window {P['window_w']} x {P['window_h']}: {r1(win['x0'] + w / 2)} from the left, {r1(win['u0'])} up from the foot. "
-           "The lit area is 57.6 x 43.2, centred on the glass by the module's design, so the window leaves 2 mm all round. "
-           "Still: light the display and check where it sits BEFORE cutting the window; move the window if it is off.")
+           f"It is cut to the glass ({P['display_glass_w']} x {P['display_glass_h']}), overlapping it 2 mm at the sides and 1 mm top "
+           "and bottom, so whatever is lit inside the glass shows; the glass's own dark border frames the picture.")
     s.note(f"The 4 small holes are {P['display_screw_pilot']} mm pilots {P['display_screw_pilot_depth']} deep drilled from INSIDE "
            "into the dado's floor (NOT through): 4 wood screws 2.9 x 13 with washers hold the display from inside through its "
            "corner holes; the header-side pair passes the carrier's corner holes as well. Nothing shows on the front.")
