@@ -145,7 +145,7 @@ class Geom:
             ("Face", 1, P["face_t"], f"{r(self.inner_w)} x {r(self.face_len)}", "along the slope",
              f"foot bevel {r(P['face_angle'])} deg (the only angle); top square, planed flush; window {P['window_w']} x {P['window_h']}; "
              f"a dado across the inside, {r(P['display_pcb_h'] + 2 * P['face_pocket_margin_u'])} wide, {P['face_pocket_depth']} deep, for the display",
-             "sides (2 screws each, above and below the dado)"),
+             "sides (2 screws each, above and below the dado); the display from inside by 4 wood screws into the dado floor"),
             ("Top", 1, P["top_t"], f"{r(self.inner_w)} x {r(self.D - self.top_y0)}", "front to back",
              f"square, no holes; front edge rounded r{rt}, back edge r{re}", "sides"),
             ("Back", 1, P["back_t"], f"{r(self.inner_w)} x {r(self.H - P['top_t'])}", "vertical",

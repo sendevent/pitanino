@@ -151,15 +151,16 @@ def face():
     s.rect(win["x0"] + w / 2, win["u0"], win["x1"] + w / 2, win["u1"], fill="#fff", sw=0.4)
     s.text(w / 2, (win["u0"] + win["u1"]) / 2, f"window {P['window_w']} x {P['window_h']}", anchor="middle")
     for x, u in g.display_screws():
-        s.hole(x + w / 2, u, P["display_screw_d"])
+        s.hole(x + w / 2, u, P["display_screw_pilot"])
     mid = g.window_mid_u()
     ph2 = P["display_pcb_h"] / 2 + P["face_pocket_margin_u"]
     s.rect(0, mid - ph2, w, mid + ph2, dash="1 1", sw=0.25, stroke="#3c8d5a")
     s.note(f"Window {P['window_w']} x {P['window_h']}: {r1(win['x0'] + w / 2)} from the left, {r1(win['u0'])} up from the foot. "
            "The lit area is 57.6 x 43.2, centred on the glass by the module's design, so the window leaves 2 mm all round. "
            "Still: light the display and check where it sits BEFORE cutting the window; move the window if it is off.")
-    s.note("The 4 display screws (M3 x 25 with nuts) go through from the front; their heads show on the face. The two on the "
-           "header side pass through the carrier perfboard's corner holes as well.")
+    s.note(f"The 4 small holes are {P['display_screw_pilot']} mm pilots {P['display_screw_pilot_depth']} deep drilled from INSIDE "
+           "into the dado's floor (NOT through): 4 wood screws 2.9 x 13 with washers hold the display from inside through its "
+           "corner holes; the header-side pair passes the carrier's corner holes as well. Nothing shows on the front.")
     s.note(f"Dado right across the INSIDE (green, dashed, seen through the wood): {r1(2 * ph2)} wide from {r1(mid - ph2)} to "
            f"{r1(mid + ph2)} up from the foot, {P['face_pocket_depth']} deep, leaving {P['face_t'] - P['face_pocket_depth']} mm at the "
            "window; the display lies in it, glass towards the window. Its open ends hide under the sides.")

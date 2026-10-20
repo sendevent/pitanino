@@ -20,10 +20,7 @@ The design rules:
   brass screws, left showing in a row.
 - **One panel opens:** the base, held by 4 M4 screws into inserts. Everything inside reaches
   the board through plugs.
-- **What shows outside besides the wood:** the screen in its window with its 4 M3 screw heads
-  around it (brass, like the side screws; if you'd rather not see them, two battens across
-  the dado's ends, screwed into the sides from inside like the cleats, clamp the display
-  instead), the knob, the rocker switch, the brass screws along both sides, the USB-C slot on
+- **What shows outside besides the wood:** the screen in its window, the knob, the rocker switch, the brass screws along both sides, the USB-C slot on
   the left, and on the back the terminals' window and the grommet.
 - **Rounded edges:** 4 mm on every outer edge, 8 mm on the top-front edge and the base's top
   edges. The side screws (4 × 45) sit 1 mm past the middle of the panel edges so their heads
@@ -69,7 +66,7 @@ In `params.json`:
 
 | Part | Measured |
 |---|---|
-| Display module | PCB 86 × 50 (TPM408-2.8), centred on the face with its 4 M3 screws (through the face from the front, nuts behind; the header-side pair also passes through the carrier's corner holes); the glass 69 wide over the full height, 7 mm from the SD end and 10 from the header end, so the window sits 1.5 mm off the face's centre towards the SD end (`window_dx`); the lit area 57.6 × 43.2 is centred on the glass by design, the window 62 × 48 leaves 2 mm all round, to be checked on the lit display before cutting; corner holes about 3 from the edges, so 80 × 44 (±1, hence 3.5 mm holes in the face); a 50 × 70 perfboard carrier soldered to the header 5 mm behind the PCB; the whole stack from the glass front to the wire ends 14.5 |
+| Display module | PCB 86 × 50 (TPM408-2.8), centred on the face, held from inside by 4 wood screws 2.9 × 13 through its corner holes into the dado's floor (the face leans back, so it lies on that floor by itself; the header-side pair also passes through the carrier's corner holes); the glass 69 wide over the full height, 7 mm from the SD end and 10 from the header end, so the window sits 1.5 mm off the face's centre towards the SD end (`window_dx`); the lit area 57.6 × 43.2 is centred on the glass by design, the window 62 × 48 leaves 2 mm all round, to be checked on the lit display before cutting; corner holes about 3 from the edges, so 80 × 44 (±1, hence 3.5 mm holes in the face); a 50 × 70 perfboard carrier soldered to the header 5 mm behind the PCB; the whole stack from the glass front to the wire ends 14.5 |
 | Pot (volume) | a small module, PCB about 21 × 24 with a 9 mm pot (no threaded bushing) a little above its centre, 2 holes at the bottom corners, knurled 6 mm shaft standing about 18 above the PCB (±2) |
 | On/off switch | round rocker, bezel 23, body 20 with two spring clips at its sides, so a 20.5 mm hole; the clips need a panel of 3 mm and room to spring out, hence the 26 mm counterbore 15 deep from inside |
 | ESP32-S3 DevKitC | 70 × 26 with the antenna, loose (no main board), standing on its 6 mm pins; both USB-C ports at one short end, about 7 and 18.5 from one long edge; only the USB port gets a slot (`usb_port_dy` 7 from the board's front edge: lay the board so that port is the front one) |
@@ -92,7 +89,7 @@ Still to measure directly:
    26.6°. Tape on the templates and drill every hole flat: window, slot, grommet hole, the
    shaft hole, the countersinks. Two dadoes right across the inside faces (router, or
    several saw kerfs and a chisel): the display's in the face, the amp strip's in the back;
-   their open ends hide under the sides. The notch in the left side's bottom edge the same
+   their open ends hide under the sides. Four 2 mm pilots in the display dado's floor. The notch in the left side's bottom edge the same
    way. Forstner bits from inside for the switch counterbore and the pot's pockets in the
    chin. Pilot every screw hole.
 2. Fit the M4 inserts: 2 in the chin's bottom edge and 2 in the back's bottom edge, plus 4 in
@@ -103,7 +100,7 @@ Still to measure directly:
    with the top panel and sand the bottom flat.
 4. Take it apart, round the edges (4 mm; 8 on the top-front edge and the base's top edges),
    sand (180 → 240), oil every part twice, and reassemble with brass screws.
-5. Fit the display in its dado (4 M3 screws from the front, nuts behind), the pot module (2 small screws
+5. Lay the display in its dado and fix it from inside (4 wood screws with washers through its corner holes), the pot module (2 small screws
    in its pocket) and the switch on the chin, and the knob on the shaft. Give each cable a
    plug and 10 cm of slack.
 6. The ESP32 stands on its pins at the front left, its port end in the left side's notch

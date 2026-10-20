@@ -91,15 +91,15 @@ for x, y in g.base_screws():
         chin = chin.cut(cyl(P["insert_d"], P["insert_len"], (x, y, -0.01), Z))
 wood["Chin"] = chin
 
-# Face: the display window and the display's 4 screws
+# Face: the display window; the display is held from inside by 4 short wood screws through
+# its corner holes into the dado's floor, so only pilots there, nothing through the front
 face = prism(g.face_profile(), -xi, xi)
 w = g.window()
 face = face.cut(face_box(w["x0"], w["x1"], w["u0"], w["u1"], -1, P["face_t"] + 1))
-for x, u in g.display_screws():
-    py, pz = g.fp(u, -1)
-    face = face.cut(cyl(P["display_screw_d"], P["face_t"] + 2, (x, py, pz), FACE_IN))
-# The display pocket from inside, so the glass sits close behind the window
 n0 = P["face_t"] - P["face_pocket_depth"]          # where the glass front sits, measured into the face
+for x, u in g.display_screws():
+    py, pz = g.fp(u, n0 - P["display_screw_pilot_depth"])
+    face = face.cut(cyl(P["display_screw_pilot"], P["display_screw_pilot_depth"] + 1, (x, py, pz), FACE_IN))
 # A dado right across the face's inside (its ends hide under the sides), so the display's
 # glass sits n0 behind the front
 if P["face_pocket_depth"] > 0:
@@ -241,10 +241,9 @@ ref["Display_glass"] = face_box(gdx - P["display_glass_w"] / 2, gdx + P["display
 dx = 0.0                                  # the PCB, and so its 4 screws, centred on the face
 ref["Display_pcb"] = face_box(dx - P["display_pcb_w"] / 2, dx + P["display_pcb_w"] / 2, mid - P["display_pcb_h"] / 2,
                               mid + P["display_pcb_h"] / 2, n0 + gt, n0 + gt + pt)
-# What sticks out behind the PCB (pins, the SD socket): the stated depth, a bit inside the PCB outline
-ref["Display_back"] = face_box(dx - P["display_pcb_w"] / 2 + 4, dx + P["display_pcb_w"] / 2 - 4, mid - P["display_pcb_h"] / 2 + 3,
-                               mid + P["display_pcb_h"] / 2 - 3, n0 + gt + pt,
-                               n0 + gt + pt + P["display_depth_behind"] - gt - pt)
+# The SD card socket on the PCB's back, at the SD end
+ref["Display_back"] = face_box(dx - P["display_pcb_w"] / 2 + 1, dx - P["display_pcb_w"] / 2 + 13, mid - 13, mid + 13,
+                               n0 + gt + pt, n0 + gt + pt + P["display_depth_behind"])
 
 # The display's carrier perfboard, soldered to its header behind the PCB
 car_x1 = P["display_pcb_w"] / 2 - 1       # the header end, where the carrier starts

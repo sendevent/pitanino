@@ -27,13 +27,12 @@
   "display_glass_w": 69,
   "display_glass_h": 50,
   "display_glass_t": 2,
-  "display_depth_behind": 12,
+  "display_depth_behind": 3,
   "display_carrier_w": 70,
   "display_carrier_d": 50,
   "display_carrier_gap": 5,
   "display_hole_pitch_x": 80,
   "display_hole_pitch_y": 44,
-  "display_screw_d": 3.5,
   "knob_x": 18,
   "knob_z": 24,
   "knob_hole": 8,
@@ -122,5 +121,7 @@
   "amp_wire_hang": 30,
   "cleat_w": 10,
   "cleat_d": 17,
-  "cleat_h": 20
+  "cleat_h": 20,
+  "display_screw_pilot": 2,
+  "display_screw_pilot_depth": 5
 }
