@@ -24,9 +24,7 @@ The design rules:
   the left, and on the back the terminals' window and the grommet.
 - **Rounded edges:** 4 mm on every outer edge, 8 mm on the top-front edge and the base's top
   edges. The side screws (4 × 45) sit 1 mm past the middle of the panel edges, 10 mm in from
-  the side's outline, so their heads clear the roundover. One exception: the face's top screw
-  is 8.5 mm from the top edge, because the display dado reaches to 60.5 mm up the face and
-  leaves it no room lower down. `out/clearances.md` lists every spacing.
+  the side's outline, so their heads clear the roundover. `out/clearances.md` lists every spacing.
 - **Solid wood rules:** the grain runs as the cut list says (so every side screw enters
   long grain), every screw gets a pilot hole, and inserts go where a joint is undone again
   (the base, the ear feet) or where a screw would enter end grain (the ear plates).
@@ -95,7 +93,7 @@ Still to measure directly:
    several saw kerfs and a chisel): the display's in the face, the amp strip's in the back;
    their open ends hide under the sides. Four 2 mm pilots in the display dado's floor. The notch in the left side's bottom edge the same
    way. Forstner bits from inside for the switch counterbore and the pot's pockets in the
-   chin. Pilot every screw hole.
+   chin, and a 4 mm chamfer planed on the chin's inner top edge. Pilot every screw hole.
 2. Fit the M4 inserts: 2 in the chin's bottom edge and 2 in the back's bottom edge, plus 4 in
    the base for the ear feet.
 3. Dry-assemble on a flat board: screw the left side to the face, top and back edges

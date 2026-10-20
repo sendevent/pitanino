@@ -67,7 +67,7 @@ class Geom:
         o = 1.0
         # the face: in the full-thickness bands above the foot and below the top, outside the
         # display dado
-        s = [self.fp(u, P["face_t"] / 2 + o) for u in (4.0, self.face_len - 4.5)]
+        s = [self.fp(u, P["face_t"] / 2 + o) for u in (4.0, self.face_len - 6.2)]
         top_len = self.D - self.top_y0
         s += [(self.top_y0 + top_len * 0.5, self.H - P["top_t"] / 2 - o)]      # the top: one, in the middle
         bh = self.H - P["top_t"]
@@ -141,7 +141,7 @@ class Geom:
              f"outer edges rounded r{re} (the top-front corner r{rt}); the left one: a notch inside its bottom edge for the ESP32's port end",
              f"{len(self.side_screws())} csk screws each into the panel edges"),
             ("Chin", 1, P["chin_t"], f"{r(self.inner_w)} x {r(P['chin_h'])}", "vertical",
-             "square; switch hole counterbored inside; pot pockets inside (Forstner 32 and 16, or chisel)",
+             f"square; switch hole counterbored inside; pot pockets inside (Forstner 32 and 18, or chisel); {P['chin_inner_chamfer']} mm chamfer on the inner top edge",
              "2 M4 inserts in the bottom edge (the base screws); no side screws, the face's foot sits on it"),
             ("Face", 1, P["face_t"], f"{r(self.inner_w)} x {r(self.face_len)}", "along the slope",
              f"foot bevel {r(P['face_angle'])} deg (the only angle); top square, planed flush; window {P['window_w']} x {P['window_h']}; "

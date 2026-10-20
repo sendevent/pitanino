@@ -138,6 +138,7 @@ def chin():
     s.note(f"Switch (round rocker, {P['switch_bezel']} mm bezel): {P['switch_hole']} mm through; from INSIDE a {P['switch_cbore']} mm "
            f"counterbore {P['switch_cbore_depth']} deep (leaves {P['chin_t'] - P['switch_cbore_depth']} mm for its snap-in clips).")
     s.note(f"Shaft centre {r1(cx(P['knob_x']))} from the left edge, {P['knob_z']} up; switch {r1(cx(P['switch_x']))}, {P['switch_z']} up.")
+    s.note(f"Plane a {P['chin_inner_chamfer']} mm chamfer on the INNER top edge (the back-top edge, under the face): the display's carrier passes it.")
     s.note(f"The pot pockets with Forstner bits: a 32 mm hole {P['pot_pcb_pocket_depth']} deep for the PCB and an 18 mm hole "
            f"{P['pot_pcb_pocket_depth'] + P['pot_body_h']} deep for the body do the same job as the rectangles.")
     s.save("chin.svg")

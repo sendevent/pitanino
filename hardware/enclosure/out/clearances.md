@@ -30,41 +30,42 @@ Pairs marked *seated* touch by design (a part lying on or in its wood).
 | 1.0 | ESP32 | Switch_body |
 | 1.2 | Adapter_lead | Back *seated* |
 | 1.6 | Pot_pins | Chin *seated* |
-| 2.0 | Display_carrier | Chin |
+| 1.8 | Display_carrier | Chin |
 | 2.0 | Switch_rocker | Chin |
 | 2.0 | Amp_wires | Base |
 | 2.5 | Display_pcb | Side_left |
 | 2.5 | Display_pcb | Side_right |
 | 2.7 | Amp_bridges | Cleat_left |
 | 2.7 | Amp_bridges | Cleat_right |
+| 2.9 | Display_pcb | Chin |
 | 3.5 | Display_back | Side_left |
 | 3.5 | Display_carrier | Side_right |
+| 3.6 | Display_glass | Chin |
 | 3.6 | Display_back | Face *seated* |
 | 4.5 | Switch_bezel | Face |
-| 4.7 | Display_pcb | Chin |
 | 5.0 | Amp | Side_left |
 | 5.0 | Amp | Side_right |
 | 5.0 | Amp | Cleat_left *seated* |
 | 5.0 | Amp | Cleat_right *seated* |
-| 5.4 | Display_glass | Chin |
+| 5.9 | Display_carrier | Switch_body |
 | 6.0 | ESP32 | Switch_pins |
 | 6.0 | Switch_body | Face |
 | 6.0 | Knob | Face |
 | 6.5 | Pot_pcb | Face |
 | 6.6 | Switch_pins | Chin *seated* |
 | 7.4 | ESP32 | Pot_pcb |
+| 7.4 | Display_carrier | Pot_pins |
 | 7.5 | Pot_pins | Face |
 | 7.5 | Switch_rocker | Face |
-| 7.8 | Display_carrier | Switch_body |
 
 ## Side screws
 
-5 per side at (y, z): (10.7, 39.1), (36.9, 91.5), (65.6, 90.0), (71.0, 16.0), (71.0, 64.0)
+5 per side at (y, z): (10.7, 39.1), (36.2, 90.0), (65.6, 90.0), (71.0, 16.0), (71.0, 64.0)
 closest pair: 26.6 mm between (65.6, 90.0) and (71.0, 64.0)
-distance from the outline: 10.0, 8.5, 10.0, 10.0, 10.0
+distance from the outline: 10.0, 10.0, 10.0, 10.0, 10.0
 
 ## Base screws
 
 at (x, y): (-38, 9.0), (38, 9.0), (-38, 72.0), (38, 72.0)
 
-**Result:** no clearance under 1 mm except seated pairs; screws no closer than 26.6 mm, 8.5-10.0 mm from the outline.
+**Result:** no clearance under 1 mm except seated pairs; screws no closer than 26.6 mm, 10.0-10.0 mm from the outline.
