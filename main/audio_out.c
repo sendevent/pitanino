@@ -22,6 +22,7 @@ static const char *TAG = "AUDIO";
 #define POT_ADC_CHANNEL   ADC_CHANNEL_3     // GPIO4 on ADC1
 #define POT_READ_EVERY    8                 // blocks between pot reads (~23 ms)
 #define POT_DEADZONE      0.02f
+#define POT_SAMPLES       15                // readings per pot read, median taken (odd)
 #define POT_RAW_MIN       40                // ADC reading at the bottom of travel
 #define POT_RAW_MAX       3900              // the ESP32-S3 ADC tops out below 4095 (read 3955 at the top)
 #define POT_SHOW_HYST     0.75f             // the displayed % moves 1 % at a time, once the reading is this far past it
@@ -78,24 +79,25 @@ static int cmp_int(const void *a, const void *b)
     return *(const int *)a - *(const int *)b;
 }
 
-// Returns pot position 0..1: median of a few readings (drops spikes, e.g. from the
-// 3.3 V rail dipping on loud notes), then low-pass filtered
+// Returns pot position 0..1: median of a burst of readings (drops spikes, e.g. from
+// the 3.3 V rail dipping on loud notes, and most of the ADC noise), then a light
+// low-pass with no noticeable lag: a heavier one made the shown % trail the knob
 static float read_pot(void)
 {
     static float filtered = -1.0f;
     int raw = 2048;
     if (s_adc) {
-        int v[5];
-        for (int i = 0; i < 5; i++) {
+        int v[POT_SAMPLES];
+        for (int i = 0; i < POT_SAMPLES; i++) {
             if (adc_oneshot_read(s_adc, POT_ADC_CHANNEL, &v[i]) != ESP_OK) v[i] = 2048;
         }
-        qsort(v, 5, sizeof(v[0]), cmp_int);
-        raw = v[2];
+        qsort(v, POT_SAMPLES, sizeof(v[0]), cmp_int);
+        raw = v[POT_SAMPLES / 2];
     }
     float x = (float)(raw - POT_RAW_MIN) / (POT_RAW_MAX - POT_RAW_MIN);
     if (x < 0.0f) x = 0.0f;
     if (x > 1.0f) x = 1.0f;
-    filtered = filtered < 0.0f ? x : filtered + 0.08f * (x - filtered);
+    filtered = filtered < 0.0f ? x : filtered + 0.5f * (x - filtered);
     return filtered;
 }
 
