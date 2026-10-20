@@ -100,6 +100,11 @@ def side(left):
         s.rect(m(y1), z0, m(y0), z0 + P["usb_slot_h"], fill="#fff", sw=0.3)
         s.text(m(y1), z0 + P["usb_slot_h"] + 2, f"USB-C slot {r1(y1 - y0)} x {P['usb_slot_h']} (the USB port), "
                f"{r1(m(y1))} from the back, {P['usb_slot_z0']} up", size=2.2)
+    az0 = P["amp_board_z"] - P["amp_wire_gap"]
+    cy1 = g.D - P["back_t"]
+    s.rect(m(cy1), az0 - P["cleat_h"], m(cy1 - P["cleat_d"]), az0, dash="1 1", sw=0.25, stroke="#7a5a30")
+    s.note(f"Cleat (brown, dashed, on the inside): {P['cleat_d']} x {P['cleat_h']} x {P['cleat_w']}, its top {az0} up, against the back "
+           "panel; 2 screws from inside. The amp strip's end rests on it.")
     s.text(m(0), -5, "FRONT", anchor="middle", color=NOTE)
     s.note(f"Holes: {P['side_screw_d']} mm, countersunk; {P['side_screw_pilot']} mm pilots into the panel edges, always. "
            f"Outer edges rounded r{P['edge_r']} (the top-front corner r{P['edge_r_top']}); the bottom edge stays square. Brass screws.")
@@ -205,9 +210,6 @@ def base():
     ex, ey = P["esp_x0"], P["esp_y0"]
     s.rect(X(ex), Yb(ey), X(ex + P["esp_w"]), Yb(ey + P["esp_d"]), dash="1 1", sw=0.2, stroke="#3c8d5a")
     s.text(X(ex + P["esp_w"] / 2), Yb(ey + P["esp_d"] / 2), "ESP32 (USB-C at the left wall)", anchor="middle", size=2.0, color="#3c8d5a")
-    ry = g.D - P["back_t"] - P["riser_d"]
-    s.rect(X(-g.xi), Yb(ry), X(g.xi), Yb(ry + P["riser_d"]), dash="1 1", sw=0.2, stroke="#7a5a30")
-    s.text(X(0), Yb(ry + P["riser_d"] / 2), "riser, the amp strip on it on 5 mm foam pads", anchor="middle", size=2.0, color="#7a5a30")
     for x, y in g.base_screws():
         s.hole(X(x), Yb(y), P["base_screw_d"], csk=9)
     for x, y in g.ear_inserts():

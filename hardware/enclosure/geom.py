@@ -74,7 +74,8 @@ class Geom:
         s += [(self.top_y0 + top_len * f, self.H - P["top_t"] / 2 - o) for f in (0.28, 0.74)]
         bh = self.H - P["top_t"]
         # the back's screws sit above the amp strip's dado
-        s += [(self.D - P["back_t"] / 2 - o, bh * f) for f in (0.55, 0.74, 0.93)]
+        az1 = P["amp_board_z"] + 1.6 + P["amp_block_h"] + P["amp_screw_access"] + 3
+        s += [(self.D - P["back_t"] / 2 - o, z) for z in (az1 + (bh - az1) * f for f in (0.15, 0.55, 0.9))]
         return s
 
     # ---- the display window and the display (face-local: u along the slope, x across)
@@ -153,8 +154,8 @@ class Geom:
             ("Back", 1, P["back_t"], f"{r(self.inner_w)} x {r(self.H - P['top_t'])}", "vertical",
              f"square; 6 mm inlet for the adapter lead; a dado across the inside, {P['amp_pocket_depth']} deep, for the amp strip; the speaker terminals' window",
              "sides; 2 M4 inserts in the bottom edge"),
-            ("Riser", 1, P["base_t"], f"{r(self.inner_w)} x {P['riser_d']} (cut to fit between the sides)", "left to right",
-             "square; the amp strip lies on it on foam pads", "foam tape or 2 screws down into the base"),
+            ("Cleat", 2, P["cleat_w"], f"{P['cleat_d']} x {P['cleat_h']} (offcuts)", "any",
+             "square; the amp strip's ends rest on them on foam pads", "2 screws from inside into each side"),
             ("Base", 1, P["base_t"], f"{r(P['base_w'])} x {r(P['lip'] + self.D)}", "left to right",
              f"square; clamp lip in front; top edges rounded r{rb} except the top-back edge (flush with the back panel), bottom edges r{re}",
              "4 M4 into the chin and back; 4 inserts for the ear feet"),

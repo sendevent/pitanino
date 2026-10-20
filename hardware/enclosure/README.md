@@ -66,7 +66,7 @@ In `params.json`:
 | Pot (volume) | a small module, PCB about 21 × 24 with a 9 mm pot (no threaded bushing) a little above its centre, 2 holes at the bottom corners, knurled 6 mm shaft standing about 18 above the PCB (±2) |
 | On/off switch | round rocker, bezel 23, body 20 with two spring clips at its sides, so a 20.5 mm hole; the clips need a panel of 3 mm and room to spring out, hence the 26 mm counterbore 15 deep from inside |
 | ESP32-S3 DevKitC | 70 × 26 with the antenna, loose (no main board), standing on its 6 mm pins; both USB-C ports at one short end, about 7 and 18.5 from one long edge; only the USB port gets a slot (`usb_port_dy` 7 from the board's front edge: lay the board so that port is the front one) |
-| Amp strip | 20 × 80 perfboard with two MAX98357, wire bridges on its underside (so it stands on 5 mm foam pads at its corners, `amp_wire_gap`), their two 5.08 mm screw terminals (about 10 × 10, screws on top, wire holes to the back) along the back edge, about 37 and 61 mm from the strip's left end (`amp_block_x`, ±3 from the photo: check before cutting the window). The window is 10 mm taller than the blocks so a screwdriver reaches the screws from behind (`amp_screw_access`) |
+| Amp strip | 20 × 80 perfboard with two MAX98357; its wires leave its underside and hang about 30 mm below it (`amp_wire_hang`, the ruler photo), so it sits 32 mm up (`amp_board_z`), its ends on two cleats on the sides, their two 5.08 mm screw terminals (about 10 × 10, screws on top, wire holes to the back) along the back edge, about 37 and 61 mm from the strip's left end (`amp_block_x`, ±3 from the photo: check before cutting the window). The window is 10 mm taller than the blocks so a screwdriver reaches the screws from behind (`amp_screw_access`) |
 | 5 V supply | one Alien CS-0520 5 V / 2 A wall adapter, its lead ending in two bare wires (`docs/wiring.md`, `hardware/harness`): + goes to the rocker switch in the chin, − to the amp strip's GND rail. A 6 mm grommet hole in the back (`power_inlet_*`) |
 | Keyboard cable | a USB-B to USB-C cable: its USB-C plug fits the side slot. The other variant from `docs/wiring.md`, a USB-A cable plus an OTG adapter, does not: the adapter is too thick for the slot |
 | Speakers | external, not part of the build. The ears (`speaker_*`, `ear_*`) stay in the model as an optional add-on with placeholder sizes |
@@ -82,10 +82,12 @@ Still to measure directly:
 ## Assembly (no glue)
 
 1. Cut all parts square, with the grain as the cut list says. Bevel the face's foot at
-   26.6°. Tape on the templates and drill every hole flat: window, slot, jack, the shaft
-   hole, the countersinks. Pockets from inside (router, or Forstner bit and chisel): the
-   display pocket in the face, the pot pockets and the switch counterbore in the chin.
-   Pilot every screw hole.
+   26.6°. Tape on the templates and drill every hole flat: window, slot, grommet hole, the
+   shaft hole, the countersinks. Two dadoes right across the inside faces (router, or
+   several saw kerfs and a chisel): the display's in the face, the amp strip's in the back;
+   their open ends hide under the sides. The notch in the left side's bottom edge the same
+   way. Forstner bits from inside for the switch counterbore and the pot's pockets in the
+   chin. Pilot every screw hole.
 2. Fit the M4 inserts: 2 in the chin's bottom edge and 2 in the back's bottom edge, plus 4 in
    the base for the ear feet.
 3. Dry-assemble on a flat board: screw the left side to the chin, face, top and back edges
@@ -94,11 +96,15 @@ Still to measure directly:
 4. Take it apart, round the edges (4 mm; 8 on the top-front edge and the base's top edges),
    sand (180 → 240), oil every part twice, and reassemble with brass screws.
 5. Fit the display in its dado (4 screws through the face), the pot module (2 small screws
-   in its pocket) and the switch on the chin, and the knob on the shaft. Give each cable a plug and 10 cm of slack.
-6. Stick the ESP32 to the base on foam tape at the front left, its USB-C ports right behind
-   the left slot. Fix the riser to the base against the back, and lay the amp board on it
-   with its edge in the back's pocket and its screw terminals behind the window (foam tape; the
-   base template shows both). Put cork under the lip and feet underneath.
+   in its pocket) and the switch on the chin, and the knob on the shaft. Give each cable a
+   plug and 10 cm of slack.
+6. The ESP32 stands on its pins at the front left, its port end in the left side's notch
+   and its USB port behind the slot: a strip of 5 mm foam tape between the pin rows holds
+   it. Screw a cleat to each side from inside, against the back (the side templates show
+   them), a foam pad on each, and lay the amp strip on them with its back edge in the dado
+   and its screw terminals behind the window; its wires hang below it. Pass the adapter's
+   lead through the grommet and tie a knot inside. Put cork under the lip and feet
+   underneath.
 7. Plug in the shell's 3 cables (display, knob, switch), lower the shell onto the base, and
    fit the 4 M4 screws from below.
 8. Ears: screw each plate onto its foot and push the speaker's grommet pins into the plate's

@@ -128,10 +128,13 @@ wx1 = max(P["amp_block_x"]) + P["amp_block_w"] / 2 + P["amp_window_margin"]
 back = back.cut(box(wx0, wx1, g.D - P["back_t"] - 1, g.D + 1, abz + 1, az1))
 wood["Back"] = back
 
-# The riser the amp board lies on, in front of the window
-# The riser's top is level with the dado's floor; foam pads at the strip's corners carry it
-# amp_wire_gap higher, clear of the wire bridges under it
-wood["Riser"] = box(-xi, xi, g.D - P["back_t"] - P["riser_d"], g.D - P["back_t"], 0, az0)
+# Two cleats on the sides, under the amp strip's ends, on which it rests (its wires hang
+# below it); the top amp_wire_gap below the strip, the strip on foam pads
+cz1 = az0
+for side, nm in ((-1, "left"), (1, "right")):
+    cx0, cx1 = sorted((side * xi, side * (xi - P["cleat_w"])))
+    cy1 = g.D - P["back_t"]
+    wood[f"Cleat_{nm}"] = box(cx0, cx1, cy1 - P["cleat_d"], cy1, cz1 - P["cleat_h"], cz1)
 
 # Base with the clamp lip in front; screws up into the shell, inserts for the ear feet
 base = box(-P["base_w"] / 2, P["base_w"] / 2, -P["lip"], g.D, -P["base_t"], 0)
@@ -279,9 +282,10 @@ ref["Switch_rocker"] = rocker
 for s_ in (-1, 1):
     cx0, cx1 = sorted((sx + s_ * 10, sx + s_ * 12))
     ref[f"Switch_clip_{'l' if s_ < 0 else 'r'}"] = box(cx0, cx1, sw_y, sw_y + 10, sz - 3, sz + 3)
-# The wire bridges under the strip (the rails along its long edges)
-for dy in (2, P["amp_d"] - 2):
-    ref[f"Amp_bridge_{int(dy)}"] = box(ax + 4, ax + P["amp_w"] - 4, ay + dy - 0.5, ay + dy + 0.5, az - 2.5, az)
+# What hangs under the strip: the wires' loops, amp_wire_hang deep, in front of the back panel,
+# and the wire bridges along the back rail, inside the dado's wire gap
+ref["Amp_wires"] = box(ax + 6, ax + P["amp_w"] - 6, ay + 1, g.D - P["back_t"] - 1, az - P["amp_wire_hang"], az)
+ref["Amp_bridges"] = box(ax + 6, ax + P["amp_w"] - 6, g.D - P["back_t"], ay + P["amp_d"] - 1, az - 2.5, az)
 # The adapter lead coming through the inlet
 ref["Adapter_lead"] = cyl(3.5, 30, (P["power_inlet_x"], g.D - P["back_t"] - 15, P["power_inlet_z"]), Y)
 for side, nm in ((-1, "left"), (1, "right")):
@@ -297,7 +301,7 @@ problems = []
 names = list(wood) + list(ref)
 shapes = {**wood, **ref}
 # Parts of one assembly may touch or nest; anything else must not overlap
-ASSEMBLIES = [{"Display_glass", "Display_pcb", "Display_back", "Display_carrier"}, {"Amp", "Amp_block_1", "Amp_block_2", "Amp_bridge_2", "Amp_bridge_18"},
+ASSEMBLIES = [{"Display_glass", "Display_pcb", "Display_back", "Display_carrier"}, {"Amp", "Amp_block_1", "Amp_block_2", "Amp_wires", "Amp_bridges"},
               {"Pot", "Pot_pcb", "Pot_pins", "Pot_shaft", "Knob"},
               {"Switch_body", "Switch_pins", "Switch_bezel", "Switch_rocker", "Switch_clip_l", "Switch_clip_r"},
               ]
