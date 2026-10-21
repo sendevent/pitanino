@@ -23,11 +23,11 @@ wood = [n for n in wood if not n.startswith(IGNORE)]
 ref = [n for n in ref if not n.startswith(IGNORE)]
 # parts that are one thing (touching or nested by design)
 ASM = [{"Display_glass", "Display_pcb", "Display_back", "Display_carrier", "Display_spacer_1", "Display_spacer_2", "Display_spacer_3", "Display_spacer_4"},
-       {"Amp", "Amp_block_1", "Amp_block_2", "Amp_wires", "Amp_bridges"}, {"ESP32", "ESP32_board"},
+       {"Amp", "Amp_block_1", "Amp_block_2", "Amp_wires", "Amp_bridges"}, {"ESP32", "ESP32_board", "USB_adapter"},
        {"Pot", "Pot_pcb", "Pot_pins", "Pot_shaft", "Knob"},
        {"Switch_body", "Switch_pins", "Switch_bezel", "Switch_rocker", "Switch_clip_l", "Switch_clip_r"}]
 # pairs that touch by design (a part sitting on or in its wood)
-SEATED = {("Display_glass", "Face"), ("Display_pcb", "Face"), ("Display_carrier", "Face"), ("Display_back", "Face"),
+SEATED = {("USB_adapter", "ESP32"), ("Display_glass", "Face"), ("Display_pcb", "Face"), ("Display_carrier", "Face"), ("Display_back", "Face"),
           ("Pot_pcb", "Chin"), ("Pot", "Chin"), ("Pot_shaft", "Chin"), ("Knob", "Chin"), ("Pot_pins", "Chin"),
           ("Switch_body", "Chin"), ("Switch_bezel", "Chin"), ("Switch_clip_l", "Chin"), ("Switch_clip_r", "Chin"), ("Switch_pins", "Chin"),
           ("Amp", "Back"), ("Amp_block_1", "Back"), ("Amp_block_2", "Back"), ("Amp_bridges", "Back"), ("Amp", "Cleat_left"), ("Amp", "Cleat_right"),

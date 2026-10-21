@@ -212,6 +212,11 @@ def back():
     s.rect(0, az0, w, az1, dash="1 1", sw=0.25, stroke="#3c8d5a")
     s.note(f"Dado right across the INSIDE (green, dashed): from {az0} to {r1(az1)} up, {P['amp_pocket_depth']} deep, for the amp "
            f"strip's edge (leaves {P['back_t'] - P['amp_pocket_depth']} mm). Its open ends hide under the sides.")
+    bx, bw, pd, ph = P["esp_board_x0"], P["esp_board_w"], P["esp_back_pocket_depth"], P["esp_back_pocket_h"]
+    s.rect(w / 2 - (bx + bw + 1), 0, w / 2 - (bx - 1), ph, dash="1 1", sw=0.25, stroke="#3c8d5a")
+    s.note(f"Pocket along the INSIDE bottom edge (green, dashed): {ph} tall, {pd} deep, from {r1(w / 2 - (bx + bw + 1))} from the left "
+           f"to the right edge (seen from behind): the ESP32 perfboard's rear edge and the heads of its two rear screws sit in it. "
+           "Its open end hides under the box's left side (on the right, seen from behind).")
     s.note(f"5 V inlet: {P['power_inlet_hole']} mm hole for the adapter's lead (bare wires, to the switch and the amp strip's GND "
            f"rail), {r1(px)} from the left, {P['power_inlet_z']} up (seen from behind); a rubber grommet, and a knot or a cable "
            "tie inside as strain relief.")
@@ -245,8 +250,10 @@ def base():
     s.text(X(0), 4, f"clamp lip {P['lip']}", anchor="middle", color=NOTE)
     s.note(f"Box screws: {P['base_screw_d']} mm countersunk from below, M4 into the chin and back inserts.")
     s.note(f"Ear feet: M4 inserts {P['insert_d']} x {P['insert_len']} from above. Green dashed: the ESP32 and, under it, its perfboard "
-           f"({P['esp_board_w']} x {P['esp_board_d']}, {g.xi + P['esp_board_x0']:.0f} mm clear of the left side so it stays out of the notch); the 4 small holes are "
-           f"{P['esp_board_pilot']} mm pilots {P['esp_board_pilot_depth']} deep for its 2.9 x 9.5 screws (3 along its back edge, 1 at its free end, all outside the ESP32's outline).")
+           f"({P['esp_board_w']} x {P['esp_board_d']}, cut down to the ESP32's outline plus one row of holes along each pin row, {g.xi + P['esp_board_x0']:.0f} mm "
+           f"clear of the left side so it stays out of the notch, its rear edge in the back panel's pocket); the 4 small holes are "
+           f"{P['esp_board_pilot']} mm pilots {P['esp_board_pilot_depth']} deep for its 2.9 x 9.5 screws, one at each corner in the row outside the pins. "
+           "The shell comes down over the board: the back panel's pocket takes its rear edge and the two rear screw heads.")
     s.save("base.svg")
 
 

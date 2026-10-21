@@ -131,6 +131,11 @@ back = back.cut(box(-xi - 1, xi + 1, g.D - P["back_t"] - 1, g.D - P["back_t"] + 
 wx0 = min(P["amp_block_x"]) - P["amp_block_w"] / 2 - P["amp_window_margin"]
 wx1 = max(P["amp_block_x"]) + P["amp_block_w"] / 2 + P["amp_window_margin"]
 back = back.cut(box(wx0, wx1, g.D - P["back_t"] - 1, g.D + 1, abz + 1, az1))
+# A shallow pocket along the inside bottom edge for the ESP32 perfboard's rear edge and the
+# heads of its two rear screws (the ESP32 lies against the back's inner face)
+bx, bw = P["esp_board_x0"], P["esp_board_w"]
+back = back.cut(box(min(bx - 1, -xi - 1), bx + bw + 1, g.D - P["back_t"] - 1, g.D - P["back_t"] + P["esp_back_pocket_depth"],
+                    -1, P["esp_back_pocket_h"]))
 wood["Back"] = back
 
 # Two cleats on the sides, under the amp strip's ends, on which it rests (its wires hang
@@ -271,7 +276,8 @@ ref["Display_carrier"] = face_box(car_x1 - P["display_carrier_w"], car_x1, mid -
 
 # The ESP32 as one body: the PCB with the module on it, the pin headers below (soldered
 # through its perfboard, which is screwed to the base), both USB-C ports at its end (the
-# port end sits in the left side's notch, past the perfboard's end)
+# port end sits in the left side's notch, past the perfboard's end); it lies against the
+# back panel so the USB slot sits behind the speaker
 ex, ey, ez = P["esp_x0"], P["esp_y0"], P["esp_z0"]
 bx, by, bw, bd = P["esp_board_x0"], P["esp_board_y0"], P["esp_board_w"], P["esp_board_d"]
 board = box(bx, bx + bw, by, by + bd, ez, ez + 1.6)
@@ -283,6 +289,13 @@ esp = esp.fuse(box(ex + 2, ex + P["esp_w"] - 2, ey, ey + P["esp_d"], ez + 1.6, e
 for dy in (7, 18.5):
     esp = esp.fuse(box(ex - 1.5, ex + 7, ey + dy - 4.5, ey + dy + 4.5, ez + P["esp_pins_h"] + 1.6, ez + P["esp_pins_h"] + 1.6 + 3.3))
 ref["ESP32"] = esp.removeSplitter()
+# The USB-C to USB-A adapter in the USB port (measured 2026-10-21): tip in the port's shell,
+# a collar against it, the body through the slot and standing proud of the side
+A = P["usb_adapter"]; pyc = ey + P["usb_port_dy"][0]; pzc = ez + P["esp_pins_h"] + 1.6 + 1.65
+ad = box(ex - 1, ex + A["tip"] - 1, pyc - 4.1, pyc + 4.1, pzc - 1.2, pzc + 1.2)
+ad = ad.fuse(box(ex - 1 - A["collar"], ex - 1, pyc - 5, pyc + 5, pzc - 3, pzc + 3))
+ad = ad.fuse(box(ex - 1 - A["collar"] - A["body"], ex - 1 - A["collar"], pyc - A["w"] / 2, pyc + A["w"] / 2, pzc - A["h"] / 2, pzc + A["h"] / 2))
+ref["USB_adapter"] = ad.removeSplitter()
 ax, ay, az = P["amp_x0"], P["amp_y0"], P["amp_board_z"]
 ref["Amp"] = box(ax, ax + P["amp_w"], ay, ay + P["amp_d"], az, az + 1.6)
 # the screw terminals hang past the strip's back edge on their amp boards (setback from the
@@ -336,7 +349,7 @@ names = list(wood) + list(ref)
 shapes = {**wood, **ref}
 # Parts of one assembly may touch or nest; anything else must not overlap
 ASSEMBLIES = [{"Display_glass", "Display_pcb", "Display_back", "Display_carrier", "Display_spacer_1", "Display_spacer_2", "Display_spacer_3", "Display_spacer_4"},
-              {"Amp", "Amp_block_1", "Amp_block_2", "Amp_wires", "Amp_bridges"}, {"ESP32", "ESP32_board"},
+              {"Amp", "Amp_block_1", "Amp_block_2", "Amp_wires", "Amp_bridges"}, {"ESP32", "ESP32_board", "USB_adapter"},
               {"Pot", "Pot_pcb", "Pot_pins", "Pot_shaft", "Knob"},
               {"Switch_body", "Switch_pins", "Switch_bezel", "Switch_rocker", "Switch_clip_l", "Switch_clip_r"},
               ]

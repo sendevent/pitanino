@@ -146,11 +146,12 @@ class Geom:
     # ---- the cleats under the amp strip's ends
     def cleat_screws(self):
         """(y, z) of the 2 screws through each cleat into its side, from inside: centred in the
-        cleat's depth, 5 and 15 below its top."""
+        cleat's depth, 4 and 9 below its top (the cleat is only cleat_h tall: the ESP32 lies
+        under it)."""
         P = self.p
         y = self.D - P["back_t"] - P["cleat_d"] / 2
         z1 = P["amp_board_z"] - P["amp_wire_gap"]
-        return [(y, z1 - 5), (y, z1 - 15)]
+        return [(y, z1 - 4), (y, z1 - 9)]
 
     # ---- the base
     def base_screws(self):

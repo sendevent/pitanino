@@ -33,21 +33,20 @@ Pairs marked *seated* touch by design (a part lying on or in its wood).
 | 1.0 | Amp_wires | Back |
 | 1.0 | Amp_wires | Cleat_left *seated* |
 | 1.0 | Amp_wires | Cleat_right *seated* |
-| 1.0 | ESP32 | Chin |
-| 1.0 | ESP32 | Cleat_left |
-| 1.0 | ESP32 | Switch_body |
-| 1.0 | ESP32_board | Chin |
+| 1.0 | ESP32 | Back |
+| 1.0 | ESP32_board | Back |
+| 1.0 | USB_adapter | Side_left |
 | 1.2 | Adapter_lead | Back *seated* |
-| 1.6 | ESP32_board | Amp_wires |
 | 1.6 | Pot_pins | Chin *seated* |
 | 1.6 | ESP32 | Base *seated* |
+| 1.9 | ESP32 | Amp_wires |
+| 1.9 | ESP32 | Cleat_left |
 | 2.0 | Switch_rocker | Chin |
 | 2.0 | Display_carrier | Side_right |
-| 2.0 | Amp_wires | Base |
 | 2.7 | Amp_bridges | Cleat_left |
 | 2.7 | Amp_bridges | Cleat_right |
+| 3.4 | USB_adapter | Base |
 | 3.6 | Display_back | Face *seated* |
-| 3.9 | ESP32 | Switch_pins |
 | 4.0 | Display_pcb | Side_left |
 | 4.0 | Display_spacer_1 | Side_left |
 | 4.0 | Display_spacer_2 | Side_left |
@@ -56,14 +55,11 @@ Pairs marked *seated* touch by design (a part lying on or in its wood).
 | 5.0 | Display_back | Side_left |
 | 5.0 | Amp | Cleat_left *seated* |
 | 5.0 | Amp | Cleat_right *seated* |
-| 5.4 | ESP32_board | Cleat_left |
 | 5.5 | Pot_pcb | Base |
 | 6.0 | Display_carrier | Chin |
 | 6.6 | Switch_pins | Chin *seated* |
+| 7.1 | USB_adapter | Cleat_left |
 | 7.3 | Display_pcb | Chin |
-| 7.4 | ESP32 | Pot_pcb |
-| 7.7 | ESP32 | Switch_clip_l |
-| 7.7 | ESP32 | Switch_clip_r |
 
 ## Side screws
 

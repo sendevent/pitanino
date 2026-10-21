@@ -62,7 +62,7 @@
   "usb_slot_z0": 0,
   "usb_slot_h": 13,
   "esp_x0": -55.5,
-  "esp_y0": 19,
+  "esp_y0": 36,
   "esp_z0": 0,
   "esp_w": 70,
   "esp_d": 26,
@@ -91,7 +91,7 @@
   "ear_plate_h": 167,
   "ear_t": 18,
   "ear_foot_d": 52,
-  "ear_foot_y0": -5,
+  "ear_foot_y0": -17,
   "ear_insert_y": [
     5,
     35
@@ -116,10 +116,10 @@
   "amp_wire_gap": 5,
   "amp_screw_access": 10,
   "esp_pocket_depth": 12,
-  "amp_wire_hang": 30,
+  "amp_wire_hang": 18,
   "cleat_w": 10,
   "cleat_d": 17,
-  "cleat_h": 20,
+  "cleat_h": 13,
   "display_screw_pilot": 2,
   "display_screw_pilot_depth": 4,
   "display_spacer": 2,
@@ -135,30 +135,39 @@
   "chin_screw_z": 20,
   "chin_screw_len": 12,
   "esp_board_x0": -44,
-  "esp_board_y0": 19,
-  "esp_board_w": 66,
-  "esp_board_d": 35.5,
+  "esp_board_y0": 33.5,
+  "esp_board_w": 60,
+  "esp_board_d": 31,
   "esp_board_holes": [
     [
       -41,
-      51.5
+      35
     ],
     [
-      -12,
-      51.5
+      13,
+      35
     ],
     [
-      18,
-      51.5
+      -41,
+      63
     ],
     [
-      18,
-      22
+      13,
+      63
     ]
   ],
   "esp_board_hole_d": 3,
   "esp_board_pilot": 2,
   "esp_board_pilot_depth": 6,
   "amp_block_d": 8,
-  "amp_block_setback": 2
+  "amp_block_setback": 2,
+  "usb_adapter": {
+    "tip": 7,
+    "collar": 2,
+    "body": 25,
+    "w": 14,
+    "h": 8
+  },
+  "esp_back_pocket_depth": 4,
+  "esp_back_pocket_h": 4
 }
