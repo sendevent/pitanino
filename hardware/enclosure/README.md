@@ -20,6 +20,13 @@ The design rules:
   brass screws, left showing in a row.
 - **One panel opens:** the base, held by 4 M4 screws into inserts. Everything inside reaches
   the board through plugs.
+- **What holds what:** each side carries 5 screws into panel edges: 2 into the face (above
+  and below the display dado), 1 into the top, 2 into the back. Nothing is screwed panel to
+  panel: the face's foot and the chin meet in a mitre, the top's bevelled front lies on the
+  face's back and its back end rests on the back panel's top edge, so once the sides are
+  on, the face and the top are trapped and cannot pivot. The chin and the back also stand
+  on the base's 4 M4 screws. `check_fit.py` verifies every side screw lies entirely in its
+  panel's wood.
 - **What shows outside besides the wood:** the screen in its window, the knob, the rocker switch, the brass screws along both sides, the USB-C slot on
   the left, and on the back the terminals' window and the grommet.
 - **Rounded edges:** 4 mm on every outer edge, 8 mm on the top-front edge and the base's top
