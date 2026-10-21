@@ -419,7 +419,9 @@ twisted with it, kept together (power). Any other "white" is any white core.</p>
 def flags_html(m):
     """One strip per wire end: the two ends' names on two lines, twice, left and right of a
     dotted fold line, so both faces read after it is folded around the wire; 6 mm tall so a
-    19 mm tape sticks to itself beyond it. Cut along the dashed lines."""
+    19 mm tape sticks to itself beyond it. The strips touch, so one cut serves two. The sheet
+    is printed twice, the second page mirrored left-right, so printed double-sided (long-edge
+    binding) each strip carries the same text on its back."""
     def short(n):                      # ADAPTER_+ -> ADP +, AMPL_BCLK -> AMP L BCLK, DISP_SDI(MOSI) -> DISP_SDI
         n = re.sub(r"\(.*?\)", "", n).replace("ADAPTER_", "ADP ")
         return re.sub(r"^(AMP|SPK)([LR])_", r"\1 \2 ", n)
@@ -444,15 +446,17 @@ def flags_html(m):
 <style>
  @page {{ size: A4; margin: 10mm; }}
  body {{ font: 9pt system-ui, sans-serif; color: #222; margin: 0; }}
- .sheet {{ display: flex; flex-wrap: wrap; gap: 1.2mm; align-content: flex-start; }}
- .flag {{ display: inline-flex; align-items: center; height: 6mm; border: 0.2mm dashed #999; padding: 0 1.2mm;
-          font: 600 5.5pt/1.15 ui-monospace, "DejaVu Sans Mono", monospace; white-space: nowrap; break-inside: avoid; }}
+ .sheet {{ display: flex; flex-wrap: wrap; gap: 0; align-content: flex-start; }}
+ .back {{ page-break-before: always; flex-direction: row-reverse; }}  /* the sheet's other side, mirrored left-right: long-edge duplex */
+ .flag {{ display: inline-flex; align-items: center; box-sizing: border-box; width: 31mm; height: 6mm; border: 0.2mm dashed #999;
+          padding: 0 1.2mm; font: 600 5.5pt/1.15 ui-monospace, "DejaVu Sans Mono", monospace; white-space: nowrap; break-inside: avoid; }}
  .flag span {{ display: block; width: {cw}ch; padding-top: 0.45mm; }}  /* the font's descent: centre the glyphs, not the line boxes */
  .flag i {{ display: block; width: 0; height: 6mm; margin: 0 2mm; border-left: 0.3mm dotted #444; }}
  .flag b {{ color: #000; }}
 </style></head><body>
 <!-- {count} -->
 <div class="sheet">{"".join(flags)}</div>
+<div class="sheet back">{"".join(flags)}</div>
 </body></html>"""
 
 
