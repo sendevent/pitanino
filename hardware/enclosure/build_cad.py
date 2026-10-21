@@ -135,7 +135,7 @@ back = back.cut(box(wx0, wx1, g.D - P["back_t"] - 1, g.D + 1, abz + 1, az1))
 # its perfboard's rear edge and the heads of the two rear screws; the two meet in the corner
 bx, bw = P["esp_board_x0"], P["esp_board_w"]
 back = back.cut(box(-xi - 1, max(bx + bw, P["esp_x0"] + P["esp_w"]) + 1, g.D - P["back_t"] - 1,
-                    g.D - P["back_t"] + P["esp_pocket_depth"], -1, P["esp_h"] + 1))
+                    g.D - P["back_t"] + P["esp_back_pocket_depth"], -1, P["esp_h"] + 1))
 wood["Back"] = back
 
 # Two cleats on the sides, under the amp strip's ends, on which it rests (its wires hang

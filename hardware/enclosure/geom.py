@@ -119,10 +119,15 @@ class Geom:
         return (w["u0"] + w["u1"]) / 2
 
     def usb_slot(self):
-        """(y0, y1) of the slot in the left side for the ESP32's USB-C ports."""
+        """(y0, y1) of the slot in the left side for the ESP32's USB-C ports. Where its back end
+        would leave only a sliver of the notch's lip (under 3 mm) it runs to the notch's end."""
         P = self.p
         ys = [P["esp_y0"] + d for d in P["usb_port_dy"]]
-        return min(ys) - P["usb_slot_margin"], max(ys) + P["usb_slot_margin"]
+        y0, y1 = min(ys) - P["usb_slot_margin"], max(ys) + P["usb_slot_margin"]
+        notch_end = P["esp_y0"] + P["esp_d"] + 1
+        if 0 < notch_end - y1 < 3:
+            y1 = notch_end
+        return y0, y1
 
     def display_screws(self):
         """(x, u) of the 4 screws through the face into the display PCB's corner holes. The PCB
@@ -209,7 +214,7 @@ class Geom:
              f"front edge bevelled {r(P['face_angle'])} deg, continuing the face's slope; no holes; front-top edge rounded r{rt}, back edge r{re}", "sides"),
             ("Back", 1, P["back_t"], f"{r(self.inner_w)} x {r(self.H - P['top_t'])}", "vertical",
              f"square; 6 mm inlet for the adapter lead; a dado across the inside, {P['amp_pocket_depth']} deep, for the amp strip; the speaker terminals' window; "
-             f"a pocket from the inside bottom edge, {r(P['esp_h'] + 1)} tall and {P['esp_pocket_depth']} deep, for the ESP32's back end",
+             f"a pocket from the inside bottom edge, {r(P['esp_h'] + 1)} tall and {P['esp_back_pocket_depth']} deep, for the ESP32's back end",
              "sides"),
             ("Cleat", 2, P["cleat_w"], f"{P['cleat_d']} x {P['cleat_h']} (offcuts)", "any",
              f"square; {P['cleat_screw_d']} mm holes for its 2 screws; the amp strip's ends rest on them on foam pads",

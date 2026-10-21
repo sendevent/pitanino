@@ -57,9 +57,7 @@ Pairs marked *seated* touch by design (a part lying on or in its wood).
 | 5.0 | Amp | Cleat_right *seated* |
 | 5.5 | Pot_pcb | Base |
 | 6.0 | Display_carrier | Chin |
-| 6.4 | USB_adapter | Back |
 | 6.6 | Switch_pins | Chin *seated* |
-| 7.1 | USB_adapter | Cleat_left |
 | 7.3 | Display_pcb | Chin |
 
 ## Side screws

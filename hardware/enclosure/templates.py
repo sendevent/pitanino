@@ -217,7 +217,7 @@ def back():
     s.note(f"Dado right across the INSIDE (green, dashed): from {az0} to {r1(az1)} up, {P['amp_pocket_depth']} deep, for the amp "
            f"strip's edge (leaves {P['back_t'] - P['amp_pocket_depth']} mm). Its open ends hide under the sides.")
     px1 = max(P["esp_board_x0"] + P["esp_board_w"], P["esp_x0"] + P["esp_w"]) + 1
-    pd, ph = P["esp_pocket_depth"], P["esp_h"] + 1
+    pd, ph = P["esp_back_pocket_depth"], P["esp_h"] + 1
     s.rect(w / 2 - px1, 0, w, ph, dash="1 1", sw=0.25, stroke="#3c8d5a")
     s.note(f"Pocket from the INSIDE bottom edge (green, dashed): {r1(ph)} tall, {pd} deep (leaves {P['back_t'] - pd} mm), from "
            f"{r1(w / 2 - px1)} from the left to the right edge (seen from behind): the ESP32's back end, its perfboard's rear edge and "
