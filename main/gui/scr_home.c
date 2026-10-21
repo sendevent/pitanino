@@ -13,19 +13,22 @@
 #include "views.h"
 #include "widgets.h"
 
-// The list (Claude Design, "Home v2"): rows 294 x 52, radius 12, 6 apart, 8 from the left,
-// 18 from the right (focus ring, gap, the 4 px scrollbar, edge); 4 fit, the last one cut by
-// the bottom edge, which with the always-on scrollbar says "more below"
+// The list (Claude Design, "Home v2", with the song row kept out of it at the bottom): rows
+// 294 x 46, radius 12, 6 apart, 8 from the left, 18 from the right (focus ring, gap, the
+// 4 px scrollbar, edge); 3 fit, the fourth cut by the list's bottom edge, which with the
+// always-on scrollbar says "more below". Under the list the chosen song, fixed.
 #define HOME_LIST_Y   STATUS_H
-#define HOME_LIST_H   (240 - STATUS_H)
-#define ROW_H         52
+#define SONG_Y        204
+#define SONG_H        33
+#define HOME_LIST_H   (SONG_Y - 2 - STATUS_H)
+#define ROW_H         46
 #define ROW_GAP       6
 #define ROW_PAD_X     8
 #define ROW_PAD_R     18
-#define N_ROWS        7
+#define N_ROWS        6
 
 static status_bar_t s_bar;
-static lv_obj_t *s_gear, *s_list, *s_row[N_ROWS];
+static lv_obj_t *s_gear, *s_list, *s_row[N_ROWS], *s_song_row;
 static lv_obj_t *s_bar_items[4];                      // the bar's focusable items, left to right
 static int s_bar_n;
 
@@ -123,7 +126,7 @@ static lv_obj_t *row_create(lv_color_t disc_col, const char *symbol, lv_color_t 
     lv_obj_set_style_bg_grad_color(b, COL_SURFACE2, LV_STATE_PRESSED);
     lv_obj_add_flag(b, LV_OBJ_FLAG_SCROLL_ON_FOCUS);     // the list follows the arrow keys
 
-    lv_obj_t *disc = theme_rect(b, 10, 9, 32, 32, disc_col, LV_RADIUS_CIRCLE);
+    lv_obj_t *disc = theme_rect(b, 10, 7, 32, 32, disc_col, LV_RADIUS_CIRCLE);
     if (beetle) beetle_icon_create(disc, 7, 10, symbol_col);
     else if (symbol) lv_obj_center(theme_label(disc, FONT_14, symbol_col, symbol));
 
@@ -131,11 +134,11 @@ static lv_obj_t *row_create(lv_color_t disc_col, const char *symbol, lv_color_t 
     int nw = 180;
     const lv_font_t *nf = view_text_width(name, FONT_16) > nw ? FONT_14 : FONT_16;
     lv_obj_t *nm = theme_label(b, nf, COL_TEXT, name);
-    lv_obj_set_pos(nm, 52, nf == FONT_16 ? 7 : 9);
+    lv_obj_set_pos(nm, 52, nf == FONT_16 ? 4 : 6);
     lv_obj_set_width(nm, nw);
     lv_label_set_long_mode(nm, LV_LABEL_LONG_DOT);
     lv_obj_t *hn = theme_label(b, FONT_12, hint_col, hint);
-    lv_obj_set_pos(hn, 52, 28);
+    lv_obj_set_pos(hn, 52, 25);
     lv_obj_set_width(hn, nw);
     lv_label_set_long_mode(hn, LV_LABEL_LONG_DOT);
 
@@ -225,13 +228,23 @@ static void create(lv_obj_t *scr)
         if (t->mode == g_gui.mode) focus = b;
     }
 
-    // The chosen song (its row opens the list) with its best result
+    // The chosen song (tap to change) with its best result: a fixed row under the list
+    lv_obj_t *row = theme_button(scr, COL_SURFACE);
+    s_song_row = row;
+    lv_obj_set_pos(row, 8, SONG_Y);
+    lv_obj_set_size(row, 304, SONG_H);
+    lv_obj_add_event_cb(row, songs_clicked, LV_EVENT_CLICKED, NULL);
+    lv_obj_t *ic = theme_label(row, FONT_16, COL_SKY, LV_SYMBOL_AUDIO);
+    lv_obj_align(ic, LV_ALIGN_LEFT_MID, 10, 0);
     const library_song_t *e = library_get(g_gui.song_idx);
     char buf[48];
-    lv_obj_t *row;
     if (e) {
         snprintf(buf, sizeof(buf), tr(S_SONG_N_OF), g_gui.song_idx + 1, library_count());
-        row = row_create(COL_SURFACE2, LV_SYMBOL_AUDIO, COL_SKY, false, e->title, buf, COL_DIM);
+        lv_obj_set_pos(theme_label(row, FONT_10, COL_DIM, buf), 34, 2);
+        lv_obj_t *t = theme_label(row, FONT_14, COL_TEXT, e->title);
+        lv_obj_set_pos(t, 34, 14);
+        lv_obj_set_width(t, 150);
+        lv_label_set_long_mode(t, LV_LABEL_LONG_DOT);
         // The best for the mode picked here (Game: at its level); Free play has no
         // score, so it shows the best of any mode
         int best = -1;
@@ -244,20 +257,21 @@ static void create(lv_obj_t *scr)
         }
         if (best >= 0) {
             snprintf(buf, sizeof(buf), tr(S_BEST_PCT), best);
-            lv_obj_t *md = medals_create(row, history_medals(best));
-            lv_obj_align(md, LV_ALIGN_RIGHT_MID, -32, 0);
             lv_obj_t *bl = theme_label(row, FONT_12, COL_TEAL, buf);
-            lv_obj_align(bl, LV_ALIGN_RIGHT_MID, -70, 0);
+            lv_obj_align(bl, LV_ALIGN_RIGHT_MID, -60, 0);
+            lv_obj_t *md = medals_create(row, history_medals(best));
+            lv_obj_align(md, LV_ALIGN_RIGHT_MID, -22, 0);
         } else {
             lv_obj_t *nl = chip_create(row, tr(S_NEW), FONT_12, COL_SUN, COL_BG, 18);
-            lv_obj_align(nl, LV_ALIGN_RIGHT_MID, -32, 0);
+            lv_obj_align(nl, LV_ALIGN_RIGHT_MID, -24, 0);
         }
     } else {
         snprintf(buf, sizeof(buf), tr(S_CHOOSE_SONG), library_count());
-        row = row_create(COL_SURFACE2, LV_SYMBOL_AUDIO, COL_SKY, false, buf, "", COL_DIM);
+        lv_obj_t *t = theme_label(row, FONT_14, COL_TEXT, buf);
+        lv_obj_align(t, LV_ALIGN_LEFT_MID, 34, 0);
     }
-    s_row[6] = row;
-    lv_obj_add_event_cb(row, songs_clicked, LV_EVENT_CLICKED, NULL);
+    lv_obj_t *chev = theme_label(row, FONT_14, COL_DIM, LV_SYMBOL_RIGHT);
+    lv_obj_align(chev, LV_ALIGN_RIGHT_MID, -8, 0);
 
     lv_obj_update_layout(s_list);               // so the focus can scroll the list to its row
     if (focus) lv_group_focus_obj(focus);
@@ -270,7 +284,7 @@ static void frame(uint32_t now)
 
 // On the status bar, left and right walk its items (left is not "back" there), up stays and
 // down enters the list; up from the first row returns to the bar. Elsewhere the usual
-// previous / next, which walks the list top to bottom
+// previous / next, which walks the list top to bottom and ends on the song row
 static bool key(uint32_t k)
 {
     lv_obj_t *f = lv_group_get_focused(lv_group_get_default());
@@ -291,7 +305,7 @@ static bool key(uint32_t k)
         lv_group_focus_obj(s_bar_items[0]);
         return true;
     }
-    if (f == s_row[N_ROWS - 1] && k == LV_KEY_DOWN) return true;   // the end of the list: stay
+    if (f == s_song_row && k == LV_KEY_DOWN) return true;          // the end: stay
     return false;
 }
 
