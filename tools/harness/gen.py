@@ -444,8 +444,6 @@ def flags_html(m):
 <style>
  @page {{ size: A4; margin: 10mm; }}
  body {{ font: 9pt system-ui, sans-serif; color: #222; margin: 0; }}
- h1 {{ font-size: 12pt; margin: 0 0 1mm; }}
- p {{ margin: 0 0 3mm; color: #555; }}
  .sheet {{ display: flex; flex-wrap: wrap; gap: 1.2mm; align-content: flex-start; }}
  .flag {{ display: inline-flex; align-items: center; height: 6mm; border: 0.2mm dashed #999; padding: 0 1.2mm;
           font: 600 5.5pt/1.15 ui-monospace, "DejaVu Sans Mono", monospace; white-space: nowrap; break-inside: avoid; }}
@@ -453,11 +451,7 @@ def flags_html(m):
  .flag i {{ display: block; width: 0; height: 6mm; margin: 0 2mm; border-left: 0.3mm dotted #444; }}
  .flag b {{ color: #000; }}
 </style></head><body>
-<h1>Pytanyano v2 wiring: tape flags</h1>
-<p>Print at 100 %. Cut each strip along its dashed border, fold it at the dotted line around the wire about 2 cm from
-the end so the text reads on both faces, and tape over it: the strip is 6 mm tall, so 19 mm tape overlaps itself
-on both sides, and all strips are the same size. Each strip names the piece's two ends (from, to; ADP = adapter).
-Two strips per piece (one per end), four for the doubled power wires, in the checklist's order. {count}.</p>
+<!-- {count} -->
 <div class="sheet">{"".join(flags)}</div>
 </body></html>"""
 
