@@ -103,7 +103,7 @@ def side(left):
         (y0, y1), z0 = g.usb_slot(), P["usb_slot_z0"]
         s.rect(m(y1), z0, m(y0), z0 + P["usb_slot_h"], fill="#fff", sw=0.3)
         s.text(m(y1), z0 + P["usb_slot_h"] + 2, f"USB-C slot {r1(y1 - y0)} x {P['usb_slot_h']} (the USB port), "
-               f"{r1(m(y1))} from the back, {P['usb_slot_z0']} up", size=2.2)
+               f"{r1(m(y1))} from the back, open to the bottom edge (the plug's body sits on the base)", size=2.2)
     az0 = P["amp_board_z"] - P["amp_wire_gap"]
     cy1 = g.D - P["back_t"]
     s.rect(m(cy1), az0 - P["cleat_h"], m(cy1 - P["cleat_d"]), az0, dash="1 1", sw=0.25, stroke="#7a5a30")
@@ -113,7 +113,8 @@ def side(left):
            f"panel; its 2 screws from inside: the two {P['cleat_screw_pilot']} mm pilots in it are {P['cleat_screw_pilot_depth']} deep from the INSIDE, "
            "not through. The amp strip's end rests on it.")
     s.text(m(0), -5, "FRONT", anchor="middle", color=NOTE)
-    s.note(f"Holes: {P['side_screw_d']} mm, countersunk; {P['side_screw_pilot']} mm pilots into the panel edges, always. "
+    s.note(f"Holes: {P['side_screw_d']} mm, countersunk; {P['side_screw_pilot']} mm pilots into the panel edges, always; the chin's only "
+           f"{P['chin_screw_len']} deep (its screw is a 4 x 30: the switch counterbore and the pot pocket lie just beyond). "
            f"Outer edges rounded r{P['edge_r']} (the top-front corner r{P['edge_r_top']}); the bottom edge stays square. Brass screws.")
     s.note("Screw positions (from the back-bottom corner): " +
            ", ".join(f"({r1(m(y))}, {r1(z)})" for y, z in g.side_screws()))
@@ -148,8 +149,9 @@ def chin():
     s.note(f"Drill the {P['switch_hole']} switch hole first, from the front, then the {P['switch_cbore']} counterbore from inside with the chin "
            f"clamped flat on a backing board: the ring between them is only {r1((P['switch_cbore'] - P['switch_hole']) / 2)} wide and "
            f"{P['chin_t'] - P['switch_cbore_depth']} thick. (If the switch's clips take a 4 mm panel, make the counterbore 14 deep.)")
-    s.note(f"The pot pockets with Forstner bits: a 35 mm hole {P['pot_pcb_pocket_depth']} deep for the PCB (its 21 x 24 does not fit a 32) and an 18 mm hole "
-           f"{P['pot_pcb_pocket_depth'] + P['pot_body_h']} deep for the body do the same job as the rectangles.")
+    s.note(f"The PCB pocket must be the rectangle (router, or drill out and chisel): any Forstner circle big enough for the 21 x 24 PCB "
+           f"(32 or more) centred {pz} up would break through the chin's bottom edge. The body pocket can be an 18 mm Forstner hole "
+           f"{P['pot_pcb_pocket_depth'] + P['pot_body_h']} deep, centred on the shaft hole.")
     s.save("chin.svg")
 
 
@@ -243,7 +245,7 @@ def base():
     s.text(X(0), 4, f"clamp lip {P['lip']}", anchor="middle", color=NOTE)
     s.note(f"Box screws: {P['base_screw_d']} mm countersunk from below, M4 into the chin and back inserts.")
     s.note(f"Ear feet: M4 inserts {P['insert_d']} x {P['insert_len']} from above. Green dashed: the ESP32 and, under it, its perfboard "
-           f"({P['esp_board_w']} x {P['esp_board_d']}, {-P['esp_board_x0'] - g.xi:.0f} mm clear of the left side so it stays out of the notch); the 4 small holes are "
+           f"({P['esp_board_w']} x {P['esp_board_d']}, {g.xi + P['esp_board_x0']:.0f} mm clear of the left side so it stays out of the notch); the 4 small holes are "
            f"{P['esp_board_pilot']} mm pilots {P['esp_board_pilot_depth']} deep for its 2.9 x 9.5 screws (3 along its back edge, 1 at its free end, all outside the ESP32's outline).")
     s.save("base.svg")
 

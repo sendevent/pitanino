@@ -196,7 +196,7 @@ class Geom:
             ("Chin", 1, P["chin_t"], f"{r(self.inner_w)} x {r(P['chin_h'])}", "vertical",
              f"square; the {P['switch_hole']} switch hole from the front first, then its {P['switch_cbore']} counterbore from inside (the ring between them is "
              f"{r((P['switch_cbore'] - P['switch_hole']) / 2)} wide, {P['chin_t'] - P['switch_cbore_depth']} thick: clamp the chin on a backing board); "
-             "pot pockets inside (a 35 mm Forstner hole for the PCB, 18 for the body, or chisel)",
+             "pot pockets inside (the PCB's as the 24 x 27 rectangle, router or chisel: a Forstner circle that size would break the bottom edge; the body's with an 18 mm Forstner bit)",
              f"1 screw per side (4 x 30, {P['chin_screw_len']} mm into its ends, 2 mm short of the pockets); 2 M4 inserts in the bottom edge (M4 x 25 from the base); the face's foot sits on it"),
             ("Face", 1, P["face_t"], f"{r(self.inner_w)} x {r(self.face_board_back)} (the back face; {r(self.face_board_front)} on the front)", "along the slope",
              f"both ends bevelled {r(P['face_angle'])} deg the same way (a parallelogram: the foot stands on the chin, the top end tucks under the top panel), "

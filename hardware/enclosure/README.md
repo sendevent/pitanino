@@ -86,7 +86,7 @@ In `params.json`:
 | ESP32-S3 DevKitC | 70 × 26 with the antenna, 14 tall from the pin tips to the top (by hand), no mounting holes of its own: it gets soldered onto a 66 × 35.5 perfboard (`esp_board_*`, in the model), which is screwed to the base by 4 wood screws 2.9 × 9.5 into 2 mm pilots: 3 along the perfboard's back edge and 1 at its free end, all outside the ESP32's outline, the perfboard 1 mm short of the left side so it stays out of the notch, and 1.5 mm short of the amp strip's hanging wires. Soldered through a perfboard the ESP32 sits lower than on its pin tips: the PCB 4.1 up (perfboard 1.6 + header plastic 2.5), the module top 12.1; both USB-C ports at one short end, about 7 and 18.5 from one long edge; only the USB port gets a slot (`usb_port_dy` 7 from the board's front edge: lay the board so that port is the front one) |
 | Amp strip | 20 × 80 perfboard with two MAX98357; its wires leave its underside and hang about 30 mm below it (`amp_wire_hang`, the ruler photo), so it sits 32 mm up (`amp_board_z`), its ends on two cleats on the sides, their two 5.08 mm screw terminals (about 10 × 10, screws on top, wire holes to the back) along the back edge, about 37 and 61 mm from the strip's left end (`amp_block_x`, ±3 from the photo: check before cutting the window). The window is 10 mm taller than the blocks so a screwdriver reaches the screws from behind (`amp_screw_access`) |
 | 5 V supply | one Alien CS-0520 5 V / 2 A wall adapter, its lead ending in two bare wires (`docs/wiring.md`, `hardware/harness`): + goes to the rocker switch in the chin, − to the amp strip's GND rail. A 6 mm grommet hole in the back (`power_inlet_*`) |
-| Keyboard cable | a USB-B to USB-C cable: its USB-C plug goes through the side slot, 16 × 9 (`usb_slot_margin`, `usb_slot_h`): measure the actual plug's overmold before cutting, they run 12-14 wide and 6.5-7 thick. The other variant from `docs/wiring.md`, a USB-A cable plus an OTG adapter, does not: the adapter is too thick for the slot |
+| Keyboard cable | a USB-B to USB-C cable: its USB-C plug goes through the side slot, 16 wide and 13 tall, open to the side's bottom edge (`usb_slot_margin`, `usb_slot_h`; the plug's body then rests on the base, with 2 mm above it): measure the actual plug's overmold before cutting, they run 12-14 wide and 6.5-7 thick. The other variant from `docs/wiring.md`, a USB-A cable plus an OTG adapter, does not: the adapter is too thick for the slot |
 | Speakers | 140 × 50 × 25 by hand; external, not part of the build. The ears (`speaker_*`, `ear_*`) stay in the model as an optional add-on with placeholder sizes |
 
 Still to measure directly:
@@ -105,9 +105,9 @@ Still to measure directly:
 | Chin screws, brass, countersunk | 4 × 30 | 2 |
 | Base screws, M4 countersunk, into the chin's and back's inserts | M4 × 25 | 4 |
 | Threaded inserts M4 (6 mm hole, 10 long) | M4 × 10 | 4 (+ 4 for the ear feet) |
-| Display screws, wood | 2.9 × 9.5 | 4, with 4 spacers 2 mm thick (M3 nylon washers) |
+| Display screws, wood | 2.9 × 9.5 | 4, with 4 spacers 2 mm thick (nylon spacers, or 2 × 1 mm M3 washers each) |
 | Pot module screws, wood | 2.2 × 6.5 | 2 |
-| ESP32 perfboard screws, wood | 2.9 × 9.5 | 4 |
+| ESP32 perfboard screws, wood | 2.9 × 9.5 | 4 (drill the perfboard's 4 holes out to 3 mm where the base template puts the pilots) |
 | Cleat screws, wood | 3 × 20 | 4 |
 | Grommet | 6 mm hole | 1 |
 
@@ -125,8 +125,10 @@ Still to measure directly:
    between the sides: beside the window it is only 8 thick. The notch in the left side's
    bottom edge the same way. In the chin, drill the 20.5 switch hole first from the front,
    then its 26 counterbore from inside with the chin clamped flat on a backing board (the
-   ring between them is 2.75 wide); the pot's pockets with a 35 and an 18 Forstner bit from
-   inside, or a chisel. Pilot every screw hole.
+   ring between them is 2.75 wide); the pot's PCB pocket as its 24 × 27 rectangle from inside
+   (router, or drill out and chisel: a Forstner circle that size, centred 17.5 up, would
+   break the chin's bottom edge), the body pocket with an 18 Forstner bit. Pilot every
+   screw hole.
 2. Fit the M4 inserts: 2 in the chin's bottom edge and 2 in the back's bottom edge, plus 4 in
    the base for the ear feet.
 3. Dry-assemble on a flat board: screw the left side to the chin, face, top and back edges
@@ -139,7 +141,7 @@ Still to measure directly:
    the chin, face and top only.
 6. Through the open back, lay the display in its dado on its 4 spacers and drive its 4 screws
    from inside (the screwdriver stands square to the face, which is only possible while the
-   back is off: with it on, the driver hits the back panel 18 mm behind the top screws).
+   back is off: with it on, the driver hits the back panel 32 mm behind the top screws).
    Then fit the back panel with its 4 side screws. Give each cable a plug and 10 cm of slack.
 7. The ESP32 on its perfboard goes at the front left, its port end in the left side's notch
    and its USB port behind the slot, the perfboard on the base template's 4 pilots. Screw a
