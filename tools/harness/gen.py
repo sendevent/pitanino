@@ -103,7 +103,7 @@ DISP_SILK = {"SDI": "SDI(MOSI)", "SDO": "SDO(MISO)"}
 def silk(name):
     """Endpoint -> board_PIN as printed on the boards (the tape flag text)."""
     fixed = {"S5V": "SPLICE_5V", "SGND": "SPLICE_GND", "RAIL5V": "STRIP_5V", "RAILGND": "STRIP_GND",
-             "SW1": "SWITCH_1", "SW2": "SWITCH_2", "ADP+": "ADAPTER_+", "ADP-": "ADAPTER_-",
+             "SW1": "SWITCH_IN", "SW2": "SWITCH_5V", "ADP+": "ADAPTER_+", "ADP-": "ADAPTER_-",
              "AMPL+": "AMPL_+", "AMPL-": "AMPL_-", "AMPR+": "AMPR_+", "AMPR-": "AMPR_-",
              "SPKL+": "SPKL_+", "SPKL-": "SPKL_-", "SPKR+": "SPKR_+", "SPKR-": "SPKR_-"}
     if name in fixed:
