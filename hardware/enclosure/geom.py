@@ -96,7 +96,10 @@ class Geom:
         # upper one 4.5 mm below the face's top end (which is under the top panel)
         n = P["face_t"] / 2 + o
         u_top = (self.H - P["top_t"] - 4.5 - P["chin_h"] + n * self.sin) / self.cos
-        s = [self.fp(u, n) for u in (10.0, u_top)]
+        # the chin: one, mid-height, 10 from the front; it goes only chin_screw_len into the
+        # chin's ends, short of the switch counterbore and the pot pocket
+        s = [(n, P["chin_screw_z"])]
+        s += [self.fp(u, n) for u in (10.0, u_top)]
         top_len = self.D - self.top_y0
         s += [(self.top_y0 + top_len * 0.5, self.H - P["top_t"] / 2 - o)]      # the top: one, in the middle
         bh = self.H - P["top_t"]
@@ -129,6 +132,16 @@ class Geom:
         mid = self.window_mid_u()
         hx, hy = P["display_hole_pitch_x"] / 2, P["display_hole_pitch_y"] / 2
         return [(P["display_dx"] + sx * hx, mid + sy * hy) for sx in (-1, 1) for sy in (-1, 1)]
+
+    def side_screw_len(self, y, z):
+        """How far a side screw's thread goes into its panel's edge: 27 (4 x 45 through an
+        18 side), the chin's 12 (4 x 30)."""
+        P = self.p
+        return P["chin_screw_len"] if (y < P["chin_t"] and z < P["chin_h"]) else 27.0
+
+    # ---- the ESP32's perfboard on the base: its 4 screw holes (x, y)
+    def esp_board_holes(self):
+        return [tuple(h) for h in self.p["esp_board_holes"]]
 
     # ---- the cleats under the amp strip's ends
     def cleat_screws(self):
@@ -179,15 +192,17 @@ class Geom:
             ("Side", 2, P["side_t"], f"{r(self.D)} x {r(self.H)} profile", "front to back",
              f"chin {r(P['chin_h'])} vertical, face to the top at y {r(self.run)}, flat top {r(self.D - self.run)}; square cuts; "
              f"outer edges rounded r{re} (the top-front corner r{rt}); the left one: a notch inside its bottom edge for the ESP32's port end",
-             f"{len(self.side_screws())} csk screws each into the panel edges"),
+             f"{len(self.side_screws())} csk screws each into the panel edges (4 x 45; the chin's 4 x 30)"),
             ("Chin", 1, P["chin_t"], f"{r(self.inner_w)} x {r(P['chin_h'])}", "vertical",
-             "square; switch hole counterbored inside; pot pockets inside (Forstner 32 and 18, or chisel)",
-             "2 M4 inserts in the bottom edge (the base screws); no side screws, the face's foot sits on it"),
+             f"square; the {P['switch_hole']} switch hole from the front first, then its {P['switch_cbore']} counterbore from inside (the ring between them is "
+             f"{r((P['switch_cbore'] - P['switch_hole']) / 2)} wide, {P['chin_t'] - P['switch_cbore_depth']} thick: clamp the chin on a backing board); "
+             "pot pockets inside (a 35 mm Forstner hole for the PCB, 18 for the body, or chisel)",
+             f"1 screw per side (4 x 30, {P['chin_screw_len']} mm into its ends, 2 mm short of the pockets); 2 M4 inserts in the bottom edge (M4 x 25 from the base); the face's foot sits on it"),
             ("Face", 1, P["face_t"], f"{r(self.inner_w)} x {r(self.face_board_back)} (the back face; {r(self.face_board_front)} on the front)", "along the slope",
              f"both ends bevelled {r(P['face_angle'])} deg the same way (a parallelogram: the foot stands on the chin, the top end tucks under the top panel), "
              f"the inner foot tip planed off flush with the chin's back; window {P['window_w']} x {P['window_h']}; "
              f"a dado across the inside, {r(P['display_pcb_h'] + 2 * P['face_pocket_margin_u'])} wide, {P['face_pocket_depth']} deep, for the display",
-             "sides (2 screws each, above and below the dado); the display from inside by 4 wood screws into the dado floor"),
+             f"sides (2 screws each, above and below the dado); the display from inside by 4 wood screws 2.9 x 9.5 on {P['display_spacer']} mm spacers into the dado floor"),
             ("Top", 1, P["top_t"], f"{r(self.inner_w)} x {r(self.D - self.top_front_under)} (the underside; {r(self.D - self.top_y0)} on top)", "front to back",
              f"front edge bevelled {r(P['face_angle'])} deg, continuing the face's slope; no holes; front-top edge rounded r{rt}, back edge r{re}", "sides"),
             ("Back", 1, P["back_t"], f"{r(self.inner_w)} x {r(self.H - P['top_t'])}", "vertical",
@@ -198,7 +213,7 @@ class Geom:
              f"2 wood screws 3 x 20 from inside into the side ({P['cleat_screw_pilot']} mm pilots {P['cleat_screw_pilot_depth']} deep, from inside)"),
             ("Base", 1, P["base_t"], f"{r(P['base_w'])} x {r(P['lip'] + self.D)}", "left to right",
              f"square; clamp lip in front; top edges rounded r{rb} except the top-back edge (flush with the back panel), bottom edges r{re}",
-             "4 M4 into the chin and back; 4 inserts for the ear feet; 4 wood screws 2.9 x 13 for the ESP32's perfboard (2 mm pilots marked through its holes on assembly, not in the model)"),
+             f"4 M4 x 25 csk into the chin and back inserts; 4 inserts for the ear feet; 4 pilots {P['esp_board_pilot']} x {P['esp_board_pilot_depth']} for the ESP32's perfboard (wood screws 2.9 x 9.5)"),
             ("Ear plate", 2, P["ear_t"], f"{P['ear_w']} x {ear_plate_h}", "vertical", f"square; free edges rounded r{re}",
              "2 screws up from the foot into M4 inserts (end grain); speaker by its grommets"),
             ("Ear foot", 2, P["ear_t"], f"{P['ear_w']} x {P['ear_foot_d']}", "front to back", f"square; top edges rounded r{re}",

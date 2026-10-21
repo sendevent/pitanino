@@ -146,6 +146,8 @@ for side, nm in ((-1, "left"), (1, "right")):
 
 # Base with the clamp lip in front; screws up into the shell, inserts for the ear feet
 base = box(-P["base_w"] / 2, P["base_w"] / 2, -P["lip"], g.D, -P["base_t"], 0)
+for x, y in g.esp_board_holes():               # pilots for the ESP32's perfboard
+    base = base.cut(cyl(P["esp_board_pilot"], P["esp_board_pilot_depth"] + 0.01, (x, y, -P["esp_board_pilot_depth"]), Z))
 for x, y in g.base_screws():
     base = base.cut(cyl(P["base_screw_d"], P["base_t"] + 2, (x, y, -P["base_t"] - 1), Z))
 for x, y in g.ear_inserts():
@@ -253,6 +255,10 @@ for x, u in g.display_screws():                  # its 4 corner holes, over the 
     py, pz = g.fp(u, n0 + gt - 1)
     pcb = pcb.cut(cyl(P["display_hole_d"], pt + 2, (x, py, pz), FACE_IN))
 ref["Display_pcb"] = pcb
+# 2 mm spacers under the PCB's corners (the glass stands that much proud of it)
+for i, (x, u) in enumerate(g.display_screws()):
+    py, pz = g.fp(u, n0)
+    ref[f"Display_spacer_{i + 1}"] = cyl(6, P["display_spacer"], (x, py, pz), FACE_IN)
 # The SD card socket on the PCB's back, at the SD end
 ref["Display_back"] = face_box(dx - P["display_pcb_w"] / 2 + 1, dx - P["display_pcb_w"] / 2 + 13, mid - 13, mid + 13,
                                n0 + gt + pt, n0 + gt + pt + P["display_depth_behind"])
@@ -263,11 +269,17 @@ ref["Display_carrier"] = face_box(car_x1 - P["display_carrier_w"], car_x1, mid -
                                   mid + P["display_carrier_d"] / 2, n0 + gt + pt + P["display_carrier_gap"],
                                   n0 + gt + pt + P["display_carrier_gap"] + 1.6)
 
-# The ESP32 as one body: the PCB with the module on it, the pins below, both USB-C ports at
-# its end (the port end sits in the left side's notch)
+# The ESP32 as one body: the PCB with the module on it, the pin headers below (soldered
+# through its perfboard, which is screwed to the base), both USB-C ports at its end (the
+# port end sits in the left side's notch, past the perfboard's end)
 ex, ey, ez = P["esp_x0"], P["esp_y0"], P["esp_z0"]
+bx, by, bw, bd = P["esp_board_x0"], P["esp_board_y0"], P["esp_board_w"], P["esp_board_d"]
+board = box(bx, bx + bw, by, by + bd, ez, ez + 1.6)
+for x, y in g.esp_board_holes():
+    board = board.cut(cyl(P["esp_board_hole_d"], 4, (x, y, ez - 1), Z))
+ref["ESP32_board"] = board
 esp = box(ex, ex + P["esp_w"], ey, ey + P["esp_d"], ez + P["esp_pins_h"], ez + P["esp_h"])
-esp = esp.fuse(box(ex + 2, ex + P["esp_w"] - 2, ey, ey + P["esp_d"], ez, ez + P["esp_pins_h"]))
+esp = esp.fuse(box(ex + 2, ex + P["esp_w"] - 2, ey, ey + P["esp_d"], ez + 1.6, ez + P["esp_pins_h"]))
 for dy in (7, 18.5):
     esp = esp.fuse(box(ex - 1.5, ex + 7, ey + dy - 4.5, ey + dy + 4.5, ez + P["esp_pins_h"] + 1.6, ez + P["esp_pins_h"] + 1.6 + 3.3))
 ref["ESP32"] = esp.removeSplitter()
@@ -320,7 +332,8 @@ problems = []
 names = list(wood) + list(ref)
 shapes = {**wood, **ref}
 # Parts of one assembly may touch or nest; anything else must not overlap
-ASSEMBLIES = [{"Display_glass", "Display_pcb", "Display_back", "Display_carrier"}, {"Amp", "Amp_block_1", "Amp_block_2", "Amp_wires", "Amp_bridges"},
+ASSEMBLIES = [{"Display_glass", "Display_pcb", "Display_back", "Display_carrier", "Display_spacer_1", "Display_spacer_2", "Display_spacer_3", "Display_spacer_4"},
+              {"Amp", "Amp_block_1", "Amp_block_2", "Amp_wires", "Amp_bridges"}, {"ESP32", "ESP32_board"},
               {"Pot", "Pot_pcb", "Pot_pins", "Pot_shaft", "Knob"},
               {"Switch_body", "Switch_pins", "Switch_bezel", "Switch_rocker", "Switch_clip_l", "Switch_clip_r"},
               ]

@@ -145,7 +145,10 @@ def chin():
     s.note(f"Switch (round rocker, {P['switch_bezel']} mm bezel): {P['switch_hole']} mm through; from INSIDE a {P['switch_cbore']} mm "
            f"counterbore {P['switch_cbore_depth']} deep (leaves {P['chin_t'] - P['switch_cbore_depth']} mm for its snap-in clips).")
     s.note(f"Shaft centre {r1(cx(P['knob_x']))} from the left edge, {P['knob_z']} up; switch {r1(cx(P['switch_x']))}, {P['switch_z']} up.")
-    s.note(f"The pot pockets with Forstner bits: a 32 mm hole {P['pot_pcb_pocket_depth']} deep for the PCB and an 18 mm hole "
+    s.note(f"Drill the {P['switch_hole']} switch hole first, from the front, then the {P['switch_cbore']} counterbore from inside with the chin "
+           f"clamped flat on a backing board: the ring between them is only {r1((P['switch_cbore'] - P['switch_hole']) / 2)} wide and "
+           f"{P['chin_t'] - P['switch_cbore_depth']} thick. (If the switch's clips take a 4 mm panel, make the counterbore 14 deep.)")
+    s.note(f"The pot pockets with Forstner bits: a 35 mm hole {P['pot_pcb_pocket_depth']} deep for the PCB (its 21 x 24 does not fit a 32) and an 18 mm hole "
            f"{P['pot_pcb_pocket_depth'] + P['pot_body_h']} deep for the body do the same job as the rectangles.")
     s.save("chin.svg")
 
@@ -166,8 +169,9 @@ def face():
            f"It is cut to the glass ({P['display_glass_w']} x {P['display_glass_h']}), overlapping it 2 mm at the sides and 1 mm top "
            "and bottom, so whatever is lit inside the glass shows; the glass's own dark border frames the picture.")
     s.note(f"The 4 small holes are {P['display_screw_pilot']} mm pilots {P['display_screw_pilot_depth']} deep drilled from INSIDE "
-           "into the dado's floor (NOT through): 4 wood screws 2.9 x 13 with washers hold the display from inside through its "
-           "corner holes; the header-side pair passes the carrier's corner holes as well. Nothing shows on the front.")
+           f"into the dado's floor (NOT through: use a depth stop, the floor is {P['face_t'] - P['face_pocket_depth']} mm). 4 wood screws 2.9 x 9.5 on "
+           f"{P['display_spacer']} mm spacers hold the display from inside through its corner holes (the glass stands {P['display_glass_t']} mm proud of the "
+           "PCB, the spacers fill that under the corners); the header-side pair passes the carrier's corner holes as well. Nothing shows on the front.")
     s.note(f"Dado right across the INSIDE (green, dashed, seen through the wood): {r1(2 * ph2)} wide from {r1(mid - ph2)} to "
            f"{r1(mid + ph2)} up from the foot, {P['face_pocket_depth']} deep, leaving {P['face_t'] - P['face_pocket_depth']} mm at the "
            "window; the display lies in it, glass towards the window. Its open ends hide under the sides.")
@@ -225,6 +229,10 @@ def base():
     ex, ey = P["esp_x0"], P["esp_y0"]
     s.rect(X(ex), Yb(ey), X(ex + P["esp_w"]), Yb(ey + P["esp_d"]), dash="1 1", sw=0.2, stroke="#3c8d5a")
     s.text(X(ex + P["esp_w"] / 2), Yb(ey + P["esp_d"] / 2), "ESP32 (USB-C at the left wall)", anchor="middle", size=2.0, color="#3c8d5a")
+    bx, by = P["esp_board_x0"], P["esp_board_y0"]
+    s.rect(X(bx), Yb(by), X(bx + P["esp_board_w"]), Yb(by + P["esp_board_d"]), dash="1 1", sw=0.25, stroke="#3c8d5a")
+    for x, y in g.esp_board_holes():
+        s.hole(X(x), Yb(y), P["esp_board_pilot"])
     for x, y in g.base_screws():
         s.hole(X(x), Yb(y), P["base_screw_d"], csk=9)
     for x, y in g.ear_inserts():
@@ -234,8 +242,9 @@ def base():
         s.rect(X(xa), Yb(y0), X(xb), Yb(y1), dash="1.5 1", sw=0.2, stroke=NOTE)
     s.text(X(0), 4, f"clamp lip {P['lip']}", anchor="middle", color=NOTE)
     s.note(f"Box screws: {P['base_screw_d']} mm countersunk from below, M4 into the chin and back inserts.")
-    s.note(f"Ear feet: M4 inserts {P['insert_d']} x {P['insert_len']} from above. Green dashed: where the ESP32 goes, on a perfboard "
-           "screwed down by 4 wood screws: mark their 2 mm pilots through the perfboard's holes on assembly (not drawn here).")
+    s.note(f"Ear feet: M4 inserts {P['insert_d']} x {P['insert_len']} from above. Green dashed: the ESP32 and, under it, its perfboard "
+           f"({P['esp_board_w']} x {P['esp_board_d']}, {-P['esp_board_x0'] - g.xi:.0f} mm clear of the left side so it stays out of the notch); the 4 small holes are "
+           f"{P['esp_board_pilot']} mm pilots {P['esp_board_pilot_depth']} deep for its 2.9 x 9.5 screws (3 along its back edge, 1 at its free end, all outside the ESP32's outline).")
     s.save("base.svg")
 
 

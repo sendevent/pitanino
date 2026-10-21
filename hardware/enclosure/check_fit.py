@@ -22,7 +22,8 @@ IGNORE = ("Speaker_", "Ear_")
 wood = [n for n in wood if not n.startswith(IGNORE)]
 ref = [n for n in ref if not n.startswith(IGNORE)]
 # parts that are one thing (touching or nested by design)
-ASM = [{"Display_glass", "Display_pcb", "Display_back", "Display_carrier"}, {"Amp", "Amp_block_1", "Amp_block_2", "Amp_wires", "Amp_bridges"},
+ASM = [{"Display_glass", "Display_pcb", "Display_back", "Display_carrier", "Display_spacer_1", "Display_spacer_2", "Display_spacer_3", "Display_spacer_4"},
+       {"Amp", "Amp_block_1", "Amp_block_2", "Amp_wires", "Amp_bridges"}, {"ESP32", "ESP32_board"},
        {"Pot", "Pot_pcb", "Pot_pins", "Pot_shaft", "Knob"},
        {"Switch_body", "Switch_pins", "Switch_bezel", "Switch_rocker", "Switch_clip_l", "Switch_clip_r"}]
 # pairs that touch by design (a part sitting on or in its wood)
@@ -30,7 +31,8 @@ SEATED = {("Display_glass", "Face"), ("Display_pcb", "Face"), ("Display_carrier"
           ("Pot_pcb", "Chin"), ("Pot", "Chin"), ("Pot_shaft", "Chin"), ("Knob", "Chin"), ("Pot_pins", "Chin"),
           ("Switch_body", "Chin"), ("Switch_bezel", "Chin"), ("Switch_clip_l", "Chin"), ("Switch_clip_r", "Chin"), ("Switch_pins", "Chin"),
           ("Amp", "Back"), ("Amp_block_1", "Back"), ("Amp_block_2", "Back"), ("Amp_bridges", "Back"), ("Amp", "Cleat_left"), ("Amp", "Cleat_right"),
-          ("ESP32", "Base"), ("ESP32", "Side_left"), ("Adapter_lead", "Back"), ("Amp_wires", "Cleat_left"), ("Amp_wires", "Cleat_right")}
+          ("ESP32", "Base"), ("ESP32", "Side_left"), ("ESP32_board", "Base"),
+          ("Display_spacer_1", "Face"), ("Display_spacer_2", "Face"), ("Display_spacer_3", "Face"), ("Display_spacer_4", "Face"), ("Adapter_lead", "Back"), ("Amp_wires", "Cleat_left"), ("Amp_wires", "Cleat_right")}
 
 
 def same_asm(a, b):
@@ -70,14 +72,16 @@ def seg_dist(p, a, b):
 edges = list(zip(prof, prof[1:] + prof[:1]))
 outl = [min(seg_dist(p, a, b) for a, b in edges if not (a[1] == 0 and b[1] == 0)) for p in scr]   # not the bottom edge (on the base)
 lines.append("distance from the outline: " + ", ".join(f"{d:.1f}" for d in outl))
-# each screw's threaded part (4 mm, 27 mm into the panel edge from the side's inner face) must
+# each screw's threaded part (4 mm, 27 mm into the panel edge from the side's inner face, the
+# chin's 12) must
 # lie entirely in one panel's wood: not in a dado, a pocket, a mitre face or the air
 import Part  # noqa: E402
-full = math.pi * 2 * 2 * 27
 inwood = []
 for y, z in scr:
+    L = g.side_screw_len(y, z)
+    full = math.pi * 2 * 2 * L
     for x0, dx in ((-g.xi, 1), (g.xi, -1)):
-        c = Part.makeCylinder(2, 27, App.Vector(x0, y, z), App.Vector(dx, 0, 0))
+        c = Part.makeCylinder(2, L, App.Vector(x0, y, z), App.Vector(dx, 0, 0))
         best = max(((c.common(shapes[n]).Volume / full, n) for n in ("Chin", "Face", "Top", "Back")), key=lambda t: t[0])
         inwood.append((best[0], best[1], y, z))
 lines.append("in the wood: " + ", ".join(f"({y:.1f}, {z:.1f}) {n} {v * 100:.0f}%" for v, n, y, z in inwood[::2]))
