@@ -22,10 +22,11 @@ The design rules:
   the board through plugs.
 - **What holds what:** each side carries 5 screws into panel edges: 2 into the face (above
   and below the display dado), 1 into the top, 2 into the back. Nothing is screwed panel to
-  panel: the face's foot and the chin meet in a mitre, the top's bevelled front lies on the
-  face's back and its back end rests on the back panel's top edge, so once the sides are
-  on, the face and the top are trapped and cannot pivot. The chin and the back also stand
-  on the base's 4 M4 screws. `check_fit.py` verifies every side screw lies entirely in its
+  panel: the face's bevelled foot stands on the chin's top, the top's square front edge
+  meets the face's planed top strip along the seam and its back end rests on the back
+  panel's top edge. Behind the seam, between the top's vertical front and the face's sloped
+  back, is a hidden triangular void, 9 mm wide at the bottom and 18 tall; it is the price of
+  a square top. The chin and the back also stand on the base's 4 M4 screws. `check_fit.py` verifies every side screw lies entirely in its
   panel's wood.
 - **What shows outside besides the wood:** the screen in its window, the knob, the rocker switch, the brass screws along both sides, the USB-C slot on
   the left, and on the back the terminals' window and the grommet.
@@ -66,10 +67,9 @@ overlap.
 
 ## Cut list (current values)
 
-See `out/cutlist.md`: every part is 18 mm; the base is 300 × 117. Three angled cuts at two saw
-settings: the chin's top edge and the face's foot at 13.3° (a mitre: their inner corners meet,
-so the inside is flush), and the top's front edge at 26.6° (it lies on the face's back). The
-grain direction per part is in the list.
+See `out/cutlist.md`: every part is 18 mm; the base is 300 × 117. The only angled cut is
+the face's foot (26.6°); the chin and the top are plain square boards. The grain direction
+per part is in the list.
 
 ## Measured (2026-10-20, from the ruler photos) and still to check
 
@@ -96,8 +96,8 @@ Still to measure directly:
 
 ## Assembly (no glue)
 
-1. Cut all parts square, with the grain as the cut list says. Bevel the chin's top edge and
-   the face's foot at 13.3° (one setting), and the top's front edge at 26.6°. Tape on the templates and drill every hole flat: window, slot, grommet hole, the
+1. Cut all parts square, with the grain as the cut list says. Bevel the face's foot at
+   26.6°. Tape on the templates and drill every hole flat: window, slot, grommet hole, the
    shaft hole, the countersinks. Two dadoes right across the inside faces (router, or
    several saw kerfs and a chisel): the display's in the face, the amp strip's in the back;
    their open ends hide under the sides. Four 2 mm pilots in the display dado's floor. The notch in the left side's bottom edge the same
