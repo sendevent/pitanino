@@ -146,8 +146,8 @@ def chin():
            f"counterbore {P['switch_cbore_depth']} deep (leaves {P['chin_t'] - P['switch_cbore_depth']} mm for its snap-in clips).")
     s.note(f"Shaft centre {r1(cx(P['knob_x']))} from the left edge, {P['knob_z']} up; switch {r1(cx(P['switch_x']))}, {P['switch_z']} up.")
     s.line(0, g.chin_h_back, w, g.chin_h_back, dash="1 1", sw=0.25, stroke="#7a5a30")
-    s.note(f"Top edge bevelled {r1(P['face_angle'])} deg, sloping down to the back (the brown dashed line is where the bevel meets "
-           f"the inside face, {r1(g.chin_h_back)} up): the face's foot sits on it.")
+    s.note(f"Top edge bevelled {r1(P['face_angle'] / 2)} deg, sloping down to the back (the brown dashed line is where the bevel meets "
+           f"the inside face, {r1(g.chin_h_back)} up): the mitre with the face's foot, cut at the same setting.")
     s.note(f"The pot pockets with Forstner bits: a 32 mm hole {P['pot_pcb_pocket_depth']} deep for the PCB and an 18 mm hole "
            f"{P['pot_pcb_pocket_depth'] + P['pot_body_h']} deep for the body do the same job as the rectangles.")
     s.save("chin.svg")
@@ -174,7 +174,7 @@ def face():
     s.note(f"Dado right across the INSIDE (green, dashed, seen through the wood): {r1(2 * ph2)} wide from {r1(mid - ph2)} to "
            f"{r1(mid + ph2)} up from the foot, {P['face_pocket_depth']} deep, leaving {P['face_t'] - P['face_pocket_depth']} mm at the "
            "window; the display lies in it, glass towards the window. Its open ends hide under the sides.")
-    s.note(f"Foot: {r1(P['face_angle'])} deg bevel so it sits flat on the chin. Top: square, planed flush with the top panel.")
+    s.note(f"Foot: {r1(P['face_angle'] / 2)} deg bevel, the mitre with the chin's top (same saw setting). Top: square, planed flush with the top panel.")
     s.save("face.svg")
 
 

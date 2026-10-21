@@ -26,6 +26,7 @@ class Geom:
         a = math.radians(P["face_angle"])
         self.sin, self.cos = math.sin(a), math.cos(a)
         self.tan = math.tan(a)
+        self.tan_half = math.tan(a / 2)              # the chin/face mitre: each cut at half the face angle
         self.W, self.D, self.H = P["body_w"], P["body_d"], P["body_h"]
         self.inner_w = self.W - 2 * P["side_t"]
         self.xi = self.inner_w / 2                      # inner faces of the sides at +-xi
@@ -34,7 +35,7 @@ class Geom:
         self.face_dy = P["face_t"] / self.cos           # face thickness measured horizontally
         self.top_y0 = self.run + self.face_dy            # the top's front edge on the top surface
         self.top_y0_under = self.top_y0 - P["top_t"] * self.tan  # and on its underside: its front is bevelled onto the face's back
-        self.chin_h_back = P["chin_h"] - P["chin_t"] * self.tan  # the chin's top is bevelled square to the face
+        self.chin_h_back = P["chin_h"] - P["chin_t"] * self.tan_half  # the chin's top: the mitre with the face's foot
 
     # A point on the face: u along the slope from the outer foot, n into the box
     def fp(self, u, n=0.0):
@@ -51,8 +52,9 @@ class Geom:
 
     def face_profile(self):
         P = self.p
-        # the foot square to the slope (it sits on the chin's bevel), the top planed flush
-        return [(0, P["chin_h"]), self.fp(0, P["face_t"]), (self.face_dy + self.run, self.H), (self.run, self.H)]
+        # the foot mitred onto the chin (both cut at half the face angle, so their inner corners
+        # meet and the inside is flush), the top planed flush
+        return [(0, P["chin_h"]), (P["chin_t"], self.chin_h_back), (self.face_dy + self.run, self.H), (self.run, self.H)]
 
     def top_profile(self):
         P = self.p
@@ -72,7 +74,8 @@ class Geom:
         o = 1.0
         # the face: in the full-thickness bands above the foot and below the top, outside the
         # display dado
-        s = [self.fp(u, P["face_t"] / 2 + o) for u in (4.0, self.face_len - 6.2)]
+        # the lower one 7 up: clear of the mitre foot (4.5 mm of wood) and of the dado above it
+        s = [self.fp(u, P["face_t"] / 2 + o) for u in (7.0, self.face_len - 6.2)]
         top_len = self.D - self.top_y0
         s += [(self.top_y0 + top_len * 0.5, self.H - P["top_t"] / 2 - o)]      # the top: one, in the middle
         bh = self.H - P["top_t"]
@@ -157,10 +160,10 @@ class Geom:
              f"outer edges rounded r{re} (the top-front corner r{rt}); the left one: a notch inside its bottom edge for the ESP32's port end",
              f"{len(self.side_screws())} csk screws each into the panel edges"),
             ("Chin", 1, P["chin_t"], f"{r(self.inner_w)} x {r(P['chin_h'])} (the front; the back {r(self.chin_h_back)})", "vertical",
-             f"top edge bevelled {r(P['face_angle'])} deg, the face's foot sits on it; switch hole counterbored inside; pot pockets inside (Forstner 32 and 18, or chisel)",
+             f"top edge bevelled {r(P['face_angle'] / 2)} deg (the mitre with the face's foot); switch hole counterbored inside; pot pockets inside (Forstner 32 and 18, or chisel)",
              "2 M4 inserts in the bottom edge (the base screws); no side screws, the face's foot sits on it"),
             ("Face", 1, P["face_t"], f"{r(self.inner_w)} x {r(self.face_len)}", "along the slope",
-             f"square at both ends (the foot on the chin's bevel; the top planed flush after assembly); window {P['window_w']} x {P['window_h']}; "
+             f"foot bevelled {r(P['face_angle'] / 2)} deg (the mitre with the chin, same setting); top square, planed flush after assembly; window {P['window_w']} x {P['window_h']}; "
              f"a dado across the inside, {r(P['display_pcb_h'] + 2 * P['face_pocket_margin_u'])} wide, {P['face_pocket_depth']} deep, for the display",
              "sides (2 screws each, above and below the dado); the display from inside by 4 wood screws into the dado floor"),
             ("Top", 1, P["top_t"], f"{r(self.inner_w)} x {r(self.D - self.top_y0_under)} (the underside; {r(self.D - self.top_y0)} on top)", "front to back",

@@ -59,10 +59,10 @@ overlap.
 
 ## Cut list (current values)
 
-See `out/cutlist.md`: every part is 18 mm; the base is 300 × 117. Two angled cuts, both at
-the same 26.6° setting: the chin's top edge (the face's foot sits on it) and the top's front
-edge (it lies on the face's back). The face itself is square at both ends. The grain
-direction per part is in the list.
+See `out/cutlist.md`: every part is 18 mm; the base is 300 × 117. Three angled cuts at two saw
+settings: the chin's top edge and the face's foot at 13.3° (a mitre: their inner corners meet,
+so the inside is flush), and the top's front edge at 26.6° (it lies on the face's back). The
+grain direction per part is in the list.
 
 ## Measured (2026-10-20, from the ruler photos) and still to check
 
@@ -90,7 +90,7 @@ Still to measure directly:
 ## Assembly (no glue)
 
 1. Cut all parts square, with the grain as the cut list says. Bevel the chin's top edge and
-   the top's front edge at 26.6°, one saw setting. Tape on the templates and drill every hole flat: window, slot, grommet hole, the
+   the face's foot at 13.3° (one setting), and the top's front edge at 26.6°. Tape on the templates and drill every hole flat: window, slot, grommet hole, the
    shaft hole, the countersinks. Two dadoes right across the inside faces (router, or
    several saw kerfs and a chisel): the display's in the face, the amp strip's in the back;
    their open ends hide under the sides. Four 2 mm pilots in the display dado's floor. The notch in the left side's bottom edge the same
