@@ -17,6 +17,8 @@
 static status_bar_t s_bar;
 static lv_obj_t *s_week;
 static lv_obj_t *s_gear, *s_tile[6], *s_song_row;     // for up/down: 2x2 tiles, Beetles and the course below
+static lv_obj_t *s_bar_items[4];                      // the bar's focusable items, left to right
+static int s_bar_n;
 static int s_week_shown;
 
 typedef struct {
@@ -152,6 +154,8 @@ static void create(lv_obj_t *scr)
 
     // The bar's instrument, settings and Wi-Fi are buttons here (arrows: up from the tiles)
     status_bar_make_buttons(&s_bar);
+    s_bar_n = 0;
+    s_bar_items[s_bar_n++] = s_bar.kbd;
     // Who's playing (a player named): their initial in a disc, then the gear
     if (library_profile_count() > 0) {
         char initial[5];
@@ -166,9 +170,12 @@ static void create(lv_obj_t *scr)
         lv_obj_set_style_pad_top(who, 2, 0);
         theme_set_text(who, initial);
         status_bar_focusable(who);
+        s_bar_items[s_bar_n++] = who;
     }
     s_gear = status_bar_add_icon(&s_bar, LV_SYMBOL_SETTINGS, COL_DIM, settings_clicked);
     status_bar_focusable(s_gear);
+    s_bar_items[s_bar_n++] = s_gear;
+    s_bar_items[s_bar_n++] = s_bar.wifi;
     // The bar's focus order as it looks: instrument, settings, Wi-Fi
     lv_group_t *g = lv_group_get_default();
     if (g) {
@@ -314,17 +321,27 @@ static void frame(uint32_t now)
     }
 }
 
-// Up and down move through the tiles as they look (2 x 2), not along the focus order
+// Up and down move through the tiles as they look (2 x 2), not along the focus order; on the
+// status bar, left and right walk its items (left is not "back" there) and up stays
 static bool key(uint32_t k)
 {
-    if (k != LV_KEY_UP && k != LV_KEY_DOWN) return false;
     lv_obj_t *f = lv_group_get_focused(lv_group_get_default());
+    int b = -1;
+    for (int t = 0; t < s_bar_n; t++) {
+        if (s_bar_items[t] == f) b = t;
+    }
+    if (b >= 0 && (k == LV_KEY_LEFT || k == LV_KEY_RIGHT || k == LV_KEY_UP)) {
+        int to = k == LV_KEY_LEFT ? b - 1 : k == LV_KEY_RIGHT ? b + 1 : b;
+        if (to >= 0 && to < s_bar_n && to != b) lv_group_focus_obj(s_bar_items[to]);
+        return true;
+    }
+    if (k != LV_KEY_UP && k != LV_KEY_DOWN) return false;
     int i = -1;
     for (int t = 0; t < 6; t++) {
         if (s_tile[t] == f) i = t;
     }
     lv_obj_t *to = NULL;
-    bool on_bar = f == s_bar.kbd || f == s_gear || f == s_bar.wifi;
+    bool on_bar = b >= 0;
     if (i >= 0) to = k == LV_KEY_UP ? (i >= 2 ? s_tile[i - 2] : s_bar.kbd) : (i < 4 ? s_tile[i + 2] : s_song_row);
     else if (on_bar && k == LV_KEY_DOWN) to = s_tile[0];
     else if (f == s_song_row && k == LV_KEY_UP) to = s_tile[4];
