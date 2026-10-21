@@ -103,7 +103,7 @@ DISP_SILK = {"SDI": "SDI(MOSI)", "SDO": "SDO(MISO)"}
 def silk(name):
     """Endpoint -> board_PIN as printed on the boards (the tape flag text)."""
     fixed = {"S5V": "SPLICE_5V", "SGND": "SPLICE_GND", "RAIL5V": "STRIP_5V", "RAILGND": "STRIP_GND",
-             "SW1": "SWITCH", "SW2": "SWITCH", "ADP+": "ADAPTER_+", "ADP-": "ADAPTER_-",
+             "SW1": "SWITCH_1", "SW2": "SWITCH_2", "ADP+": "ADAPTER_+", "ADP-": "ADAPTER_-",
              "AMPL+": "AMPL_+", "AMPL-": "AMPL_-", "AMPR+": "AMPR_+", "AMPR-": "AMPR_-",
              "SPKL+": "SPKL_+", "SPKL-": "SPKL_-", "SPKR+": "SPKR_+", "SPKR-": "SPKR_-"}
     if name in fixed:
@@ -442,7 +442,7 @@ def flags_html(m):
  .sheet {{ display: flex; flex-wrap: wrap; gap: 1.2mm; align-content: flex-start; }}
  .flag {{ display: inline-flex; align-items: center; height: 6mm; border: 0.2mm dashed #999; padding: 0 1.2mm;
           font: 600 5.5pt/1.15 ui-monospace, "DejaVu Sans Mono", monospace; white-space: nowrap; break-inside: avoid; }}
- .flag span {{ display: block; width: {cw}ch; }}
+ .flag span {{ display: block; width: {cw}ch; padding-top: 0.45mm; }}  /* the font's descent: centre the glyphs, not the line boxes */
  .flag i {{ display: block; width: 0; height: 6mm; margin: 0 2mm; border-left: 0.3mm dotted #444; }}
  .flag b {{ color: #000; }}
 </style></head><body>
