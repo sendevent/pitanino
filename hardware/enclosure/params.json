@@ -127,5 +127,9 @@
   "pot_body_pocket_w": 14,
   "pot_body_pocket_h": 12,
   "display_hole_d": 4,
-  "chin_inner_chamfer": 4
+  "chin_inner_chamfer": 4,
+  "pot_hole_d": 3,
+  "cleat_screw_d": 3,
+  "cleat_screw_pilot": 2.5,
+  "cleat_screw_pilot_depth": 10
 }

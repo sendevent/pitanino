@@ -101,6 +101,15 @@ class Geom:
         hx, hy = P["display_hole_pitch_x"] / 2, P["display_hole_pitch_y"] / 2
         return [(P["display_dx"] + sx * hx, mid + sy * hy) for sx in (-1, 1) for sy in (-1, 1)]
 
+    # ---- the cleats under the amp strip's ends
+    def cleat_screws(self):
+        """(y, z) of the 2 screws through each cleat into its side, from inside: centred in the
+        cleat's depth, 5 and 15 below its top."""
+        P = self.p
+        y = self.D - P["back_t"] - P["cleat_d"] / 2
+        z1 = P["amp_board_z"] - P["amp_wire_gap"]
+        return [(y, z1 - 5), (y, z1 - 15)]
+
     # ---- the base
     def base_screws(self):
         P = self.p
@@ -155,10 +164,11 @@ class Geom:
              f"square; 6 mm inlet for the adapter lead; a dado across the inside, {P['amp_pocket_depth']} deep, for the amp strip; the speaker terminals' window",
              "sides; 2 M4 inserts in the bottom edge"),
             ("Cleat", 2, P["cleat_w"], f"{P['cleat_d']} x {P['cleat_h']} (offcuts)", "any",
-             "square; the amp strip's ends rest on them on foam pads", "2 screws from inside into each side"),
+             f"square; {P['cleat_screw_d']} mm holes for its 2 screws; the amp strip's ends rest on them on foam pads",
+             f"2 wood screws 3 x 20 from inside into the side ({P['cleat_screw_pilot']} mm pilots {P['cleat_screw_pilot_depth']} deep, from inside)"),
             ("Base", 1, P["base_t"], f"{r(P['base_w'])} x {r(P['lip'] + self.D)}", "left to right",
              f"square; clamp lip in front; top edges rounded r{rb} except the top-back edge (flush with the back panel), bottom edges r{re}",
-             "4 M4 into the chin and back; 4 inserts for the ear feet"),
+             "4 M4 into the chin and back; 4 inserts for the ear feet; 4 wood screws 2.9 x 13 for the ESP32's perfboard (2 mm pilots marked through its holes on assembly, not in the model)"),
             ("Ear plate", 2, P["ear_t"], f"{P['ear_w']} x {ear_plate_h}", "vertical", f"square; free edges rounded r{re}",
              "2 screws up from the foot into M4 inserts (end grain); speaker by its grommets"),
             ("Ear foot", 2, P["ear_t"], f"{P['ear_w']} x {P['ear_foot_d']}", "front to back", f"square; top edges rounded r{re}",

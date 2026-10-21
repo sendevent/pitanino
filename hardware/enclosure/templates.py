@@ -103,8 +103,11 @@ def side(left):
     az0 = P["amp_board_z"] - P["amp_wire_gap"]
     cy1 = g.D - P["back_t"]
     s.rect(m(cy1), az0 - P["cleat_h"], m(cy1 - P["cleat_d"]), az0, dash="1 1", sw=0.25, stroke="#7a5a30")
+    for y, z in g.cleat_screws():
+        s.hole(m(y), z, P["cleat_screw_pilot"])
     s.note(f"Cleat (brown, dashed, on the inside): {P['cleat_d']} x {P['cleat_h']} x {P['cleat_w']}, its top {az0} up, against the back "
-           "panel; 2 screws from inside. The amp strip's end rests on it.")
+           f"panel; its 2 screws from inside: the two {P['cleat_screw_pilot']} mm pilots in it are {P['cleat_screw_pilot_depth']} deep from the INSIDE, "
+           "not through. The amp strip's end rests on it.")
     s.text(m(0), -5, "FRONT", anchor="middle", color=NOTE)
     s.note(f"Holes: {P['side_screw_d']} mm, countersunk; {P['side_screw_pilot']} mm pilots into the panel edges, always. "
            f"Outer edges rounded r{P['edge_r']} (the top-front corner r{P['edge_r_top']}); the bottom edge stays square. Brass screws.")
@@ -224,8 +227,8 @@ def base():
         s.rect(X(xa), Yb(y0), X(xb), Yb(y1), dash="1.5 1", sw=0.2, stroke=NOTE)
     s.text(X(0), 4, f"clamp lip {P['lip']}", anchor="middle", color=NOTE)
     s.note(f"Box screws: {P['base_screw_d']} mm countersunk from below, M4 into the chin and back inserts.")
-    s.note(f"Ear feet: M4 inserts {P['insert_d']} x {P['insert_len']} from above. Green dashed: where the ESP32 and the amp "
-           "board go (on foam tape, between small cleats); no holes to drill for them.")
+    s.note(f"Ear feet: M4 inserts {P['insert_d']} x {P['insert_len']} from above. Green dashed: where the ESP32 goes, on a perfboard "
+           "screwed down by 4 wood screws: mark their 2 mm pilots through the perfboard's holes on assembly (not drawn here).")
     s.save("base.svg")
 
 

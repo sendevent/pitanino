@@ -66,6 +66,11 @@ for name, x0, x1 in (("Side_left", -g.W / 2, -xi), ("Side_right", xi, g.W / 2)):
         s = s.cut(box(x1 - P["esp_pocket_depth"], x1 + 1, ey0 - 1, ey0 + ed + 1, -1, P["esp_h"] + 1))
         (y0, y1), z0 = g.usb_slot(), P["usb_slot_z0"]
         s = s.cut(box(x0 - 1, x1 + 1, y0, y1, z0, z0 + P["usb_slot_h"]))
+    # pilots from the inside face for the cleat's 2 screws (blind: nothing shows outside)
+    inner = x1 if name == "Side_left" else x0
+    for y, z in g.cleat_screws():
+        px = inner - P["cleat_screw_pilot_depth"] if name == "Side_left" else inner
+        s = s.cut(cyl(P["cleat_screw_pilot"], P["cleat_screw_pilot_depth"], (px, y, z), X))
     wood[name] = s
 
 # Chin: the switch (left) counterbored from inside for its clips; the pot module (right) in a pocket
@@ -138,7 +143,10 @@ cz1 = az0
 for side, nm in ((-1, "left"), (1, "right")):
     cx0, cx1 = sorted((side * xi, side * (xi - P["cleat_w"])))
     cy1 = g.D - P["back_t"]
-    wood[f"Cleat_{nm}"] = box(cx0, cx1, cy1 - P["cleat_d"], cy1, cz1 - P["cleat_h"], cz1)
+    cleat = box(cx0, cx1, cy1 - P["cleat_d"], cy1, cz1 - P["cleat_h"], cz1)
+    for y, z in g.cleat_screws():                 # its 2 screws go through it into the side
+        cleat = cleat.cut(cyl(P["cleat_screw_d"], P["cleat_w"] + 2, (cx0 - 1, y, z), X))
+    wood[f"Cleat_{nm}"] = cleat
 
 # Base with the clamp lip in front; screws up into the shell, inserts for the ear feet
 base = box(-P["base_w"] / 2, P["base_w"] / 2, -P["lip"], g.D, -P["base_t"], 0)
@@ -243,8 +251,12 @@ gdx = 0.0                                 # the glass, and so the window, centre
 ref["Display_glass"] = face_box(gdx - P["display_glass_w"] / 2, gdx + P["display_glass_w"] / 2, mid - P["display_glass_h"] / 2,
                                 mid + P["display_glass_h"] / 2, n0, n0 + gt)
 dx = P["display_dx"]                      # the PCB sits off centre (its glass is off its centre), and so do its 4 screws
-ref["Display_pcb"] = face_box(dx - P["display_pcb_w"] / 2, dx + P["display_pcb_w"] / 2, mid - P["display_pcb_h"] / 2,
-                              mid + P["display_pcb_h"] / 2, n0 + gt, n0 + gt + pt)
+pcb = face_box(dx - P["display_pcb_w"] / 2, dx + P["display_pcb_w"] / 2, mid - P["display_pcb_h"] / 2,
+               mid + P["display_pcb_h"] / 2, n0 + gt, n0 + gt + pt)
+for x, u in g.display_screws():                  # its 4 corner holes, over the pilots
+    py, pz = g.fp(u, n0 + gt - 1)
+    pcb = pcb.cut(cyl(P["display_hole_d"], pt + 2, (x, py, pz), FACE_IN))
+ref["Display_pcb"] = pcb
 # The SD card socket on the PCB's back, at the SD end
 ref["Display_back"] = face_box(dx - P["display_pcb_w"] / 2 + 1, dx - P["display_pcb_w"] / 2 + 13, mid - 13, mid + 13,
                                n0 + gt + pt, n0 + gt + pt + P["display_depth_behind"])
@@ -271,7 +283,10 @@ for i, bx in enumerate(P["amp_block_x"]):
 
 # The pot module: PCB against its pocket's floor, the pot body in the deeper pocket, the shaft out the front
 y_pcb = ct - pd
-ref["Pot_pcb"] = box(kx - P["pot_pcb_w"] / 2, kx + P["pot_pcb_w"] / 2, y_pcb, y_pcb + 1.6, pot_z - P["pot_pcb_h"] / 2, pot_z + P["pot_pcb_h"] / 2)
+pot_pcb = box(kx - P["pot_pcb_w"] / 2, kx + P["pot_pcb_w"] / 2, y_pcb, y_pcb + 1.6, pot_z - P["pot_pcb_h"] / 2, pot_z + P["pot_pcb_h"] / 2)
+for s_ in (-1, 1):                               # its 2 holes at the bottom corners, over the pilots
+    pot_pcb = pot_pcb.cut(cyl(P["pot_hole_d"], 1.6 + 2, (kx + s_ * P["pot_hole_dx"], y_pcb - 1, pot_z + P["pot_hole_dz"]), Y))
+ref["Pot_pcb"] = pot_pcb
 pbw, pbh = P["pot_body_w"], P["pot_body_hgt"]
 ref["Pot"] = box(kx - pbw / 2, kx + pbw / 2, y_pcb - P["pot_body_h"], y_pcb, kz - pbh / 2, kz + pbh / 2)
 ref["Pot_shaft"] = cyl(6, P["pot_shaft"] - P["pot_body_h"], (kx, y_pcb - P["pot_shaft"], kz), Y)
