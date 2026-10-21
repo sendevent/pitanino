@@ -91,7 +91,7 @@
   "ear_plate_h": 167,
   "ear_t": 18,
   "ear_foot_d": 52,
-  "ear_foot_y0": -17,
+  "ear_foot_y0": -6,
   "ear_insert_y": [
     5,
     35
@@ -101,7 +101,7 @@
     26.5
   ],
   "usb_port_dy": [
-    7
+    18.5
   ],
   "amp_pocket_depth": 12,
   "amp_window_margin": 3,
