@@ -10,7 +10,8 @@ wire that leaves its pin and splits (a splice, or a daisy chain through a client
 
     python3 tools/harness/gen.py
 writes hardware/harness/harness.html (3D + checkable list) and checklist.html (print)."""
-import json, math, os
+import json
+import re, math, os
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 OUT = os.path.join(ROOT, "hardware", "harness")
@@ -419,14 +420,19 @@ def flags_html(m):
     """One strip per wire end: the two ends' names on two lines, twice, left and right of a
     dotted fold line, so both faces read after it is folded around the wire; 6 mm tall so a
     19 mm tape sticks to itself beyond it. Cut along the dashed lines."""
-    flags = []
+    def short(n):                      # ADAPTER_+ -> ADP +, AMPL_BCLK -> AMP L BCLK, DISP_SDI(MOSI) -> DISP_SDI
+        n = re.sub(r"\(.*?\)", "", n).replace("ADAPTER_", "ADP ")
+        return re.sub(r"^(AMP|SPK)([LR])_", r"\1 \2 ", n)
+    ends, flags = [], []
     for w in m["wires"]:
         if w["core"] == "spk":
             continue
         for k, leg in enumerate(w["legs"]):
-            a, b = leg["flag"].split(" - ")
+            a, b = (short(x) for x in leg["flag"].split(" - "))
+            ends += [a, b]
             txt = f"<span>{a}<br>{b}</span>"
             flags += [f"<div class='flag'>{txt}<i></i>{txt}</div>"] * (4 if leg["double"] else 2)
+    cw = max(len(e) for e in ends)      # every strip the same size: each half as wide as the longest name
     return f"""<!doctype html><html><head><meta charset="utf-8"><title>Pytanyano wire flags</title>
 <style>
  @page {{ size: A4; margin: 10mm; }}
@@ -436,15 +442,15 @@ def flags_html(m):
  .sheet {{ display: flex; flex-wrap: wrap; gap: 1.2mm; align-content: flex-start; }}
  .flag {{ display: inline-flex; align-items: center; height: 6mm; border: 0.2mm dashed #999; padding: 0 1.2mm;
           font: 600 5.5pt/1.15 ui-monospace, "DejaVu Sans Mono", monospace; white-space: nowrap; break-inside: avoid; }}
- .flag span {{ display: block; }}
+ .flag span {{ display: block; width: {cw}ch; }}
  .flag i {{ display: block; width: 0; height: 6mm; margin: 0 2mm; border-left: 0.3mm dotted #444; }}
  .flag b {{ color: #000; }}
 </style></head><body>
 <h1>Pytanyano v2 wiring: tape flags</h1>
 <p>Print at 100 %. Cut each strip along its dashed border, fold it at the dotted line around the wire about 2 cm from
 the end so the text reads on both faces, and tape over it: the strip is 6 mm tall, so 19 mm tape overlaps itself
-on both sides. Each strip names the piece's two ends (from, to). Two strips per piece (one per end), four for the
-doubled power wires, in the checklist's order. {len(flags)} strips.</p>
+on both sides, and all strips are the same size. Each strip names the piece's two ends (from, to; ADP = adapter).
+Two strips per piece (one per end), four for the doubled power wires, in the checklist's order. {len(flags)} strips.</p>
 <div class="sheet">{"".join(flags)}</div>
 </body></html>"""
 
