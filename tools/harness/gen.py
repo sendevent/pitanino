@@ -433,6 +433,13 @@ def flags_html(m):
             txt = f"<span>{a}<br>{b}</span>"
             flags += [f"<div class='flag'>{txt}<i></i>{txt}</div>"] * (4 if leg["double"] else 2)
     cw = max(len(e) for e in ends)      # every strip the same size: each half as wide as the longest name
+    # self-check: one strip per core end; the speaker leads (the speakers' own cables) get none
+    legs = [leg for w in m["wires"] if w["core"] != "spk" for leg in w["legs"]]
+    cores = len(legs) + sum(1 for leg in legs if leg["double"])
+    assert len(flags) == 2 * cores, (len(flags), cores)
+    n_all = sum(len(w["legs"]) for w in m["wires"])
+    count = (f"{len(flags)} strips: {len(legs)} of the {n_all} pieces ({n_all - len(legs)} speaker leads get none), "
+             f"{sum(1 for leg in legs if leg['double'])} of them doubled = {cores} cores, 2 ends each")
     return f"""<!doctype html><html><head><meta charset="utf-8"><title>Pytanyano wire flags</title>
 <style>
  @page {{ size: A4; margin: 10mm; }}
@@ -450,7 +457,7 @@ def flags_html(m):
 <p>Print at 100 %. Cut each strip along its dashed border, fold it at the dotted line around the wire about 2 cm from
 the end so the text reads on both faces, and tape over it: the strip is 6 mm tall, so 19 mm tape overlaps itself
 on both sides, and all strips are the same size. Each strip names the piece's two ends (from, to; ADP = adapter).
-Two strips per piece (one per end), four for the doubled power wires, in the checklist's order. {len(flags)} strips.</p>
+Two strips per piece (one per end), four for the doubled power wires, in the checklist's order. {count}.</p>
 <div class="sheet">{"".join(flags)}</div>
 </body></html>"""
 
@@ -472,6 +479,7 @@ def main():
     m = model()
     with open(os.path.join(OUT, "flags.html"), "w") as f:
         f.write(flags_html(m))
+    print(re.search(r"(\d+ strips: .*?2 ends each)", open(os.path.join(OUT, "flags.html")).read()).group(1))
     to_pdf(os.path.join(OUT, "flags.html"), os.path.join(OUT, "flags.pdf"))
     with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "view.html")) as f:
         tpl = f.read()
