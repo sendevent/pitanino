@@ -94,10 +94,6 @@ for s_ in (-1, 1):
 for x, y in g.base_screws():
     if y < g.D / 2:
         chin = chin.cut(cyl(P["insert_d"], P["insert_len"], (x, y, -0.01), Z))
-# a chamfer on the chin's inner top edge (inside the box, under the face): room for the
-# display carrier's lower corner
-c = P["chin_inner_chamfer"]
-chin = chin.cut(prism([(ct - c, P["chin_h"] + 1), (ct + 1, P["chin_h"] + 1), (ct + 1, P["chin_h"] - c - 1)], -xi - 1, xi + 1))
 wood["Chin"] = chin
 
 # Face: the display window; the display is held from inside by 4 short wood screws through

@@ -38,6 +38,10 @@ class Sheet:
         da = f' stroke-dasharray="{dash}"' if dash else ""
         self.items.append(f'<polygon points="{d}" fill="{fill}" stroke="{stroke}" stroke-width="{sw}"{da}/>')
 
+    def line(self, x0, y0, x1, y1, stroke=INK, sw=0.3, dash=None):
+        da = f' stroke-dasharray="{dash}"' if dash else ""
+        self.items.append(f'<line x1="{self.X(x0):.2f}" y1="{self.Y(y0):.2f}" x2="{self.X(x1):.2f}" y2="{self.Y(y1):.2f}" stroke="{stroke}" stroke-width="{sw}"{da}/>')
+
     def rect(self, x0, y0, x1, y1, **kw):
         self.poly([(x0, y0), (x1, y0), (x1, y1), (x0, y1)], **kw)
 
@@ -141,7 +145,9 @@ def chin():
     s.note(f"Switch (round rocker, {P['switch_bezel']} mm bezel): {P['switch_hole']} mm through; from INSIDE a {P['switch_cbore']} mm "
            f"counterbore {P['switch_cbore_depth']} deep (leaves {P['chin_t'] - P['switch_cbore_depth']} mm for its snap-in clips).")
     s.note(f"Shaft centre {r1(cx(P['knob_x']))} from the left edge, {P['knob_z']} up; switch {r1(cx(P['switch_x']))}, {P['switch_z']} up.")
-    s.note(f"Plane a {P['chin_inner_chamfer']} mm chamfer on the INNER top edge (the back-top edge, under the face): the display's carrier passes it.")
+    s.line(0, g.chin_h_back, w, g.chin_h_back, dash="1 1", sw=0.25, stroke="#7a5a30")
+    s.note(f"Top edge bevelled {r1(P['face_angle'])} deg, sloping down to the back (the brown dashed line is where the bevel meets "
+           f"the inside face, {r1(g.chin_h_back)} up): the face's foot sits on it.")
     s.note(f"The pot pockets with Forstner bits: a 32 mm hole {P['pot_pcb_pocket_depth']} deep for the PCB and an 18 mm hole "
            f"{P['pot_pcb_pocket_depth'] + P['pot_body_h']} deep for the body do the same job as the rectangles.")
     s.save("chin.svg")
@@ -173,10 +179,12 @@ def face():
 
 
 def top():
-    w, h = g.inner_w, g.D - g.top_y0
-    s = Sheet(f"TOP, {P['top_t']} mm", w, h)
+    w, h = g.inner_w, g.D - g.top_y0_under
+    s = Sheet(f"TOP, {P['top_t']} mm, from below", w, h)
     s.rect(0, 0, w, h, fill="#f3e6cf", sw=0.4)
-    s.note("No holes. Front edge square, touching the face.")
+    s.line(0, h - (g.top_y0 - g.top_y0_under), w, h - (g.top_y0 - g.top_y0_under), dash="1 1", sw=0.25, stroke="#7a5a30")
+    s.note(f"No holes. Front edge (top of the sheet) bevelled {r1(P['face_angle'])} deg so it lies on the face's back: "
+           f"{r1(h)} long underneath, {r1(g.D - g.top_y0)} on top (the dashed line).")
     s.save("top.svg")
 
 
