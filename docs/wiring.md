@@ -82,8 +82,10 @@ Regenerate after changing `tools/kicad/gen.py` (the parts, pins and placement):
 ESP32's USB-C ports at the back edge, for the box later), every ESP32 joint is on its
 top face, and the wires are Cat6 cores twisted into three bundles (display, amps,
 knob). `harness.html` is a 3D view with a tickable wire list (open it in a browser;
-it loads three.js from unpkg), and `checklist.html` prints the list with boxes to tick
-and tape flags to cut out. 25 wires, 40 pieces. Change `tools/harness/gen.py` and run
+it loads three.js from unpkg), and `checklist.html` prints the list with boxes to tick.
+`flags.pdf` (from `flags.html`) is the sheet of tape flags: one 6 mm strip per wire end
+with the text twice around a fold line, so it reads on both faces once folded around the
+wire and taped over. 25 wires, 40 pieces. Change `tools/harness/gen.py` and run
 `python3 tools/harness/gen.py` to update both. The order of work (measuring, board
 prep, moving the wires one at a time in tested stages): `hardware/harness/guide.html`.
 
