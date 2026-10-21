@@ -22,11 +22,10 @@ The design rules:
   the board through plugs.
 - **What holds what:** each side carries 5 screws into panel edges: 2 into the face (above
   and below the display dado), 1 into the top, 2 into the back. Nothing is screwed panel to
-  panel: the face's bevelled foot stands on the chin's top, the top's square front edge
-  meets the face's planed top strip along the seam and its back end rests on the back
-  panel's top edge. Behind the seam, between the top's vertical front and the face's sloped
-  back, is a hidden triangular void, 9 mm wide at the bottom and 18 tall; it is the price of
-  a square top. The chin and the back also stand on the base's 4 M4 screws. `check_fit.py` verifies every side screw lies entirely in its
+  panel: the face's bevelled foot stands on the chin's top, the top panel's front-bottom
+  corner sits on the face's back and its front stands against the face's chamfered back-top
+  corner, its back end on the back panel's top edge; no void anywhere. The chin and the back
+  also stand on the base's 4 M4 screws. `check_fit.py` verifies every side screw lies entirely in its
   panel's wood.
 - **What shows outside besides the wood:** the screen in its window, the knob, the rocker switch, the brass screws along both sides, the USB-C slot on
   the left, and on the back the terminals' window and the grommet.
@@ -67,9 +66,11 @@ overlap.
 
 ## Cut list (current values)
 
-See `out/cutlist.md`: every part is 18 mm; the base is 300 × 117. The only angled cut is
-the face's foot (26.6°); the chin and the top are plain square boards. The grain direction
-per part is in the list.
+See `out/cutlist.md`: every part is 18 mm; the base is 300 × 117. The only angled saw cut is
+the face's foot (26.6°); the chin and the top are plain square boards. The face gets two
+planed facets besides: its inner foot tip, flush with the chin's back, and its back-top corner,
+vertical in the box, which the top panel's front stands against. The grain direction per part
+is in the list.
 
 ## Measured (2026-10-20, from the ruler photos) and still to check
 
@@ -108,7 +109,8 @@ Still to measure directly:
 3. Dry-assemble on a flat board: screw the left side to the face, top and back edges
    (2.5 mm pilots), with the chin standing between the sides under the face's foot, then the
    right side. Check that it is square, plane the face's top flush
-   with the top panel and sand the bottom flat.
+   with the top panel, then take the top off and plane the face's back-top corner down to the
+   top's front line (the cut list gives the sizes), and sand the bottom flat.
 4. Take it apart, round the edges (4 mm; 8 on the top-front edge and the base's top edges),
    sand (180 → 240), oil every part twice, and reassemble with brass screws.
 5. Lay the display in its dado and fix it from inside (4 wood screws with washers through its corner holes), the pot module (2 small screws

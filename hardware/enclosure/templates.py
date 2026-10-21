@@ -171,7 +171,9 @@ def face():
     s.note(f"Dado right across the INSIDE (green, dashed, seen through the wood): {r1(2 * ph2)} wide from {r1(mid - ph2)} to "
            f"{r1(mid + ph2)} up from the foot, {P['face_pocket_depth']} deep, leaving {P['face_t'] - P['face_pocket_depth']} mm at the "
            "window; the display lies in it, glass towards the window. Its open ends hide under the sides.")
-    s.note(f"Foot: {r1(P['face_angle'])} deg bevel so it sits flat on the chin (the only angled cut). Top: square, planed flush with the top panel.")
+    s.note(f"Foot: {r1(P['face_angle'])} deg bevel so it sits flat on the chin (the only angled cut); plane its inner tip off flush with the chin's back. "
+           f"Top: square, planed flush with the top panel after assembly; then plane the BACK-top corner off, {r1(g.chamfer_len)} along the back face "
+           f"and {r1(g.chamfer_depth)} into the end, so it stands vertical in the box and the top panel's front sits against it.")
     s.save("face.svg")
 
 
@@ -179,7 +181,7 @@ def top():
     w, h = g.inner_w, g.D - g.top_y0
     s = Sheet(f"TOP, {P['top_t']} mm", w, h)
     s.rect(0, 0, w, h, fill="#f3e6cf", sw=0.4)
-    s.note("No holes, all edges square: its front edge stands against the face's planed top strip.")
+    s.note("No holes, all edges square: its front-bottom corner sits on the face's back, its front against the face's chamfered corner.")
     s.save("top.svg")
 
 

@@ -35,6 +35,7 @@ Pairs marked *seated* touch by design (a part lying on or in its wood).
 | 2.0 | Amp_wires | Base |
 | 2.0 | Display_carrier | Side_right |
 | 2.0 | ESP32 | Switch_pins |
+| 2.0 | Display_carrier | Top |
 | 2.7 | Amp_bridges | Cleat_left |
 | 2.7 | Amp_bridges | Cleat_right |
 | 3.6 | Display_back | Face *seated* |
@@ -50,16 +51,17 @@ Pairs marked *seated* touch by design (a part lying on or in its wood).
 | 6.7 | ESP32 | Switch_clip_l |
 | 6.7 | ESP32 | Switch_clip_r |
 | 7.4 | ESP32 | Pot_pcb |
+| 7.9 | Display_pcb | Top |
 
 ## Side screws
 
-5 per side at (y, z): (13.4, 44.5), (40.2, 98.0), (67.6, 98.0), (71.0, 16.0), (71.0, 72.0)
-closest pair: 26.2 mm between (67.6, 98.0) and (71.0, 72.0)
+5 per side at (y, z): (13.4, 44.5), (40.2, 98.0), (63.1, 98.0), (71.0, 16.0), (71.0, 72.0)
+closest pair: 22.9 mm between (40.2, 98.0) and (63.1, 98.0)
 distance from the outline: 10.0, 10.0, 10.0, 10.0, 10.0
-in the wood: (13.4, 44.5) Face 100%, (40.2, 98.0) Face 100%, (67.6, 98.0) Top 100%, (71.0, 16.0) Back 100%, (71.0, 72.0) Back 100%
+in the wood: (13.4, 44.5) Face 100%, (40.2, 98.0) Face 100%, (63.1, 98.0) Top 100%, (71.0, 16.0) Back 100%, (71.0, 72.0) Back 100%
 
 ## Base screws
 
 at (x, y): (-38, 9.0), (38, 9.0), (-38, 72.0), (38, 72.0)
 
-**Result:** no clearance under 1 mm except seated pairs; screws no closer than 26.2 mm, 10.0-10.0 mm from the outline, every side screw entirely in its panel.
+**Result:** no clearance under 1 mm except seated pairs; screws no closer than 22.9 mm, 10.0-10.0 mm from the outline, every side screw entirely in its panel.
