@@ -20,7 +20,7 @@
   "window_w": 64,
   "window_h": 48,
   "window_from_foot": 9,
-  "window_dx": -1.5,
+  "display_dx": 1.5,
   "display_pcb_w": 85,
   "display_pcb_h": 50,
   "display_pcb_t": 1.6,

@@ -239,10 +239,10 @@ for name in list(wood):
 ref = {}
 mid = g.window_mid_u()
 gt, pt = P["display_glass_t"], P["display_pcb_t"]
-gdx = P["window_dx"]                      # the glass sits off the PCB's centre; the window follows the glass
+gdx = 0.0                                 # the glass, and so the window, centred on the face
 ref["Display_glass"] = face_box(gdx - P["display_glass_w"] / 2, gdx + P["display_glass_w"] / 2, mid - P["display_glass_h"] / 2,
                                 mid + P["display_glass_h"] / 2, n0, n0 + gt)
-dx = 0.0                                  # the PCB, and so its 4 screws, centred on the face
+dx = P["display_dx"]                      # the PCB sits off centre (its glass is off its centre), and so do its 4 screws
 ref["Display_pcb"] = face_box(dx - P["display_pcb_w"] / 2, dx + P["display_pcb_w"] / 2, mid - P["display_pcb_h"] / 2,
                               mid + P["display_pcb_h"] / 2, n0 + gt, n0 + gt + pt)
 # The SD card socket on the PCB's back, at the SD end
@@ -250,7 +250,7 @@ ref["Display_back"] = face_box(dx - P["display_pcb_w"] / 2 + 1, dx - P["display_
                                n0 + gt + pt, n0 + gt + pt + P["display_depth_behind"])
 
 # The display's carrier perfboard, soldered to its header behind the PCB
-car_x1 = P["display_pcb_w"] / 2 - 1       # the header end, where the carrier starts
+car_x1 = dx + P["display_pcb_w"] / 2 - 1  # the header end, where the carrier starts
 ref["Display_carrier"] = face_box(car_x1 - P["display_carrier_w"], car_x1, mid - P["display_carrier_d"] / 2,
                                   mid + P["display_carrier_d"] / 2, n0 + gt + pt + P["display_carrier_gap"],
                                   n0 + gt + pt + P["display_carrier_gap"] + 1.6)

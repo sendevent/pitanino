@@ -79,8 +79,8 @@ class Geom:
     # ---- the display window and the display (face-local: u along the slope, x across)
     def window(self):
         P = self.p
-        u0, dx = P["window_from_foot"], P["window_dx"]
-        return {"x0": dx - P["window_w"] / 2, "x1": dx + P["window_w"] / 2, "u0": u0, "u1": u0 + P["window_h"]}
+        u0 = P["window_from_foot"]
+        return {"x0": -P["window_w"] / 2, "x1": P["window_w"] / 2, "u0": u0, "u1": u0 + P["window_h"]}
 
     def window_mid_u(self):
         w = self.window()
@@ -93,11 +93,13 @@ class Geom:
         return min(ys) - P["usb_slot_margin"], max(ys) + P["usb_slot_margin"]
 
     def display_screws(self):
-        """(x, u) of the 4 screws through the face into the display PCB's corner holes."""
+        """(x, u) of the 4 screws through the face into the display PCB's corner holes. The PCB
+        sits display_dx off the face's centre so that its glass, which is off the PCB's centre,
+        lands centred in the window."""
         P = self.p
         mid = self.window_mid_u()
         hx, hy = P["display_hole_pitch_x"] / 2, P["display_hole_pitch_y"] / 2
-        return [(sx * hx, mid + sy * hy) for sx in (-1, 1) for sy in (-1, 1)]
+        return [(P["display_dx"] + sx * hx, mid + sy * hy) for sx in (-1, 1) for sy in (-1, 1)]
 
     # ---- the base
     def base_screws(self):

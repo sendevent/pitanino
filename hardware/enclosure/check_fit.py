@@ -53,7 +53,7 @@ for d, a, b in rows:
     if d < 8.0:
         tag = " *seated*" if (a, b) in SEATED or (b, a) in SEATED else ""
         lines.append(f"| {d:.1f} | {a} | {b}{tag} |")
-tight = [(d, a, b) for d, a, b in rows if d < 1.0 and (a, b) not in SEATED and (b, a) not in SEATED]
+tight = [(d, a, b) for d, a, b in rows if d < 1.0 - 1e-6 and (a, b) not in SEATED and (b, a) not in SEATED]
 
 # screws: spacing on a side, distance from the outline
 scr = g.side_screws()

@@ -20,6 +20,7 @@ Pairs marked *seated* touch by design (a part lying on or in its wood).
 | 0.5 | Knob | Chin *seated* |
 | 0.6 | Amp_block_1 | Back *seated* |
 | 0.6 | Amp_block_2 | Back *seated* |
+| 1.0 | Display_pcb | Side_right |
 | 1.0 | Pot_shaft | Chin *seated* |
 | 1.0 | Amp_bridges | Back *seated* |
 | 1.0 | Amp_wires | Back |
@@ -32,19 +33,18 @@ Pairs marked *seated* touch by design (a part lying on or in its wood).
 | 1.6 | Pot_pins | Chin *seated* |
 | 1.8 | Display_carrier | Chin |
 | 2.0 | Switch_rocker | Chin |
+| 2.0 | Display_carrier | Side_right |
 | 2.0 | Amp_wires | Base |
-| 2.5 | Display_pcb | Side_left |
-| 2.5 | Display_pcb | Side_right |
 | 2.7 | Amp_bridges | Cleat_left |
 | 2.7 | Amp_bridges | Cleat_right |
 | 2.9 | Display_pcb | Chin |
-| 3.5 | Display_back | Side_left |
-| 3.5 | Display_carrier | Side_right |
 | 3.6 | Display_glass | Chin |
 | 3.6 | Display_back | Face *seated* |
+| 4.0 | Display_pcb | Side_left |
 | 4.5 | Switch_bezel | Face |
 | 5.0 | Amp | Side_left |
 | 5.0 | Amp | Side_right |
+| 5.0 | Display_back | Side_left |
 | 5.0 | Amp | Cleat_left *seated* |
 | 5.0 | Amp | Cleat_right *seated* |
 | 5.9 | Display_carrier | Switch_body |
