@@ -416,16 +416,17 @@ twisted with it, kept together (power). Any other "white" is any white core.</p>
 
 
 def flags_html(m):
-    """One strip per wire end: the text twice, left and right of a dotted fold line, so both
-    faces read after it is folded around the wire; 6 mm tall so a 19 mm tape sticks to itself
-    beyond it. Cut along the dashed lines."""
+    """One strip per wire end: the two ends' names on two lines, twice, left and right of a
+    dotted fold line, so both faces read after it is folded around the wire; 6 mm tall so a
+    19 mm tape sticks to itself beyond it. Cut along the dashed lines."""
     flags = []
     for w in m["wires"]:
         if w["core"] == "spk":
             continue
         for k, leg in enumerate(w["legs"]):
-            txt = f"<b>{w['id']}{'' if k == 0 else '&#x2514;'}</b>&nbsp;{leg['flag'].replace(' - ', '&rarr;')}"
-            flags += [f"<div class='flag'><span>{txt}</span><i></i><span>{txt}</span></div>"] * (4 if leg["double"] else 2)
+            a, b = leg["flag"].split(" - ")
+            txt = f"<span>{a}<br>{b}</span>"
+            flags += [f"<div class='flag'>{txt}<i></i>{txt}</div>"] * (4 if leg["double"] else 2)
     return f"""<!doctype html><html><head><meta charset="utf-8"><title>Pytanyano wire flags</title>
 <style>
  @page {{ size: A4; margin: 10mm; }}
@@ -433,8 +434,8 @@ def flags_html(m):
  h1 {{ font-size: 12pt; margin: 0 0 1mm; }}
  p {{ margin: 0 0 3mm; color: #555; }}
  .sheet {{ display: flex; flex-wrap: wrap; gap: 1.2mm; align-content: flex-start; }}
- .flag {{ display: inline-flex; align-items: center; height: 6mm; border: 0.2mm dashed #999; padding: 0 1.5mm;
-          font: 600 6.5pt ui-monospace, "DejaVu Sans Mono", monospace; white-space: nowrap; break-inside: avoid; }}
+ .flag {{ display: inline-flex; align-items: center; height: 6mm; border: 0.2mm dashed #999; padding: 0 1.2mm;
+          font: 600 5.5pt/1.15 ui-monospace, "DejaVu Sans Mono", monospace; white-space: nowrap; break-inside: avoid; }}
  .flag span {{ display: block; }}
  .flag i {{ display: block; width: 0; height: 6mm; margin: 0 2mm; border-left: 0.3mm dotted #444; }}
  .flag b {{ color: #000; }}
@@ -442,7 +443,8 @@ def flags_html(m):
 <h1>Pytanyano v2 wiring: tape flags</h1>
 <p>Print at 100 %. Cut each strip along its dashed border, fold it at the dotted line around the wire about 2 cm from
 the end so the text reads on both faces, and tape over it: the strip is 6 mm tall, so 19 mm tape overlaps itself
-on both sides. Two strips per piece (one per end), four for the doubled power wires. {len(flags)} strips.</p>
+on both sides. Each strip names the piece's two ends (from, to). Two strips per piece (one per end), four for the
+doubled power wires, in the checklist's order. {len(flags)} strips.</p>
 <div class="sheet">{"".join(flags)}</div>
 </body></html>"""
 
