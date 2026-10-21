@@ -70,10 +70,23 @@ def seg_dist(p, a, b):
 edges = list(zip(prof, prof[1:] + prof[:1]))
 outl = [min(seg_dist(p, a, b) for a, b in edges if not (a[1] == 0 and b[1] == 0)) for p in scr]   # not the bottom edge (on the base)
 lines.append("distance from the outline: " + ", ".join(f"{d:.1f}" for d in outl))
+# each screw's threaded part (4 mm, 27 mm into the panel edge from the side's inner face) must
+# lie entirely in one panel's wood: not in a dado, a pocket, a mitre face or the air
+import Part  # noqa: E402
+full = math.pi * 2 * 2 * 27
+inwood = []
+for y, z in scr:
+    for x0, dx in ((-g.xi, 1), (g.xi, -1)):
+        c = Part.makeCylinder(2, 27, App.Vector(x0, y, z), App.Vector(dx, 0, 0))
+        best = max(((c.common(shapes[n]).Volume / full, n) for n in ("Chin", "Face", "Top", "Back")), key=lambda t: t[0])
+        inwood.append((best[0], best[1], y, z))
+lines.append("in the wood: " + ", ".join(f"({y:.1f}, {z:.1f}) {n} {v * 100:.0f}%" for v, n, y, z in inwood[::2]))
+loose = [t for t in inwood if t[0] < 0.999]
 bs = g.base_screws()
 lines += ["", "## Base screws", "", "at (x, y): " + ", ".join(f"({x}, {y})" for x, y in bs)]
 lines += ["", f"**Result:** {'no clearance under 1 mm except seated pairs' if not tight else 'TIGHT: ' + ', '.join(f'{a}-{b} {d:.1f}' for d, a, b in tight)}; "
-          f"screws no closer than {pairs[0][0]:.1f} mm, {min(outl):.1f}-{max(outl):.1f} mm from the outline."]
+          f"screws no closer than {pairs[0][0]:.1f} mm, {min(outl):.1f}-{max(outl):.1f} mm from the outline, "
+          + ("every side screw entirely in its panel." if not loose else "LOOSE: " + ", ".join(f"({y:.1f}, {z:.1f}) only {v * 100:.0f}% in {n}" for v, n, y, z in loose))]
 with open(os.path.join(OUT, "clearances.md"), "w") as f:
     f.write("\n".join(lines) + "\n")
 print(lines[-1])
