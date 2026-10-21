@@ -32,19 +32,20 @@ class Geom:
         self.run = (self.H - P["chin_h"]) * math.tan(a)  # how far back the face's top edge is
         self.face_len = (self.H - P["chin_h"]) / self.cos  # along the slope, outside
         self.face_dy = P["face_t"] / self.cos           # face thickness measured horizontally
-        # the top is a plain board whose front-bottom corner sits on the face's back: its front is
-        # where the face's back passes the top's underside; the face's back-top corner above that
-        # line is cut off vertically (a chamfer on the board) so the top's front stands against it
-        self.top_y0 = self.face_dy + (self.H - P["top_t"] - P["chin_h"]) * self.tan
+        # the top is one board over everything: its front edge bevelled to continue the face's
+        # slope, the back standing under it. top_y0 is its front edge on the top surface,
+        # top_front_under the slope at its underside, where the face's top end (cut horizontal)
+        # tucks under it; face_top_back is where that end reaches the face's back
+        self.top_y0 = self.run
+        self.top_front_under = (self.H - P["top_t"] - P["chin_h"]) * self.tan
+        self.face_top_back = self.top_front_under + self.face_dy
         # the face's inner foot tip (the 2 mm of its horizontal foot behind the chin's back) planed
         # off, from the chin's back-top corner up-back at the face angle to the face's back
         t = (self.face_dy - P["chin_t"]) * self.cos / math.cos(2 * a)
         self.foot_trim = (P["chin_t"] + self.cos * t, P["chin_h"] + self.sin * t)
-        # the back-top chamfer in the board's own frame: from the back face at the top's underside
-        # up to the planed top strip; its length along the back face and depth into the end
-        u_back = self.u_at(self.top_y0, self.H - P["top_t"])
-        self.chamfer_depth = P["face_t"] - self.n_at(self.top_y0, self.H)
-        self.chamfer_len = self.u_at(self.top_y0, self.H) - u_back
+        # the face board itself: u of its top end on the front and on the back (a parallelogram)
+        self.face_board_front = self.u_at(self.top_front_under, self.H - P["top_t"])
+        self.face_board_back = self.u_at(self.face_top_back, self.H - P["top_t"])
 
     # (u, n) of a point (y, z): the inverse of fp
     def u_at(self, y, z):
@@ -68,15 +69,15 @@ class Geom:
 
     def face_profile(self):
         P = self.p
-        # the foot cut horizontal (the one angled cut) on the chin's square top, its inner tip
-        # planed off; the back-top corner cut vertically for the top panel; the top end planed flush
+        # both ends cut horizontal (the same 26.6 deg bevel): the foot on the chin's square top, its
+        # inner tip planed off; the top end under the top panel
         return [(0, P["chin_h"]), (P["chin_t"], P["chin_h"]), self.foot_trim,
-                (self.top_y0, self.H - P["top_t"]), (self.top_y0, self.H), (self.run, self.H)]
+                (self.face_top_back, self.H - P["top_t"]), (self.top_front_under, self.H - P["top_t"])]
 
     def top_profile(self):
         P = self.p
-        # a plain board: its square front edge meets the face's planed strip along the top line
-        return [(self.top_y0, self.H - P["top_t"]), (self.D, self.H - P["top_t"]), (self.D, self.H), (self.top_y0, self.H)]
+        # one board over everything, its front edge bevelled to continue the slope
+        return [(self.top_front_under, self.H - P["top_t"]), (self.D, self.H - P["top_t"]), (self.D, self.H), (self.top_y0, self.H)]
 
     def back_profile(self):
         P = self.p
@@ -91,8 +92,11 @@ class Geom:
         o = 1.0
         # the face: in the full-thickness bands above the foot and below the top, outside the
         # display dado
-        # the lower one 10 up: 4.5 mm above the foot's bevel and clear of the dado above it
-        s = [self.fp(u, P["face_t"] / 2 + o) for u in (10.0, self.face_len - 6.2)]
+        # the lower one 10 up: 4.5 mm above the foot's bevel and clear of the dado above it; the
+        # upper one 4.5 mm below the face's top end (which is under the top panel)
+        n = P["face_t"] / 2 + o
+        u_top = (self.H - P["top_t"] - 4.5 - P["chin_h"] + n * self.sin) / self.cos
+        s = [self.fp(u, n) for u in (10.0, u_top)]
         top_len = self.D - self.top_y0
         s += [(self.top_y0 + top_len * 0.5, self.H - P["top_t"] / 2 - o)]      # the top: one, in the middle
         bh = self.H - P["top_t"]
@@ -179,13 +183,13 @@ class Geom:
             ("Chin", 1, P["chin_t"], f"{r(self.inner_w)} x {r(P['chin_h'])}", "vertical",
              "square; switch hole counterbored inside; pot pockets inside (Forstner 32 and 18, or chisel)",
              "2 M4 inserts in the bottom edge (the base screws); no side screws, the face's foot sits on it"),
-            ("Face", 1, P["face_t"], f"{r(self.inner_w)} x {r(self.face_len)}", "along the slope",
-             f"foot bevel {r(P['face_angle'])} deg (the only angled cut), its inner tip planed off flush with the chin's back; top square, planed flush after assembly, "
-             f"and its back-top corner planed off {r(self.chamfer_len)} along the back face x {r(self.chamfer_depth)} into the end (vertical in the box: the top panel stands against it); window {P['window_w']} x {P['window_h']}; "
+            ("Face", 1, P["face_t"], f"{r(self.inner_w)} x {r(self.face_board_back)} (the back face; {r(self.face_board_front)} on the front)", "along the slope",
+             f"both ends bevelled {r(P['face_angle'])} deg the same way (a parallelogram: the foot stands on the chin, the top end tucks under the top panel), "
+             f"the inner foot tip planed off flush with the chin's back; window {P['window_w']} x {P['window_h']}; "
              f"a dado across the inside, {r(P['display_pcb_h'] + 2 * P['face_pocket_margin_u'])} wide, {P['face_pocket_depth']} deep, for the display",
              "sides (2 screws each, above and below the dado); the display from inside by 4 wood screws into the dado floor"),
-            ("Top", 1, P["top_t"], f"{r(self.inner_w)} x {r(self.D - self.top_y0)}", "front to back",
-             f"square, no holes, its front-bottom corner sits on the face's back; back edge rounded r{re}", "sides"),
+            ("Top", 1, P["top_t"], f"{r(self.inner_w)} x {r(self.D - self.top_front_under)} (the underside; {r(self.D - self.top_y0)} on top)", "front to back",
+             f"front edge bevelled {r(P['face_angle'])} deg, continuing the face's slope; no holes; front-top edge rounded r{rt}, back edge r{re}", "sides"),
             ("Back", 1, P["back_t"], f"{r(self.inner_w)} x {r(self.H - P['top_t'])}", "vertical",
              f"square; 6 mm inlet for the adapter lead; a dado across the inside, {P['amp_pocket_depth']} deep, for the amp strip; the speaker terminals' window",
              "sides; 2 M4 inserts in the bottom edge"),
