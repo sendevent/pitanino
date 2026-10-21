@@ -46,7 +46,7 @@ wait for notes, notes as score or roll, count-in, key hints per mode (the keys t
 press next, and faintly the ones after; holding the key strip toggles them while
 playing), sound, language (English, Russian, Montenegrin), note names (C D E or
 Do Re Mi / До Ре Ми), Use Wi-Fi (off: the radio stays off, e.g. on a board whose supply can't start it), Wi-Fi (arrows between the fields and buttons; Enter types into a field with the on-screen keyboard, its ✓ goes on, Stop back), touch calibration (tap four crosses). The player's name
-for the greetings is set on the web page or typed with the piano (Settings >
+(the course, records) is set on the web page or typed with the piano (Settings >
 Player name: the white keys are A..Z). A new Game record (records are per level)
 asks who played the same way.
 
@@ -80,7 +80,8 @@ Arduino test firmware is kept in `legacy/`.
 
 - **Status bar** (Home): the instrument (a list to pick from), settings and Wi-Fi (its
   network, connected or why not (not found: only 2.4 GHz; wrong password), signal, a
-  way to its settings) are buttons; up from the top tiles reaches them. The Wi-Fi
+  way to its settings) are buttons; up from the first row of the list reaches them,
+  left and right walk along the bar, down returns to the list. The Wi-Fi
   icon opens the same on every screen.
 - **Touch** the screen (calibrate it once: Settings > Touch screen), or:
 - **BOOT / RST**: only for the board (flashing, reset); the firmware doesn't use them.

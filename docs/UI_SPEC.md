@@ -5,9 +5,8 @@ Screens"). Implemented in main/gui (colours and fonts in theme.h). Where the fir
 differs from the design:
 
 - Home has a settings button (the design reached settings only through the Wi-Fi icon,
-  which is no use with the buttons alone). The greeting uses the player's name from the
-  web page ("Hi there!" without one). Without network time the week dots are replaced
-  by the number of runs.
+  which is no use with the buttons alone). Home is the "Home v2" list of the design
+  (2026-10-21): no mascot, greeting or week dots any more.
 - Game: next keys on the strip are sky like elsewhere (note colours made C look like a
   wrong key).
 - Settings: no metronome row (there is no metronome yet); "Sound" is the instrument.
@@ -61,7 +60,7 @@ Priority on a key: wrong > held > next > other > default.
 - 28: count-in beat numbers
 - 24: Free-play timer
 - 20: screen hero titles ("Get ready!", "Plug in the keyboard"), instrument name, summary %, stat values
-- 16: home greeting, tile titles, header titles, score, primary button, "Great!"
+- 16: home row titles, header titles, score, primary button, "Great!"
 - 14: list titles, settings labels/values, secondary buttons, tempo/streak values
 - 12: status bar, descriptions, bottom-bar counters, chips, pill letters
 - 10: units/meta/parent numbers only (never essential for the child), key-strip labels
@@ -87,7 +86,7 @@ Line heights: 10→12, 12→14, 14→16, 16→20, 20→24, 24→28, 28→32.
 - Next = move focus (wraps), Select = activate / enter edit (steppers, segmented), Back = leave edit, then screen back. In Follow/Train/Game: Back = pause → Summary.
 
 ## Screens
-- Home: greeting + mascot, week dots (7 × 10 px; teal=practised, sun ring=today), 2×2 mode tiles 148×60 (icon disc 30 px in mode colour), current-song row (best %, medals 3 × 8 px).
+- Home ("Home v2"): under the status bar one vertical list, 7 rows 294 × 52 r12, 6 apart, 8 from the left and 18 from the right; 4 fit, the fourth cut by the bottom edge; always-on 4 px scrollbar (thumb mute #8A91B8 r2, pad 6 right, 4 top/bottom) over a pale surface2 track; the focused row scrolls into view. Row: bg gradient #232B5E → surface (vertical), 1 px top border line #343C70, shadow width 6, offset y 3, #05071A at 60 %; icon disc 32 px at (10, 9) in the mode colour (the song row: surface2 with a sky note), name 16 px at (52, 7) (14 px if too long), hint 12 px dim at (52, 28) (Beetles: lilac), chevron 12 px mute 12 px from the right; the song row adds best % + medals or a "new" chip before the chevron. Order: Free play, Follow, Train, Game, Beetles, Course, the chosen song.
 - Songs: rows 306×40, gap 4; level badge 24×24 (1 teal, 2 sun, 3 coral); title 14, meta 10 (hands, meter, tempo); right: best % + 3 medals, or "new" sun pill. Scrollbar 3 px at x 315. Footer: upload hint + IP.
 - Follow: grand staff, staff space 6 px, treble lines y 52–76, bass y 112–136, 24 px per beat, playhead x 108 (band 20 px + 2 px sky line), clef/key/time area x 0–58 painted over scrolling notes. Progress 3 px at top of paper. Notehead 9×7 ellipse; stem 1 px × 17; beam 3 px.
 - Train: 5–7 pitch lanes × 30 px from y 24, gutter 28 px (labels 10 px, current lane sun), hit line x 95 (2 px sun), 36 px per beat, bars h 20 r10. Current: sun 2 px border, teal fill to hit line. Bottom bar: short / right / long counters.
