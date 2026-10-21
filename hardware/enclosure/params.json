@@ -72,8 +72,8 @@
   "amp_w": 80,
   "amp_d": 20,
   "amp_h": 11.6,
-  "amp_block_w": 10,
-  "amp_block_h": 10,
+  "amp_block_w": 8,
+  "amp_block_h": 11.4,
   "side_screw_d": 4,
   "side_screw_pilot": 2.5,
   "base_screw_x": 38,
@@ -97,8 +97,8 @@
     35
   ],
   "amp_block_x": [
-    -3,
-    21
+    6,
+    26.5
   ],
   "usb_port_dy": [
     7
@@ -138,8 +138,27 @@
   "esp_board_y0": 19,
   "esp_board_w": 66,
   "esp_board_d": 35.5,
-  "esp_board_holes": [[-41, 51.5], [-12, 51.5], [18, 51.5], [18, 22]],
+  "esp_board_holes": [
+    [
+      -41,
+      51.5
+    ],
+    [
+      -12,
+      51.5
+    ],
+    [
+      18,
+      51.5
+    ],
+    [
+      18,
+      22
+    ]
+  ],
   "esp_board_hole_d": 3,
   "esp_board_pilot": 2,
-  "esp_board_pilot_depth": 6
+  "esp_board_pilot_depth": 6,
+  "amp_block_d": 8,
+  "amp_block_setback": 2
 }

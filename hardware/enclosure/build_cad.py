@@ -285,9 +285,12 @@ for dy in (7, 18.5):
 ref["ESP32"] = esp.removeSplitter()
 ax, ay, az = P["amp_x0"], P["amp_y0"], P["amp_board_z"]
 ref["Amp"] = box(ax, ax + P["amp_w"], ay, ay + P["amp_d"], az, az + 1.6)
+# the screw terminals hang past the strip's back edge on their amp boards (setback from the
+# edge, then amp_block_d deep), so they stand proud of the back's outer face
 bw, bh = P["amp_block_w"], P["amp_block_h"]
+by0 = ay + P["amp_d"] + P["amp_block_setback"]
 for i, bx in enumerate(P["amp_block_x"]):
-    ref[f"Amp_block_{i + 1}"] = box(bx - bw / 2, bx + bw / 2, g.D - bw, g.D, az + 1.6, az + 1.6 + bh)
+    ref[f"Amp_block_{i + 1}"] = box(bx - bw / 2, bx + bw / 2, by0, by0 + P["amp_block_d"], az + 1.6, az + 1.6 + bh)
 
 # The pot module: PCB against its pocket's floor, the pot body in the deeper pocket, the shaft out the front
 y_pcb = ct - pd
