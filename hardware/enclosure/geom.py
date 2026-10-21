@@ -103,9 +103,9 @@ class Geom:
         top_len = self.D - self.top_y0
         s += [(self.top_y0 + top_len * 0.5, self.H - P["top_t"] / 2 - o)]      # the top: one, in the middle
         bh = self.H - P["top_t"]
-        # the back: 16 from its bottom (above the base inserts) and 18 from its top, both about
-        # 10 clear of the amp strip's dado
-        s += [(self.D - P["back_t"] / 2 - o, 16.0), (self.D - P["back_t"] / 2 - o, bh - 18.0)]
+        # the back: 21 from its bottom (its 4 mm hole and the countersink clear the USB slot and
+        # the ESP32's pocket below, the pilot stays under the amp strip's dado) and 18 from its top
+        s += [(self.D - P["back_t"] / 2 - o, 21.0), (self.D - P["back_t"] / 2 - o, bh - 18.0)]
         return s
 
     # ---- the display window and the display (face-local: u along the slope, x across)
@@ -157,9 +157,10 @@ class Geom:
     def base_screws(self):
         P = self.p
         """(x, y) of the 4 M4 screws up through the base: 2 into the chin (between the knob and
-        switch counterbores), 2 into the back."""
+        switch counterbores), 2 into the sides' bottom edges just in front of the ESP32's notch
+        (the back's bottom edge is taken by the ESP32's pocket)."""
         return ([(sx * P["chin_insert_x"], P["chin_t"] / 2) for sx in (-1, 1)] +
-                [(sx * P["base_screw_x"], self.D - P["back_t"] / 2) for sx in (-1, 1)])
+                [(sx * (self.W / 2 - P["side_t"] / 2), P["side_insert_y"]) for sx in (-1, 1)])
 
     def ear_x0(self, side):
         """The ear's inner edge (side = -1 left, +1 right)."""
@@ -192,8 +193,8 @@ class Geom:
         return [
             ("Side", 2, P["side_t"], f"{r(self.D)} x {r(self.H)} profile", "front to back",
              f"chin {r(P['chin_h'])} vertical, face to the top at y {r(self.run)}, flat top {r(self.D - self.run)}; square cuts; "
-             f"outer edges rounded r{re} (the top-front corner r{rt}); the left one: a notch inside its bottom edge for the ESP32's port end",
-             f"{len(self.side_screws())} csk screws each into the panel edges (4 x 45; the chin's 4 x 30)"),
+             f"outer edges rounded r{re} (the top-front corner r{rt}); the left one: a notch inside its bottom edge for the ESP32's port end and the USB-C slot",
+             f"{len(self.side_screws())} csk screws each into the panel edges (4 x 45; the chin's 4 x 30); 1 M4 insert in the bottom edge, {P['side_insert_y']} from the front (M4 x 25 from the base)"),
             ("Chin", 1, P["chin_t"], f"{r(self.inner_w)} x {r(P['chin_h'])}", "vertical",
              f"square; the {P['switch_hole']} switch hole from the front first, then its {P['switch_cbore']} counterbore from inside (the ring between them is "
              f"{r((P['switch_cbore'] - P['switch_hole']) / 2)} wide, {P['chin_t'] - P['switch_cbore_depth']} thick: clamp the chin on a backing board); "
@@ -207,14 +208,15 @@ class Geom:
             ("Top", 1, P["top_t"], f"{r(self.inner_w)} x {r(self.D - self.top_front_under)} (the underside; {r(self.D - self.top_y0)} on top)", "front to back",
              f"front edge bevelled {r(P['face_angle'])} deg, continuing the face's slope; no holes; front-top edge rounded r{rt}, back edge r{re}", "sides"),
             ("Back", 1, P["back_t"], f"{r(self.inner_w)} x {r(self.H - P['top_t'])}", "vertical",
-             f"square; 6 mm inlet for the adapter lead; a dado across the inside, {P['amp_pocket_depth']} deep, for the amp strip; the speaker terminals' window",
-             "sides; 2 M4 inserts in the bottom edge"),
+             f"square; 6 mm inlet for the adapter lead; a dado across the inside, {P['amp_pocket_depth']} deep, for the amp strip; the speaker terminals' window; "
+             f"a pocket from the inside bottom edge, {r(P['esp_h'] + 1)} tall and {P['esp_pocket_depth']} deep, for the ESP32's back end",
+             "sides"),
             ("Cleat", 2, P["cleat_w"], f"{P['cleat_d']} x {P['cleat_h']} (offcuts)", "any",
              f"square; {P['cleat_screw_d']} mm holes for its 2 screws; the amp strip's ends rest on them on foam pads",
              f"2 wood screws 3 x 20 from inside into the side ({P['cleat_screw_pilot']} mm pilots {P['cleat_screw_pilot_depth']} deep, from inside)"),
             ("Base", 1, P["base_t"], f"{r(P['base_w'])} x {r(P['lip'] + self.D)}", "left to right",
              f"square; clamp lip in front; top edges rounded r{rb} except the top-back edge (flush with the back panel), bottom edges r{re}",
-             f"4 M4 x 25 csk into the chin and back inserts; 4 inserts for the ear feet; 4 pilots {P['esp_board_pilot']} x {P['esp_board_pilot_depth']} for the ESP32's perfboard (wood screws 2.9 x 9.5)"),
+             f"4 M4 x 25 csk into the chin's and the sides' inserts; 4 inserts for the ear feet; 4 pilots {P['esp_board_pilot']} x {P['esp_board_pilot_depth']} for the ESP32's perfboard (wood screws 2.9 x 9.5)"),
             ("Ear plate", 2, P["ear_t"], f"{P['ear_w']} x {ear_plate_h}", "vertical", f"square; free edges rounded r{re}",
              "2 screws up from the foot into M4 inserts (end grain); speaker by its grommets"),
             ("Ear foot", 2, P["ear_t"], f"{P['ear_w']} x {P['ear_foot_d']}", "front to back", f"square; top edges rounded r{re}",

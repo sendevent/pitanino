@@ -71,6 +71,9 @@ for name, x0, x1 in (("Side_left", -g.W / 2, -xi), ("Side_right", xi, g.W / 2)):
     for y, z in g.cleat_screws():
         px = inner - P["cleat_screw_pilot_depth"] if name == "Side_left" else inner
         s = s.cut(cyl(P["cleat_screw_pilot"], P["cleat_screw_pilot_depth"], (px, y, z), X))
+    for x, y in g.base_screws():                   # the base's rear screws: inserts in the bottom edge
+        if x0 < x < x1:
+            s = s.cut(cyl(P["insert_d"], P["insert_len"], (x, y, -0.01), Z))
     wood[name] = s
 
 # Chin: the switch (left) counterbored from inside for its clips; the pot module (right) in a pocket
@@ -92,7 +95,7 @@ chin = chin.cut(box(kx - pw / 2, kx + pw / 2, ct - pd, ct + 1, pot_z - ph / 2, p
 for s_ in (-1, 1):
     chin = chin.cut(cyl(P["pot_screw_pilot"], 6, (kx + s_ * P["pot_hole_dx"], ct - pd - 5, pot_z + P["pot_hole_dz"]), Y))
 for x, y in g.base_screws():
-    if y < g.D / 2:
+    if abs(x) < xi and y < P["chin_t"]:
         chin = chin.cut(cyl(P["insert_d"], P["insert_len"], (x, y, -0.01), Z))
 wood["Chin"] = chin
 
@@ -115,12 +118,9 @@ wood["Face"] = face
 
 wood["Top"] = prism(g.top_profile(), -xi, xi)
 
-# Back: the adapter lead's inlet (a grommet); inserts underneath
+# Back: the adapter lead's inlet (a grommet)
 back = prism(g.back_profile(), -xi, xi)
 back = back.cut(cyl(P["power_inlet_hole"], P["back_t"] + 2, (P["power_inlet_x"], g.D - P["back_t"] - 1, P["power_inlet_z"]), Y))
-for x, y in g.base_screws():
-    if y > g.D / 2:
-        back = back.cut(cyl(P["insert_d"], P["insert_len"], (x, y, -0.01), Z))
 # A dado across the back's inside for the amp strip's edge (its ends hide under the sides),
 # then one window through the remaining wood, just wide enough for the two screw terminals
 # and tall enough above them for a screwdriver to reach their screws from behind
@@ -131,11 +131,11 @@ back = back.cut(box(-xi - 1, xi + 1, g.D - P["back_t"] - 1, g.D - P["back_t"] + 
 wx0 = min(P["amp_block_x"]) - P["amp_block_w"] / 2 - P["amp_window_margin"]
 wx1 = max(P["amp_block_x"]) + P["amp_block_w"] / 2 + P["amp_window_margin"]
 back = back.cut(box(wx0, wx1, g.D - P["back_t"] - 1, g.D + 1, abz + 1, az1))
-# A shallow pocket along the inside bottom edge for the ESP32 perfboard's rear edge and the
-# heads of its two rear screws (the ESP32 lies against the back's inner face)
+# A pocket from the inside bottom edge, like the left side's notch, for the ESP32's back end,
+# its perfboard's rear edge and the heads of the two rear screws; the two meet in the corner
 bx, bw = P["esp_board_x0"], P["esp_board_w"]
-back = back.cut(box(min(bx - 1, -xi - 1), bx + bw + 1, g.D - P["back_t"] - 1, g.D - P["back_t"] + P["esp_back_pocket_depth"],
-                    -1, P["esp_back_pocket_h"]))
+back = back.cut(box(-xi - 1, max(bx + bw, P["esp_x0"] + P["esp_w"]) + 1, g.D - P["back_t"] - 1,
+                    g.D - P["back_t"] + P["esp_pocket_depth"], -1, P["esp_h"] + 1))
 wood["Back"] = back
 
 # Two cleats on the sides, under the amp strip's ends, on which it rests (its wires hang

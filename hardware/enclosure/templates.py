@@ -112,6 +112,10 @@ def side(left):
     s.note(f"Cleat (brown, dashed, on the inside): {P['cleat_d']} x {P['cleat_h']} x {P['cleat_w']}, its top {az0} up, against the back "
            f"panel; its 2 screws from inside: the two {P['cleat_screw_pilot']} mm pilots in it are {P['cleat_screw_pilot_depth']} deep from the INSIDE, "
            "not through. The amp strip's end rests on it.")
+    for x, y in g.base_screws():
+        if (x < -g.xi) == left and abs(x) > g.xi:
+            s.hole(m(y), 0, 1.0)
+            s.text(m(y), 3, f"M4 insert {P['insert_d']} x {P['insert_len']} (bottom edge, {r1(m(y))} from the back)", size=2.0, anchor="middle")
     s.text(m(0), -5, "FRONT", anchor="middle", color=NOTE)
     s.note(f"Holes: {P['side_screw_d']} mm, countersunk; {P['side_screw_pilot']} mm pilots into the panel edges, always; the chin's only "
            f"{P['chin_screw_len']} deep (its screw is a 4 x 30: the switch counterbore and the pot pocket lie just beyond). "
@@ -136,7 +140,7 @@ def chin():
         s.hole(kx + s_ * P["pot_hole_dx"], pz + P["pot_hole_dz"], P["pot_screw_pilot"])
     s.hole(cx(P["switch_x"]), P["switch_z"], P["switch_hole"], label=f"ON/OFF {P['switch_hole']}", csk=P["switch_cbore"])
     for x, y in g.base_screws():
-        if y < g.D / 2:
+        if abs(x) < g.xi and y < P["chin_t"]:
             s.hole(cx(x), 0, 1.0)
             s.text(cx(x), 3, f"M4 insert {P['insert_d']} x {P['insert_len']} (bottom edge)", size=2.0, anchor="middle")
     s.note(f"Pot module (green, dashed, seen through the wood): {P['knob_hole']} mm through for the shaft; from INSIDE a "
@@ -212,16 +216,15 @@ def back():
     s.rect(0, az0, w, az1, dash="1 1", sw=0.25, stroke="#3c8d5a")
     s.note(f"Dado right across the INSIDE (green, dashed): from {az0} to {r1(az1)} up, {P['amp_pocket_depth']} deep, for the amp "
            f"strip's edge (leaves {P['back_t'] - P['amp_pocket_depth']} mm). Its open ends hide under the sides.")
-    bx, bw, pd, ph = P["esp_board_x0"], P["esp_board_w"], P["esp_back_pocket_depth"], P["esp_back_pocket_h"]
-    s.rect(w / 2 - (bx + bw + 1), 0, w / 2 - (bx - 1), ph, dash="1 1", sw=0.25, stroke="#3c8d5a")
-    s.note(f"Pocket along the INSIDE bottom edge (green, dashed): {ph} tall, {pd} deep, from {r1(w / 2 - (bx + bw + 1))} from the left "
-           f"to the right edge (seen from behind): the ESP32 perfboard's rear edge and the heads of its two rear screws sit in it. "
-           "Its open end hides under the box's left side (on the right, seen from behind).")
+    px1 = max(P["esp_board_x0"] + P["esp_board_w"], P["esp_x0"] + P["esp_w"]) + 1
+    pd, ph = P["esp_pocket_depth"], P["esp_h"] + 1
+    s.rect(w / 2 - px1, 0, w, ph, dash="1 1", sw=0.25, stroke="#3c8d5a")
+    s.note(f"Pocket from the INSIDE bottom edge (green, dashed): {r1(ph)} tall, {pd} deep (leaves {P['back_t'] - pd} mm), from "
+           f"{r1(w / 2 - px1)} from the left to the right edge (seen from behind): the ESP32's back end, its perfboard's rear edge and "
+           "the heads of its two rear screws sit in it. It meets the left side's notch in the corner (the box's left is on the right here).")
     s.note(f"5 V inlet: {P['power_inlet_hole']} mm hole for the adapter's lead (bare wires, to the switch and the amp strip's GND "
            f"rail), {r1(px)} from the left, {P['power_inlet_z']} up (seen from behind); a rubber grommet, and a knot or a cable "
            "tie inside as strain relief.")
-    s.note(f"Bottom edge: 2 M4 inserts {P['insert_d']} x {P['insert_len']} at {r1(w / 2 - P['base_screw_x'])} and "
-           f"{r1(w / 2 + P['base_screw_x'])} from the left, centred in the thickness.")
     s.save("back.svg")
 
 
@@ -248,7 +251,7 @@ def base():
         xa, xb, y0, y1 = g.ear_box(side)
         s.rect(X(xa), Yb(y0), X(xb), Yb(y1), dash="1.5 1", sw=0.2, stroke=NOTE)
     s.text(X(0), 4, f"clamp lip {P['lip']}", anchor="middle", color=NOTE)
-    s.note(f"Box screws: {P['base_screw_d']} mm countersunk from below, M4 into the chin and back inserts.")
+    s.note(f"Box screws: {P['base_screw_d']} mm countersunk from below, M4 into the chin's and the sides' inserts.")
     s.note(f"Ear feet: M4 inserts {P['insert_d']} x {P['insert_len']} from above. Green dashed: the ESP32 and, under it, its perfboard "
            f"({P['esp_board_w']} x {P['esp_board_d']}, cut down to the ESP32's outline plus one row of holes along each pin row, {g.xi + P['esp_board_x0']:.0f} mm "
            f"clear of the left side so it stays out of the notch, its rear edge in the back panel's pocket); the 4 small holes are "

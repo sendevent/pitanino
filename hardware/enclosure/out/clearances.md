@@ -28,12 +28,12 @@ Pairs marked *seated* touch by design (a part lying on or in its wood).
 | 1.0 | Display_spacer_3 | Side_right |
 | 1.0 | Display_spacer_4 | Side_right |
 | 1.0 | ESP32_board | Side_left |
+| 1.0 | ESP32 | Back |
 | 1.0 | Pot_shaft | Chin *seated* |
 | 1.0 | Amp_bridges | Back *seated* |
 | 1.0 | Amp_wires | Back |
 | 1.0 | Amp_wires | Cleat_left *seated* |
 | 1.0 | Amp_wires | Cleat_right *seated* |
-| 1.0 | ESP32 | Back |
 | 1.0 | ESP32_board | Back |
 | 1.0 | USB_adapter | Side_left |
 | 1.2 | Adapter_lead | Back *seated* |
@@ -57,20 +57,20 @@ Pairs marked *seated* touch by design (a part lying on or in its wood).
 | 5.0 | Amp | Cleat_right *seated* |
 | 5.5 | Pot_pcb | Base |
 | 6.0 | Display_carrier | Chin |
-| 6.3 | USB_adapter | Back |
+| 6.4 | USB_adapter | Back |
 | 6.6 | Switch_pins | Chin *seated* |
 | 7.1 | USB_adapter | Cleat_left |
 | 7.3 | Display_pcb | Chin |
 
 ## Side screws
 
-6 per side at (y, z): (10.0, 20.0), (13.4, 44.5), (39.9, 97.5), (60.5, 110.0), (71.0, 16.0), (71.0, 84.0)
+6 per side at (y, z): (10.0, 20.0), (13.4, 44.5), (39.9, 97.5), (60.5, 110.0), (71.0, 21.0), (71.0, 84.0)
 closest pair: 24.1 mm between (39.9, 97.5) and (60.5, 110.0)
 distance from the outline: 10.0, 10.0, 10.0, 10.0, 10.0, 10.0
-in the wood: (10.0, 20.0) Chin 100%, (13.4, 44.5) Face 100%, (39.9, 97.5) Face 100%, (60.5, 110.0) Top 100%, (71.0, 16.0) Back 100%, (71.0, 84.0) Back 100%
+in the wood: (10.0, 20.0) Chin 100%, (13.4, 44.5) Face 100%, (39.9, 97.5) Face 100%, (60.5, 110.0) Top 100%, (71.0, 21.0) Back 100%, (71.0, 84.0) Back 100%
 
 ## Base screws
 
-at (x, y): (-38, 9.0), (38, 9.0), (-38, 72.0), (38, 72.0)
+at (x, y): (-38, 9.0), (38, 9.0), (-54.0, 39), (54.0, 39)
 
 **Result:** no clearance under 1 mm except seated pairs; screws no closer than 24.1 mm, 10.0-10.0 mm from the outline, every side screw entirely in its panel.
