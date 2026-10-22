@@ -11,3 +11,4 @@ ENC_FCSTD=$PWD/out/pytanyano_enclosure.FCStd QT_QPA_PLATFORM=offscreen timeout 1
 rm -f out/*.FCBak
 python3 templates.py
 python3 render.py
+python3 shopping.py

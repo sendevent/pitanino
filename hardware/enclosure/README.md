@@ -55,11 +55,13 @@ parametric model.
 | `templates.py` | drilling templates (SVG, print at 1:1) and the cut list |
 | `check_fit.py` | measures every clearance and the screw spacing in the built model, writes `out/clearances.md` |
 | `render.py` | preview pictures |
+| `shopping.py` | the shopping checklist: the board to buy (sizes at the usual panel widths, with cutting sketches) and every fastener counted from the model, with the names to ask for in the shop and 1:1 previews |
 | `resave_gui.py` | the final save in the FreeCAD GUI (off-screen): everything visible but the speakers and the ears, both groups unfolded |
 | `out/pytanyano_enclosure.FCStd` | the FreeCAD model: groups *Wood* (the parts to make) and *Reference* (the display, boards, pot, switch, adapter lead, speakers, to check the fit) |
 | `out/pytanyano_enclosure.step` | the same for any other CAD program |
 | `out/templates/*.svg` | one sheet per panel, seen from its outside face, with a 50 mm bar to check the print scale |
 | `out/cutlist.md`, `.csv` | the parts, thicknesses, sizes and cuts |
+| `out/shopping.pdf`, `.html` | the shopping checklist, to print |
 | `out/clearances.md` | computed by `check_fit.py` on every build: the distance between each internal part and everything else, and the screw spacing |
 | `out/view_*.png` | previews: front, back, left, exploded, from below with the base off, section |
 
