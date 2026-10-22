@@ -2,8 +2,8 @@
 <style>
  @page { size: A4; margin: 10mm; }
  body { font: 9pt system-ui, sans-serif; color: #222; margin: 0; }
- .sheet { display: flex; flex-wrap: wrap; gap: 0; align-content: flex-start; border-top: 0.15mm dotted #666; margin-left: 1mm; }
- .back { page-break-before: always; flex-direction: row-reverse; margin: 0 1mm 0 0; }  /* the sheet's other side, mirrored left-right: long-edge duplex */
+ .sheet { display: flex; flex-wrap: wrap; gap: 0; align-content: flex-start; width: 186mm; border-top: 0.15mm dotted #666; margin-left: 1.0mm; }
+ .back { page-break-before: always; flex-direction: row-reverse; margin: 0 1.0mm 0 auto; }  /* the sheet's other side, mirrored left-right: long-edge duplex */
  /* one fine dotted line between neighbours: each strip draws its right (left on the back) and bottom edge, the first of each row
     its outer edge too, the sheet the top. The 1 mm margins keep the outer edges off the page's content edge, where Chrome
     prints a dotted border as a hairline; front and back are shifted opposite ways, so they still mirror exactly. */

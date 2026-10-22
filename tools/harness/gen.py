@@ -10,6 +10,7 @@ wire that leaves its pin and splits (a splice, or a daisy chain through a client
 
     python3 tools/harness/gen.py
 writes hardware/harness/harness.html (3D + checkable list) and checklist.html (print)."""
+import argparse
 import json
 import re, math, os
 
@@ -416,12 +417,14 @@ twisted with it, kept together (power). Any other "white" is any white core.</p>
 """
 
 
-def flags_html(m):
+def flags_html(m, back_shift=0.0):
     """One strip per wire end: the two ends' names on two lines, twice, left and right of a
     solid fold line (the cut lines are dotted), so both faces read after it is folded around the wire; 6 mm tall so a
     19 mm tape sticks to itself beyond it. The strips touch, so one cut serves two. The sheet
     is printed twice, the second page mirrored left-right, so printed double-sided (long-edge
-    binding) each strip carries the same text on its back."""
+    binding) each strip carries the same text on its back. back_shift (mm) compensates a printer
+    that lays the back side off the front: positive moves the back page's strips to the right,
+    as you look at the back page. Both grids keep 1 mm off the page's content edge."""
     def short(n):                      # ADAPTER_+ -> ADP +, AMPL_BCLK -> AMP L BCLK, DISP_SDI(MOSI) -> DISP_SDI
         n = re.sub(r"\(.*?\)", "", n).replace("ADAPTER_", "ADP ")
         return re.sub(r"^(AMP|SPK)([LR])_", r"\1 \2 ", n)
@@ -435,7 +438,10 @@ def flags_html(m):
             txt = f"<span>{a}<br>{b}</span>"
             flags += [f"<div class='flag'>{txt}<i></i>{txt}</div>"] * (4 if leg["double"] else 2)
     cw = max(len(e) for e in ends)      # every strip the same size: each half as wide as the longest name
-    per = int((210 - 2 * 10) // 31)    # strips per row: A4 less the margins, 31 mm each
+    s = back_shift
+    per = int((210 - 2 * 10 - 2 - abs(s)) // 31)   # strips per row: A4 less the margins, 1 mm of slack and the shift, 31 mm each
+    ml = 1 + max(0.0, -s)                 # the front grid's distance from the content box's left edge
+    mr = ml + s                           # the back grid's from its right: the mirror of the front, moved by the shift
     # self-check: one strip per core end; the speaker leads (the speakers' own cables) get none
     legs = [leg for w in m["wires"] if w["core"] != "spk" for leg in w["legs"]]
     cores = len(legs) + sum(1 for leg in legs if leg["double"])
@@ -447,8 +453,8 @@ def flags_html(m):
 <style>
  @page {{ size: A4; margin: 10mm; }}
  body {{ font: 9pt system-ui, sans-serif; color: #222; margin: 0; }}
- .sheet {{ display: flex; flex-wrap: wrap; gap: 0; align-content: flex-start; border-top: 0.15mm dotted #666; margin-left: 1mm; }}
- .back {{ page-break-before: always; flex-direction: row-reverse; margin: 0 1mm 0 0; }}  /* the sheet's other side, mirrored left-right: long-edge duplex */
+ .sheet {{ display: flex; flex-wrap: wrap; gap: 0; align-content: flex-start; width: {per * 31}mm; border-top: 0.15mm dotted #666; margin-left: {ml}mm; }}
+ .back {{ page-break-before: always; flex-direction: row-reverse; margin: 0 {mr}mm 0 auto; }}  /* the sheet's other side, mirrored left-right: long-edge duplex */
  /* one fine dotted line between neighbours: each strip draws its right (left on the back) and bottom edge, the first of each row
     its outer edge too, the sheet the top. The 1 mm margins keep the outer edges off the page's content edge, where Chrome
     prints a dotted border as a hairline; front and back are shifted opposite ways, so they still mirror exactly. */
@@ -481,10 +487,15 @@ def to_pdf(html_path, pdf_path):
 
 
 def main():
+    ap = argparse.ArgumentParser(description="Generate the harness pages (harness, checklist, guide, flags).")
+    ap.add_argument("--back-shift", type=float, default=0.0, metavar="MM",
+                    help="duplex correction for the flags: how far the printer lays the back page's strips off the "
+                         "front's, in mm; positive moves them to the right as you look at the back page (default 0)")
+    args = ap.parse_args()
     os.makedirs(OUT, exist_ok=True)
     m = model()
     with open(os.path.join(OUT, "flags.html"), "w") as f:
-        f.write(flags_html(m))
+        f.write(flags_html(m, args.back_shift))
     print(re.search(r"(\d+ strips: .*?2 ends each)", open(os.path.join(OUT, "flags.html")).read()).group(1))
     to_pdf(os.path.join(OUT, "flags.html"), os.path.join(OUT, "flags.pdf"))
     with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "view.html")) as f:
