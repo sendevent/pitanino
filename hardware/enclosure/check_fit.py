@@ -73,7 +73,7 @@ edges = list(zip(prof, prof[1:] + prof[:1]))
 outl = [min(seg_dist(p, a, b) for a, b in edges if not (a[1] == 0 and b[1] == 0)) for p in scr]   # not the bottom edge (on the base)
 lines.append("distance from the outline: " + ", ".join(f"{d:.1f}" for d in outl))
 # each screw's threaded part (4 mm, 27 mm into the panel edge from the side's inner face, the
-# chin's 12) must
+# 12, one size) must
 # lie entirely in one panel's wood: not in a dado, a pocket, a mitre face or the air
 import Part  # noqa: E402
 inwood = []

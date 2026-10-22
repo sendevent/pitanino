@@ -117,8 +117,8 @@ def side(left):
             s.hole(m(y), 0, 1.0)
             s.text(m(y), 3, f"M4 insert {P['insert_d']} x {P['insert_len']} (bottom edge, {r1(m(y))} from the back)", size=2.0, anchor="middle")
     s.text(m(0), -5, "FRONT", anchor="middle", color=NOTE)
-    s.note(f"Holes: {P['side_screw_d']} mm, countersunk; {P['side_screw_pilot']} mm pilots into the panel edges, always; the chin's only "
-           f"{P['chin_screw_len']} deep (its screw is a 4 x 30: the switch counterbore and the pot pocket lie just beyond). "
+    s.note(f"Holes: {P['side_screw_d']} mm, countersunk; {P['side_screw_pilot']} mm pilots into the panel edges, always; all "
+           f"{P['chin_screw_len']} deep (every screw a 4 x 30: in the chin the switch counterbore and the pot pocket lie just beyond). "
            f"Outer edges rounded r{P['edge_r']} (the top-front corner r{P['edge_r_top']}); the bottom edge stays square. Brass screws.")
     s.note("Screw positions (from the back-bottom corner): " +
            ", ".join(f"({r1(m(y))}, {r1(z)})" for y, z in g.side_screws()))
@@ -274,7 +274,7 @@ def ear():
     s.text(fx + P["ear_w"] / 2, -5, "foot", anchor="middle", color=NOTE)
     s.note(f"Plate: {P['speaker_grommet_hole']} mm holes {P['speaker_grommet_pitch']} mm apart for the speaker's rubber grommet pins "
            "(push-fit; or 2 mm pilots and screws through the grommets).")
-    s.note("Foot: 4.5 mm for the M4 thumb screws into the base wing. The plate screws onto the foot's back edge from below.")
+    s.note("Foot: 4.5 mm, countersunk, for the M4 x 25 into the base wing. The plate screws onto the foot's back edge from below, M4 x 25 into its inserts.")
     s.save("ear.svg")
 
 
