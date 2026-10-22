@@ -435,6 +435,7 @@ def flags_html(m):
             txt = f"<span>{a}<br>{b}</span>"
             flags += [f"<div class='flag'>{txt}<i></i>{txt}</div>"] * (4 if leg["double"] else 2)
     cw = max(len(e) for e in ends)      # every strip the same size: each half as wide as the longest name
+    per = int((210 - 2 * 10) // 31)    # strips per row: A4 less the margins, 31 mm each
     # self-check: one strip per core end; the speaker leads (the speakers' own cables) get none
     legs = [leg for w in m["wires"] if w["core"] != "spk" for leg in w["legs"]]
     cores = len(legs) + sum(1 for leg in legs if leg["double"])
@@ -446,13 +447,17 @@ def flags_html(m):
 <style>
  @page {{ size: A4; margin: 10mm; }}
  body {{ font: 9pt system-ui, sans-serif; color: #222; margin: 0; }}
- .sheet {{ display: flex; flex-wrap: wrap; gap: 0; align-content: flex-start; border: 0 dotted #666; border-width: 0.15mm 0 0 0.15mm; }}
- .back {{ page-break-before: always; flex-direction: row-reverse; border-width: 0.15mm 0.15mm 0 0; }}  /* the sheet's other side, mirrored left-right: long-edge duplex */
- /* one fine dotted line between neighbours: each strip draws its right (left on the back) and bottom edge, the sheet the outer top and left */
+ .sheet {{ display: flex; flex-wrap: wrap; gap: 0; align-content: flex-start; border-top: 0.15mm dotted #666; margin-left: 1mm; }}
+ .back {{ page-break-before: always; flex-direction: row-reverse; margin: 0 1mm 0 0; }}  /* the sheet's other side, mirrored left-right: long-edge duplex */
+ /* one fine dotted line between neighbours: each strip draws its right (left on the back) and bottom edge, the first of each row
+    its outer edge too, the sheet the top. The 1 mm margins keep the outer edges off the page's content edge, where Chrome
+    prints a dotted border as a hairline; front and back are shifted opposite ways, so they still mirror exactly. */
  .flag {{ display: inline-flex; align-items: center; box-sizing: border-box; width: 31mm; height: 6mm; border: 0 dotted #666;
           border-width: 0 0.15mm 0.15mm 0; padding: 0 1.2mm; font: 600 5.5pt/1.15 ui-monospace, "DejaVu Sans Mono", monospace;
           white-space: nowrap; break-inside: avoid; }}
+ .flag:nth-child({per}n+1) {{ border-left-width: 0.15mm; }}
  .back .flag {{ border-width: 0 0 0.15mm 0.15mm; }}
+ .back .flag:nth-child({per}n+1) {{ border-right-width: 0.15mm; }}
  .flag span {{ display: block; width: {cw}ch; padding-top: 0.45mm; }}  /* the font's descent: centre the glyphs, not the line boxes */
  .flag i {{ display: block; width: 0; height: 6mm; margin: 0 2mm; border-left: 0.15mm solid #666; }}  /* the fold: a solid line, the cuts are dotted */
  .flag b {{ color: #000; }}
