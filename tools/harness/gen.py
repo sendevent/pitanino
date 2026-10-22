@@ -418,7 +418,7 @@ twisted with it, kept together (power). Any other "white" is any white core.</p>
 
 def flags_html(m):
     """One strip per wire end: the two ends' names on two lines, twice, left and right of a
-    dotted fold line, so both faces read after it is folded around the wire; 6 mm tall so a
+    solid fold line (the cut lines are dotted), so both faces read after it is folded around the wire; 6 mm tall so a
     19 mm tape sticks to itself beyond it. The strips touch, so one cut serves two. The sheet
     is printed twice, the second page mirrored left-right, so printed double-sided (long-edge
     binding) each strip carries the same text on its back."""
@@ -454,7 +454,7 @@ def flags_html(m):
           white-space: nowrap; break-inside: avoid; }}
  .back .flag {{ border-width: 0 0 0.15mm 0.15mm; }}
  .flag span {{ display: block; width: {cw}ch; padding-top: 0.45mm; }}  /* the font's descent: centre the glyphs, not the line boxes */
- .flag i {{ display: block; width: 0; height: 6mm; margin: 0 2mm; border-left: 0.15mm dotted #666; }}
+ .flag i {{ display: block; width: 0; height: 6mm; margin: 0 2mm; border-left: 0.15mm solid #666; }}  /* the fold: a solid line, the cuts are dotted */
  .flag b {{ color: #000; }}
 </style></head><body>
 <!-- {count} -->
