@@ -33,9 +33,13 @@ The design rules:
   panel's wood.
 - **What shows outside besides the wood:** the screen in its window, the knob, the rocker switch, the brass screws along both sides, the USB-C slot on
   the left near the back, and on the back the terminals' window and the grommet.
-- **Rounded edges:** 4 mm on every outer edge, 8 mm on the top-front edge and the base's top
-  edges. The side screws sit 1 mm past the middle of the panel edges, 10 mm in from
-  the side's outline, so their heads clear the roundover. `out/clearances.md` lists every spacing.
+- **Rounded edges, in the model only:** the model and the drawings carry 4 mm rounds on every
+  outer edge and 8 mm on the top-front edge and the base's top edges, so the pictures show the
+  finished look and nothing sits where a round would cut it. Rounding is not part of the build
+  below: the box is made and used with square edges, and the rounds are a separate job for
+  later, with its own tools. The side screws sit 1 mm past the middle of the panel edges, 10 mm
+  in from the side's outline, so their heads stay clear of a round whenever it is made.
+  `out/clearances.md` lists every spacing.
 - **Solid wood rules:** the grain runs as the cut list says (so every side screw enters
   long grain), every screw gets a pilot hole, and inserts go where a joint is undone again
   (the base, the ear feet) or where a screw would enter end grain (the ear plates).
@@ -141,8 +145,8 @@ One size of each kind, so the shopping list (`out/shopping.pdf`) is short: a bra
 3. Dry-assemble on a flat board: screw the left side to the chin, face, top and back edges
    (2.5 mm pilots, steel screws), then the right side. Check that it is square, that the
    top's bevel runs on from the face's slope without a step, and sand the bottom flat.
-4. Take it apart, round the edges (4 mm; 8 on the top-front edge and the base's top edges),
-   sand (180 → 240), oil every part twice.
+4. Take it apart, break the sharp edges with a pass of 180 paper, sand (180 → 240), oil
+   every part twice. (The rounded edges in the model are left for later, see the design rules.)
 5. Fit the pot module (2 screws in its pocket) and the switch on the chin, the knob on the
    shaft. Reassemble with brass screws, but leave the back panel off: screw the sides to
    the chin, face and top only.
