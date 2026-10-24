@@ -456,10 +456,20 @@ def plan():
     L, Wb = BOARD
     k = 1 / PLAN_SCALE
     RED = "#c0392b"
-    d = Draw(L * k, Wb * k, pad=12)
+    d = Draw(L * k, Wb * k, pad=13)
     d.rect(0, 0, L * k, Wb * k, sw=0.4)
-    d.text(L * k / 2, Wb * k + 7, f"board {L} x {Wb}, grain along the {L} edge. Positions are from the LEFT end and the BOTTOM edge, both factory edges.",
+    d.text(L * k / 2, Wb * k + 7, f"board {L} x {Wb}, grain along the {L} edge. Zero at the bottom-left corner (both factory edges), mm to the right and up.",
            anchor="middle", size=2.2)
+    for v in range(0, L + 1, 10):                 # mm rulers on the two factory edges
+        t = 3 if v % 100 == 0 else 2 if v % 50 == 0 else 1
+        d.line(v * k, 0, v * k, -t, sw=0.2)
+        if v % 100 == 0:
+            d.text(v * k, -t - 2.2, str(v), anchor="middle", size=2.0)
+    for v in range(0, Wb + 1, 10):
+        t = 3 if v % 100 == 0 else 2 if v % 50 == 0 else 1
+        d.line(0, v * k, -t, v * k, sw=0.2)
+        if v % 100 == 0:
+            d.text(-t - 0.8, v * k + 0.7, str(v), anchor="end", size=2.0)
     rows = layout()
     ncut = 0
     table, labels = [], []                        # the labels are drawn last, over the fills
@@ -487,7 +497,7 @@ def plan():
             x += along
             ncut += 1                              # the crosscut frees the piece, then the rips inside it
             d.line(x * k, y0 * k, x * k, y1 * k, stroke=RED, sw=0.35)
-            labels.append((x * k, (y0 * k - 2.6) if y0 == 0 else (y1 * k + 1.4), f"{ncut}: {x:.0f}", "middle"))
+            labels.append((x * k, (y0 * k - 8.5) if y0 == 0 else (y1 * k + 1.4), f"{ncut}: {x:.0f}", "middle"))
             for yy in inner:
                 ncut += 1
                 d.line((x - along) * k, yy * k, x * k, yy * k, stroke=RED, sw=0.35)
