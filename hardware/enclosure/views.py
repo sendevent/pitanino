@@ -52,7 +52,7 @@ CSS = """
 def shoot(parts, name, spec):
     only = spec.pop("only", None)
     sel = [p for p in parts if only is None or any(p["name"].startswith(o) for o in only)]
-    render.view(sel, fname=os.path.join("views", name), **spec)
+    render.view(sel, fname=os.path.join("views", name), grey=True, edges=True, **spec)
     return name
 
 

@@ -25,14 +25,26 @@ COLORS = {
 }
 
 
-def color_of(name):
+GREY = {"Side": 215, "Chin": 215, "Face": 215, "Top": 215, "Back": 215, "Cleat": 200, "Base": 200, "Ear": 205,
+        "Display_glass": 70, "Display": 120, "Perfboard": 130, "ESP32": 90, "Amp": 130, "Pot": 150, "Knob": 60,
+        "Switch": 150, "Speaker": 80, "Adapter_lead": 40, "USB_adapter": 160}
+
+
+def color_of(name, grey=False):
+    if grey:
+        for k, c in GREY.items():
+            if name.startswith(k):
+                return np.array((c, c, c), float)
+        return np.array((170, 170, 170), float)
     for k, c in COLORS.items():
         if name.startswith(k):
             return np.array(c, float)
     return np.array((200, 200, 200), float)
 
 
-def view(parts, az, el, size=(1200, 900), hide=(), explode=0.0, title=None, fname="view.png"):
+def view(parts, az, el, size=(1200, 900), hide=(), explode=0.0, title=None, fname="view.png", grey=False, edges=False):
+    """grey: a grey palette; edges: dark lines where the depth or the surface normal jumps between
+    neighbouring pixels (silhouettes and creases), so same-shade faces read apart."""
     a, e = math.radians(az), math.radians(el)
     # Camera: looking along -V; R right, U up on screen
     Vd = np.array([math.sin(a) * math.cos(e), -math.cos(a) * math.cos(e), math.sin(e)])
@@ -41,7 +53,7 @@ def view(parts, az, el, size=(1200, 900), hide=(), explode=0.0, title=None, fnam
     light = np.array([-0.4, -0.7, 0.8])
     light /= np.linalg.norm(light)
     polys = []
-    for p in parts:
+    for pi, p in enumerate(parts):
         if any(p["name"].startswith(h) for h in hide):
             continue
         v = np.array(p["v"], float)
@@ -56,14 +68,14 @@ def view(parts, az, el, size=(1200, 900), hide=(), explode=0.0, title=None, fnam
         tri, n = tri[ok], n[ok] / ln[ok, None]
         facing = n @ Vd > 0
         tri, n = tri[facing], n[facing]
-        shade = 0.55 + 0.45 * np.clip(n @ light, 0, 1)
-        base = color_of(p["name"])
+        shade = (0.45 + 0.55 * np.clip(n @ light, 0, 1)) if grey else (0.55 + 0.45 * np.clip(n @ light, 0, 1))
+        base = color_of(p["name"], grey)
         depth = (tri.mean(axis=1) @ Vd)
         sx = tri @ R
         sy = -(tri @ U)
         dz = tri @ Vd
         for i in range(len(tri)):
-            polys.append((depth[i], sx[i], sy[i], tuple(int(c) for c in np.clip(base * shade[i], 0, 255)), dz[i]))
+            polys.append((depth[i], sx[i], sy[i], tuple(int(c) for c in np.clip(base * shade[i], 0, 255)), dz[i], n[i], pi))
     if not polys:
         return
     allx = np.concatenate([p[1] for p in polys])
@@ -74,9 +86,11 @@ def view(parts, az, el, size=(1200, 900), hide=(), explode=0.0, title=None, fnam
     ox = pad - allx.min() * k + ((W - 2 * pad) - (allx.max() - allx.min()) * k) / 2
     oy = pad + 40 - ally.min() * k
     # Z-buffer: per triangle, the pixels inside it (barycentric test) nearer than what is there
-    img = np.full((H, W, 3), (243, 238, 228), np.uint8)
+    img = np.full((H, W, 3), (255, 255, 255) if grey else (243, 238, 228), np.uint8)
     zbuf = np.full((H, W), -np.inf)
-    for depth, xs, ys, col, dz in polys:
+    nbuf = np.zeros((H, W, 3))
+    pbuf = np.full((H, W), -1)
+    for depth, xs, ys, col, dz, nrm, pi in polys:
         px = ox + xs * k
         py = oy + ys * k
         x0, x1 = int(max(0, np.floor(px.min()))), int(min(W - 1, np.ceil(px.max())))
@@ -97,6 +111,24 @@ def view(parts, az, el, size=(1200, 900), hide=(), explode=0.0, title=None, fnam
         upd = inside & (z > sub)
         sub[upd] = z[upd]
         img[y0:y1 + 1, x0:x1 + 1][upd] = col
+        nbuf[y0:y1 + 1, x0:x1 + 1][upd] = nrm
+        pbuf[y0:y1 + 1, x0:x1 + 1][upd] = pi
+    if edges:
+        zb = np.where(np.isfinite(zbuf), zbuf, zbuf[np.isfinite(zbuf)].min() - 50 if np.isfinite(zbuf).any() else 0)
+        mask = np.zeros((H, W), bool)
+        for dy, dx in ((0, 1), (1, 0)):
+            a = (slice(0, H - dy), slice(0, W - dx))
+            b = (slice(dy, H), slice(dx, W))
+            jump = np.abs(zb[a] - zb[b]) > 3.0                                  # a depth step over 3 mm (a steep face changes less per pixel)
+            crease = (nbuf[a] * nbuf[b]).sum(axis=2) < math.cos(math.radians(25))
+            other = pbuf[a] != pbuf[b]
+            e = jump | crease | other
+            e &= (pbuf[a] >= 0) | (pbuf[b] >= 0)
+            # the line goes on the nearer pixel, so an outline sits on the part
+            near_a = zb[a] >= zb[b]
+            mask[a] |= e & near_a
+            mask[b] |= e & ~near_a
+        img[mask] = (35, 35, 35)
     im = Image.fromarray(img)
     if title:
         ImageDraw.Draw(im).text((pad, 14), title, fill=(42, 30, 20))
