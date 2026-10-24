@@ -317,6 +317,7 @@ CSS = """
  td.n { text-align: center; white-space: nowrap; font-weight: bold; }
  td.pv { width: 56mm; }
  table.f td.pv { width: 38mm; }
+ h1 .me { font-size: 10pt; }
  table.f td.sz { width: 22mm; text-align: center; font-weight: bold; }
  table.f td.ct { width: 8mm; text-align: center; white-space: nowrap; }
  .cols { display: flex; gap: 4mm; align-items: flex-start; }
@@ -422,14 +423,46 @@ def to_pdf(html_path, pdf_path):
     print(f"wrote {pdf_path}")
 
 
+# ---------------------------------------------------------------- what is still to buy (after the first trip, 2026-10-24)
+def remaining(g):
+    """(what, Montenegrin, size, qty, preview). The pan head M4 screws stay and get counterbores."""
+    P = g.p
+    return [
+        ("Wood drill bit or Forstner bit, for the counterbores under the M4 heads",
+         "burgija za drvo ili Forstner burgija, za upuštanje glava M4 vijaka", "9 or 10 mm", 1, forstner(10)),
+        ("Forstner bit or hole saw, for the switch counterbore from inside",
+         "Forstner burgija ili kruna za drvo, za upuštanje prekidača iznutra", f"{P['switch_cbore']} mm", 1, forstner(P["switch_cbore"])),
+        ("Rubber cable grommet, optional", "gumena provodnica za kabl (gumeni prsten), opciono",
+         f"{P['power_inlet_hole']} mm hole, 3 to 4 mm bore", 1, ring(9, 4, 2)),
+        ("Self-adhesive foam pads", "samoljepljivi sunđerasti jastučići", "15 × 10, 2 to 3 thick", 2, pad(15, 10, 2.5)),
+        ("USB-A female to USB-C male OTG cable, 90°", "OTG kabl USB-A ženski na USB-C muški, ugaoni 90°", "15 cm", 1, ""),
+        ("Woodworking clamp", "stolarska stega", "opening 60 mm or more", 1, ""),
+    ]
+
+
+def rest_page(g):
+    rows = "".join(f"<tr><td class='cb'><span class='box'></span></td><td>{w}<span class='me'>{me}</span></td>"
+                   f"<td class='sz'>{size}</td><td class='ct'><b>{n}</b></td><td class='pv'>{pv}</td></tr>"
+                   for w, me, size, n, pv in remaining(g))
+    return f"""<!doctype html><html><head><meta charset="utf-8"><title>Pytanyano enclosure: still to buy</title>
+<style>{CSS}</style></head><body>
+<h1>Pytanyano enclosure: still to buy <span class='me' style='display:inline'>još za kupiti</span></h1>
+<table class='f'><thead><tr><th></th><th>What</th><th>Size</th><th>Qty</th><th>1:1</th></tr></thead>{rows}</table>
+<p class='small'>If the shop takes the pan head M4 screws back, the first row becomes 12 countersunk M4 × 25 machine screws
+<i>(mašinski vijci M4 × 25 sa upuštenom glavom, DIN 965 ili DIN 7991)</i>.</p>
+</body></html>
+"""
+
+
 def main():
     g = geom.load()
     os.makedirs(OUT, exist_ok=True)
-    html_path = os.path.join(OUT, "shopping.html")
-    with open(html_path, "w") as f:
-        f.write(page(g))
-    print(f"wrote {html_path}")
-    to_pdf(html_path, os.path.join(OUT, "shopping.pdf"))
+    for name, body in (("shopping", page(g)), ("shopping_rest", rest_page(g))):
+        html_path = os.path.join(OUT, name + ".html")
+        with open(html_path, "w") as f:
+            f.write(body)
+        print(f"wrote {html_path}")
+        to_pdf(html_path, os.path.join(OUT, name + ".pdf"))
 
 
 if __name__ == "__main__":
