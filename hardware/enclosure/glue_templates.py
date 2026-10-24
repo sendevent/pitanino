@@ -424,41 +424,67 @@ def strips():
 
 
 def plan():
+    """The strips laid against both long factory edges (the first half of them up from the bottom edge, the
+    rest down from the top edge), every strip starting on the left factory end, the rest in the middle.
+    Every rip and crosscut is dimensioned from the factory edges, so the sheets can be glued on the whole
+    board first and the saw then follows the paper."""
     L, Wb = BOARD
     k = 1 / PLAN_SCALE
-    d = Draw(L * k, Wb * k, pad=9)
+    RED = "#c0392b"
+    d = Draw(L * k, Wb * k, pad=12)
     d.rect(0, 0, L * k, Wb * k, sw=0.4)
-    d.text(L * k / 2, Wb * k + 1.5, f"board {L} x {Wb}: grain along the {L} edge; the bottom and left edges are the factory edges", anchor="middle", size=2.2)
+    d.text(L * k / 2, Wb * k + 7, f"board {L} x {Wb}, grain along the {L} edge. Positions are from the LEFT end and the BOTTOM edge, both factory edges.",
+           anchor="middle", size=2.2)
+    st = strips()
+    half = (len(st) + 1) // 2
+    placed = []                                   # (y0, w, parts)
     y = 0
+    for w, row in st[:half]:                      # up from the bottom edge
+        placed.append((y, w, row))
+        y += w + KERF
+    y_mid0 = y
+    y = Wb
+    for w, row in st[half:]:                      # down from the top edge
+        y -= w
+        placed.append((y, w, row))
+        y -= KERF
+    y_mid1 = y + KERF
+    placed.sort()
     ncut = 0
-    rips, crosses = [], []
-    for w, row in strips():
-        ncut += 1                                   # the rip first: the strip comes off the board, then it is crosscut
-        d.line(0, (y + w) * k, L * k, (y + w) * k, stroke="#c0392b", sw=0.35, dash="2 1")
-        d.text(L * k + 0.8, (y + w) * k + 0.8, str(ncut), size=2.0, color="#c0392b", weight="bold")
-        rips.append((ncut, w, y + w))
+    table = []
+    for y0, w, row in placed:
+        y1 = y0 + w
+        lower = y0 < Wb / 2                       # a strip of the lower group: its sawn edge is its top
+        ncut += 1
+        yc = y1 if lower else y0
+        d.line(0, yc * k, L * k, yc * k, stroke=RED, sw=0.35, dash="2 1")
+        d.text(L * k + 0.8, yc * k + 0.8, f"{ncut}: {yc:.0f}", size=2.0, color=RED, weight="bold")
         x = 0
         for name, along in row:
-            d.rect(x * k, y * k, (x + along) * k, (y + w) * k, fill="#f3e6cf", sw=0.25)
-            d.text((x + along / 2) * k, (y + w / 2) * k - 0.8, name, anchor="middle", size=2.0)
-            d.text((x + along / 2) * k, (y + w / 2) * k + 2.4, f"{w} x {along}", anchor="middle", size=1.8, color=DIM)
+            d.rect(x * k, y0 * k, (x + along) * k, y1 * k, fill="#f3e6cf", sw=0.25)
+            d.text((x + along / 2) * k, (y0 + w / 2) * k - 0.8, name, anchor="middle", size=2.0)
+            d.text((x + along / 2) * k, (y0 + w / 2) * k + 2.4, f"{w} x {along}", anchor="middle", size=1.8, color=DIM)
+            table.append((name, f"{x:.0f}", f"{y0:.0f}", f"{along:.0f} x {w:.0f}"))
             x += along
             ncut += 1
-            d.line(x * k, y * k, x * k, (y + w) * k, stroke="#c0392b", sw=0.35)
-            d.text(x * k + 0.4, (y + w) * k - 2.4, str(ncut), size=2.0, color="#c0392b", weight="bold")
-            crosses.append((w, ncut, x))
+            d.line(x * k, y0 * k, x * k, y1 * k, stroke=RED, sw=0.35)
+            # the labels go outside the board for the strips on the factory edges, into the rest for the inner ones
+            above = (y0 > 0) if lower else (abs(y1 - Wb) < 1e-6)
+            d.text(x * k, y1 * k + 1.4 if above else y0 * k - 2.6, f"{ncut}: {x:.0f}", anchor="middle", size=1.8, color=RED, weight="bold")
             x += KERF
-        y += w + KERF
-    d.text(L * k / 2, (y + (Wb - y) / 2) * k, f"rest {L} x {Wb - y:.0f}", anchor="middle", color=DIM)
-    rip_txt = "; ".join(f"cut {n}: a {w} wide strip ({yy} from the factory edge)" for n, w, yy in rips)
+    d.text(L * k / 2, ((y_mid0 + y_mid1) / 2) * k, f"rest {L} x {y_mid1 - y_mid0:.0f}, from {y_mid0:.0f} to {y_mid1:.0f} up", anchor="middle", color=DIM)
+    rows = "".join(f"<tr><td>{html.escape(n)}</td><td class='n'>{x}</td><td class='n'>{y}</td><td class='n'>{sz}</td></tr>" for n, x, y, sz in table)
+    tbl = ("<table class='plan'><thead><tr><th>Part</th><th>From the left end</th><th>From the bottom edge</th><th>Along x across</th></tr></thead>"
+           f"{rows}</table>")
     notes = [
-        f"Rip cuts, dashed red, along the full {L} length, each {KERF} mm kerf allowed for: {rip_txt}. The rest, {Wb - y:.0f} x {L}, stays whole.",
-        "Each strip is ripped off first, then crosscut (solid red, numbered left to right): every part's two long edges are its strip's edges, "
-        "so no cut runs along a part. The first part of each strip starts on the factory end; the last crosscut leaves the strip's offcut.",
-        "The face is cut square at its blank length and bevelled afterwards; the top's front edge too. The base's and the sides' strips are the only ones not sharing a width.",
+        f"Red dashed: the {len(st)} rips, the full {L} length, each labelled with its number and its height from the bottom edge. Red solid: the crosscuts, "
+        f"labelled with their number and their distance from the left end. Cut in number order: a strip's rip, then its crosscuts left to right. {KERF} mm kerfs are allowed for.",
+        "The two outer strips lie on the factory long edges and every strip starts on the factory end, so each part has its long edges from its strip and only "
+        "its far end to cut. Glue the sheets at the positions below, then saw to the paper.",
+        tbl,
     ]
-    return "CUTTING PLAN", f"1:{PLAN_SCALE}, {sum(len(r) for w, r in strips())} parts in {len(strips())} strips, {ncut} cuts", [("Where every part comes from", d)], notes
-
+    return ("CUTTING PLAN", f"1:{PLAN_SCALE}, {sum(len(r) for w, r in st)} parts in {len(st)} strips, {ncut} cuts",
+            [("Where every part comes from", d)], notes)
 
 
 CSS = """
@@ -470,6 +496,9 @@ CSS = """
  h2 span { font-weight: normal; font-size: 8.5pt; color: #333; }
  p.key { font-size: 7.3pt; color: #333; margin: 0 0 1mm; }
  p.note { font-size: 8pt; margin: 0 0 1mm; }
+ table.plan { border-collapse: collapse; font-size: 8pt; margin-top: 1mm; }
+ table.plan th, table.plan td { border: 0.2mm solid #666; padding: 0.4mm 2mm; text-align: left; }
+ table.plan td.n { text-align: center; }
  .bar { display: block; margin: 0 0 1mm; }
  figure { margin: 0 0 1.5mm; break-inside: avoid; }
  figcaption { font-size: 7.5pt; margin: 0 0 0.5mm; }
@@ -501,7 +530,7 @@ def page(title, sub, views, notes=()):
             f"<p class='key'>1:1, print at 100 % (no fit-to-page). Solid: cut line or through hole. Dashed: from this face, depth given. "
             f"Dotted grey: on the other face, for reference. Crosses mark hole centres. Blue lines A, B (and C, D) are the same lines on every view and edge strip "
             f"of this board: carry them round the edges with a square to line the sheets up.</p>{bar()}{body}"
-            + "".join(f"<p class='note'>{html.escape(n)}</p>" for n in notes) + "</section>")
+            + "".join(n if n.startswith("<table") else f"<p class='note'>{html.escape(n)}</p>" for n in notes) + "</section>")
 
 
 def main():
