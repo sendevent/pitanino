@@ -9,6 +9,7 @@ every part with its grain along the board, a 3 mm saw kerf between parts.
 """
 import html
 import itertools
+import math
 import os
 import random
 import shutil
@@ -19,7 +20,7 @@ import geom
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "out")
 KERF = 3
-WIDTHS = (120, 150, 200, 250, 300, 400, 600)          # the usual glued-panel widths
+NARROW_W, SQUARE_W = 150, 400                          # the two board shapes the list offers
 
 
 # ---------------------------------------------------------------- the wood
@@ -304,28 +305,28 @@ OTHER_BOARDS = [
 
 # ---------------------------------------------------------------- the page
 CSS = """
- @page { size: A4; margin: 12mm; }
- body { font: 9.5pt/1.3 "DejaVu Sans", Arial, sans-serif; color: #000; margin: 0; }
- h1 { font-size: 15pt; margin: 0 0 1mm; }
- h2 { font-size: 11.5pt; margin: 5mm 0 1.5mm; border-bottom: 0.3mm solid #000; }
- p { margin: 1mm 0; }
+ @page { size: A4; margin: 10mm; }
+ body { font: 8.8pt/1.25 "DejaVu Sans", Arial, sans-serif; color: #000; margin: 0; }
+ h1 { font-size: 13pt; margin: 0 0 0.5mm; }
+ h2 { font-size: 10.5pt; margin: 3mm 0 1mm; border-bottom: 0.3mm solid #000; }
+ p { margin: 0.8mm 0; }
  table { border-collapse: collapse; width: 100%; }
- th, td { border: 0.2mm solid #666; padding: 1mm 1.5mm; vertical-align: middle; text-align: left; }
- th { background: #eee; font-size: 8.5pt; }
+ th, td { border: 0.2mm solid #666; padding: 0.5mm 1.2mm; vertical-align: middle; text-align: left; }
+ th { background: #eee; font-size: 8pt; }
  td.n { text-align: center; white-space: nowrap; font-weight: bold; }
- td.pv { width: 42mm; }
+ td.pv { width: 56mm; }
+ .cols { display: flex; gap: 4mm; align-items: flex-start; }
+ .cols > * { flex: 1 1 0; }
  td.cb { width: 4mm; text-align: center; }
  .box { display: inline-block; width: 3.2mm; height: 3.2mm; border: 0.25mm solid #000; vertical-align: -0.6mm; }
- .me { color: #333; font-style: italic; display: block; font-size: 8.5pt; }
- .note { color: #333; font-size: 8pt; }
- svg.pv { display: inline-block; vertical-align: middle; margin-right: 2mm; }
+ .me { color: #333; font-style: italic; display: block; font-size: 7.8pt; }
+ .note { color: #333; font-size: 7.3pt; }
+ svg.pv { display: inline-block; vertical-align: middle; margin-right: 1mm; }
  svg.nest { display: block; margin: 0.5mm 0; }
  svg.nest text { font-family: "DejaVu Sans", Arial, sans-serif; }
- .small { font-size: 8pt; color: #333; }
- .nests { display: flex; flex-wrap: wrap; gap: 3mm 6mm; align-items: flex-start; }
- .nests figure { margin: 0; break-inside: avoid; }
- .nests figcaption { font-size: 8pt; }
+ .small { font-size: 7.5pt; color: #333; }
  section.keep { break-inside: avoid; }
+ h2 { break-after: avoid; }
 """
 
 
@@ -343,20 +344,14 @@ def page(g):
                     f"<td class='n'>{q}</td><td class='n'>{a:g} × {b:g}</td></tr>")
     wood_rows = "".join(rows)
 
-    lengths, layouts = [], {}
-    for W in WIDTHS:
-        if W < widest:
-            continue
-        r1, r2 = nest(box, W), nest(box_ears, W)
-        lengths.append(f"<tr><td class='n'>{W}</td><td class='n'>{r1[0] + 10:.0f}</td><td class='n'>{r2[0] + 10:.0f}</td></tr>")
-        layouts[W] = r2
-    length_rows = "".join(lengths)
-    sketches = "".join(f"<figure>{nest_svg(W, layouts[W][0], layouts[W][1])}<figcaption>{W} wide, {layouts[W][0]:.0f} long (box and ears)</figcaption></figure>"
-                       for W in (200, 250, 300) if W in layouts)
-    base_only = nest(expand([p for p in box_parts if p[0] == "Base"]), 120)
-    rest = nest(expand([p for p in box_parts if p[0] != "Base"]), 120)
-    rest200 = nest(expand([p for p in box_parts if p[0] != "Base"]), 200)
-    ears150 = nest(expand([p for p in ps if p[0].startswith("Ear")]), 120)
+    def need(W):
+        """Length at width W (box only, box and ears), rounded up to 10, with 10 mm for squaring the ends."""
+        return tuple(math.ceil((nest(items, W)[0] + 10) / 10) * 10 for items in (box, box_ears))
+    options = [("A. Narrow strip", "uska daska", NARROW_W), ("B. Near square", "skoro kvadrat", SQUARE_W)]
+    o_rows = "".join(f"<tr><td class='cb'><span class='box'></span></td><td>{n}<span class='me'>{me}</span></td>"
+                     f"<td class='n'>{W} × {need(W)[1]}</td><td class='n'>{W} × {need(W)[0]}</td></tr>"
+                     for n, me, W in options)
+    board_rows = o_rows
 
     def frow(what, me, size, n_box, n_ears, pv, note):
         tot = f"{n_box}" + (f" + {n_ears}" if n_ears else "")
@@ -367,7 +362,7 @@ def page(g):
                      f"<td class='n'>{size}</td><td class='pv'>{pv}</td></tr>" for w, me, size, note, pv in bits(g))
     c_rows = "".join(f"<tr><td class='cb'><span class='box'></span></td><td>{w}<span class='me'>{me}</span><div class='note'>{note}</div></td>"
                      f"<td class='n'>{n}</td></tr>" for w, me, n, note in to_choose())
-    o_rows = "".join(f"<tr><td class='cb'><span class='box'></span></td><td>Solid-wood panel {w} × {d}{' ?' if opt else ''}"
+    x_rows = "".join(f"<tr><td class='cb'><span class='box'></span></td><td>Solid-wood panel {w} × {d}{' ?' if opt else ''}"
                      f"<span class='me'>lijepljena ploča od punog drveta {w} × {d} mm{', opciono (?)' if opt else ''}</span><div class='note'>{note}</div></td>"
                      f"<td class='n'>{w} × {d}</td><td class='n'>{t}</td><td class='n'>{'?' if opt else 1}</td></tr>"
                      for w, d, t, opt, note in OTHER_BOARDS)
@@ -375,25 +370,29 @@ def page(g):
     return f"""<!doctype html><html><head><meta charset="utf-8"><title>Pytanyano enclosure: shopping list</title>
 <style>{CSS}</style></head><body>
 <h1>Pytanyano enclosure: shopping list</h1>
-<p class='small'>Counted from the model (params.json). Italic lines are what to ask for in the shop. Screw and bit previews are 1:1, the board sketches 1:6.</p>
+<p class='small'>Counted from the model (params.json). Italic lines are what to ask for in the shop. Screw and bit previews are 1:1.</p>
 
-<h2>1. Wood <span class='me' style='display:inline'>drvo: lijepljena ploča od punog drveta (bukva ili hrast), debljine 18 mm</span></h2>
-<p>Every part is cut from one 18 mm solid-wood panel with its grain along the panel. Sizes below are across the grain × along it, in mm.
-The cleats (2 × 17 × 13, 10 mm thick) come from any offcut planed down.</p>
-<table><tr><th></th><th>Part</th><th>Qty</th><th>Across × along</th></tr>{wood_rows}</table>
-<p>Net area {area(box):.3f} m² for the box, {area(box_ears):.3f} m² with the ears. <b>The board must be at least {widest:g} mm wide</b>
-(the sides are {g.H:g} tall across their grain, the base {P['lip'] + g.D:g}); 150 is the practical floor. Length needed at the usual widths, with 3 mm kerfs and 10 mm for squaring the ends:</p>
-<table style='width:auto'><tr><th>Width</th><th>Box only</th><th>Box and ears</th></tr>{length_rows}</table>
-<div class='nests'>{sketches}</div>
-<p><b>If only small pieces are on offer:</b> the base alone needs {base_only[0] + 10:.0f} × 120; the rest of the box {rest[0] + 10:.0f} × 120 or {rest200[0] + 10:.0f} × 200;
-the ears {ears150[0] + 10:.0f} × 120. Keep everything 18 mm thick: the drawings assume it.</p>
+<h2>1. Wood <span class='me' style='display:inline'>drvo: lijepljena ploča od punog drveta, debljine 18 mm</span></h2>
+<div class='cols'>
+<div>
+<table><tr><th></th><th>Part</th><th>Qty</th><th>Across × along the grain</th></tr>{wood_rows}</table>
+</div>
+<div>
+<p>One 18 mm glued panel, grain along the board. Net {area(box):.3f} m² for the box, {area(box_ears):.3f} with the ears.
+<b>At least {widest:g} mm wide.</b> Either board does, kerfs and squaring included (width × length, mm):</p>
+<table><tr><th></th><th>Board</th><th>Box and ears</th><th>Box only</th></tr>{board_rows}</table>
+<p class='small'>The cleats (2 × 17 × 13, 10 mm thick) come from an offcut. Keep 18 mm: the drawings assume it.</p>
+</div>
+</div>
 
 <h2>2. Fasteners <span class='me' style='display:inline'>vijci (šrafovi) i okovi</span></h2>
 <p>Counts are for the box; "+ n" is what the ears add. Buy a couple spare of each small screw.</p>
 <table><tr><th></th><th>What</th><th>Size</th><th>Count</th><th>1:1</th></tr>{f_rows}</table>
 
+<section class='keep'>
 <h2>3. Drill bits <span class='me' style='display:inline'>burgije</span></h2>
 <table><tr><th></th><th>What</th><th>Size</th><th>1:1</th></tr>{b_rows}</table>
+</section>
 
 <h2>4. Still to choose <span class='me' style='display:inline'>još za izabrati</span></h2>
 <table><tr><th></th><th>What</th><th>Qty</th></tr>{c_rows}</table>
@@ -402,7 +401,7 @@ the ears {ears150[0] + 10:.0f} × 120. Keep everything 18 mm thick: the drawings
 <h2>5. Other boards, not for the box <span class='me' style='display:inline'>ostale ploče (zamjena za radne ploče namještaja), nije za kutiju</span></h2>
 <p>Replacements for 27 mm MDF desktops. Sizes are width × depth in mm; the grain may run either way. A "?" marks an optional one.
 Ask for 27 or 28 mm; solid wood moves across the grain with the seasons (3 to 5 mm over 600), so fix the top with slotted holes or through one row of screws only.</p>
-<table><tr><th></th><th>What</th><th>Size</th><th>Thickness</th><th>Qty</th></tr>{o_rows}</table>
+<table><tr><th></th><th>What</th><th>Size</th><th>Thickness</th><th>Qty</th></tr>{x_rows}</table>
 </section>
 </body></html>
 """
