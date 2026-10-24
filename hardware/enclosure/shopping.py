@@ -362,7 +362,7 @@ def page(g):
         r, L, Lb = option(W)
         board_rows += (f"<tr><td class='cb'><span class='box'></span></td><td>{n}<span class='me'>{me}</span></td>"
                        f"<td class='n'>{W} × {L}</td><td class='n'>{W} × {Lb}</td></tr>")
-        sketches.append(f"<figure>{nest_svg(W, r[0], r[1], scale=SKETCH_SCALE)}<figcaption>{n[:1]}: {W} wide, {r[0]:.0f} long before squaring (box and ears), 1:{SKETCH_SCALE:g}</figcaption></figure>")
+        sketches.append(f"<figure>{nest_svg(W, r[0], r[1], scale=SKETCH_SCALE)}<figcaption>{n[:1]}: {W} × {r[0]:.0f}, 1:{SKETCH_SCALE:g}</figcaption></figure>")
 
     def frow(what, me, size, n_box, n_ears, pv, note):
         tot = f"{n_box}" + (f" + {n_ears}" if n_ears else "")
@@ -374,37 +374,30 @@ def page(g):
     c_rows = "".join(f"<tr><td class='cb'><span class='box'></span></td><td>{w}<span class='me'>{me}</span><div class='note'>{note}</div></td>"
                      f"<td class='n'>{n}</td></tr>" for w, me, n, note in to_choose())
     x_rows = "".join(f"<tr><td class='cb'><span class='box'></span></td><td>Solid-wood panel {w} × {d}{' ?' if opt else ''}"
-                     f"<span class='me'>lijepljena ploča od punog drveta {w} × {d} mm{', opciono (?)' if opt else ''}</span><div class='note'>{note}</div></td>"
+                     f"<span class='me'>lijepljena ploča od punog drveta {w} × {d} mm{', opciono (?)' if opt else ''}</span></td>"
                      f"<td class='n'>{w} × {d}</td><td class='n'>{t}</td><td class='n'>{'?' if opt else 1}</td></tr>"
                      for w, d, t, opt, note in OTHER_BOARDS)
 
     return f"""<!doctype html><html><head><meta charset="utf-8"><title>Pytanyano enclosure: shopping list</title>
 <style>{CSS}</style></head><body>
 <h1>Pytanyano enclosure: shopping list</h1>
-<p class='small'>Counted from the model (params.json). Italic lines are what to ask for in the shop. Screw and bit previews are 1:1.</p>
 
 <h2>1. Wood <span class='me' style='display:inline'>drvo: lijepljena ploča od punog drveta, debljine 18 mm</span></h2>
 <div class='cols'>
 <div style='flex: 0 0 auto'>{sketches[1]}</div>
 <div>
 {sketches[0]}
-<p>One 18 mm glued panel, grain along the board; every part has its grain along the board too. Net {area(box):.3f} m² for the box, {area(box_ears):.3f} with the ears.
-<b>At least {widest:g} mm wide.</b> Either board does, kerfs and squaring included (width × length, mm):</p>
-<table><thead><tr><th></th><th>Board</th><th>Box and ears</th><th>Box only</th></tr></thead>{board_rows}</table>
-<p class='small'>The cleats (2 × 17 × 13, 10 mm thick) come from an offcut. Keep 18 mm: the drawings assume it.</p>
+<table><thead><tr><th></th><th>Board, 18 mm</th><th>Box and ears</th><th>Box only</th></tr></thead>{board_rows}</table>
 </div>
 </div>
 
 <section class='keep'>
 <h2>2. Other boards, not for the box <span class='me' style='display:inline'>ostale ploče (zamjena za radne ploče namještaja), nije za kutiju</span></h2>
-<p>Replacements for 27 mm MDF desktops. Sizes are width × depth in mm; the grain may run either way. A "?" marks an optional one.
-Ask for 27 or 28 mm; solid wood moves across the grain with the seasons (3 to 5 mm over 600), so fix the top with slotted holes or through one row of screws only.</p>
 <table><thead><tr><th></th><th>What</th><th>Size</th><th>Thickness</th><th>Qty</th></tr></thead>{x_rows}</table>
 </section>
 
 <h2>3. Fasteners <span class='me' style='display:inline'>vijci (šrafovi) i okovi</span></h2>
-<p>Counts are for the box; "+ n" is what the ears add. Buy a couple spare of each small screw.</p>
-<table class='f'><thead><tr><th></th><th>What</th><th>Size</th><th>Count</th><th>1:1</th></tr></thead>{f_rows}</table>
+<table class='f'><thead><tr><th></th><th>What</th><th>Size</th><th>Count<br>box + ears</th><th>1:1</th></tr></thead>{f_rows}</table>
 
 <section class='keep'>
 <h2>4. Drill bits <span class='me' style='display:inline'>burgije</span></h2>
