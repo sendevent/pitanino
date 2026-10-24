@@ -251,7 +251,7 @@ def fasteners(g):
          "M4 × 25", base, ear_feet + ear_plates, screw_csk(4, 25, machine=True),
          f"{base} hold the base; the ears take {ear_feet} into the base wings and {ear_plates} up through the feet into the plates"),
         ("Threaded inserts M4 for wood", "navojni umeci (uvrtne matice) za drvo M4, spoljni prečnik 6 mm",
-         f"M4, {P['insert_d']} mm hole, {P['insert_len']} long", base, ear_feet + ear_plates, insert(P["insert_d"], P["insert_len"], 4),
+         f"M4 × {P['insert_len']}, {P['insert_d']} mm hole", base, ear_feet + ear_plates, insert(P["insert_d"], P["insert_len"], 4),
          "2 in the chin's bottom edge, 1 in each side's; the ears: 4 in the base wings, 2 in each plate's bottom edge"),
         ("Self-tapping screws, pan head", "samourezni vijci s poluokruglom glavom (vijci za lim), DIN 7981",
          "2.9 × 9.5", disp + esp + pot, 0, screw_pan(2.9, 9.5),
@@ -263,10 +263,10 @@ def fasteners(g):
          "M3", 2 * disp, 0, ring(7, 3.2, 1),
          "two under each display screw as its 2 mm spacer"),
         ("Rubber grommet", "gumena provodnica (gumeni prsten) za kabl",
-         f"{P['power_inlet_hole']} mm hole, about 4 mm cable", 1, 0, ring(9, 4, 2),
+         f"{P['power_inlet_hole']} mm hole, 4 mm cable", 1, 0, ring(9, 4, 2),
          "the adapter's lead through the back"),
         ("Foam pads, self-adhesive", "samoljepljivi sunđerasti jastučići",
-         "about 15 × 10, 2 to 3 mm", 2, 0, pad(15, 10, 2.5),
+         "15 × 10, 2 to 3 thick", 2, 0, pad(15, 10, 2.5),
          "on the cleats, under the amp strip's ends"),
     ]
 
@@ -316,6 +316,9 @@ CSS = """
  th { background: #eee; font-size: 8pt; }
  td.n { text-align: center; white-space: nowrap; font-weight: bold; }
  td.pv { width: 56mm; }
+ table.f td.pv { width: 38mm; }
+ table.f td.sz { width: 22mm; text-align: center; font-weight: bold; }
+ table.f td.ct { width: 9mm; text-align: center; font-weight: bold; white-space: nowrap; }
  .cols { display: flex; gap: 4mm; align-items: flex-start; }
  .cols > * { flex: 1 1 0; }
  figure { margin: 0; }
@@ -363,7 +366,7 @@ def page(g):
     def frow(what, me, size, n_box, n_ears, pv, note):
         tot = f"{n_box}" + (f" + {n_ears}" if n_ears else "")
         return (f"<tr><td class='cb'><span class='box'></span></td><td>{what}<span class='me'>{me}</span>"
-                f"<div class='note'>{note}</div></td><td class='n'>{size}</td><td class='n'>{tot}</td><td class='pv'>{pv}</td></tr>")
+                f"<div class='note'>{note}</div></td><td class='sz'>{size}</td><td class='ct'>{tot}</td><td class='pv'>{pv}</td></tr>")
     f_rows = "".join(frow(*r) for r in fasteners(g))
     b_rows = "".join(f"<tr><td class='cb'><span class='box'></span></td><td>{w}<span class='me'>{me}</span><div class='note'>{note}</div></td>"
                      f"<td class='n'>{size}</td><td class='pv'>{pv}</td></tr>" for w, me, size, note, pv in bits(g))
@@ -393,7 +396,7 @@ def page(g):
 
 <h2>2. Fasteners <span class='me' style='display:inline'>vijci (šrafovi) i okovi</span></h2>
 <p>Counts are for the box; "+ n" is what the ears add. Buy a couple spare of each small screw.</p>
-<table><tr><th></th><th>What</th><th>Size</th><th>Count</th><th>1:1</th></tr>{f_rows}</table>
+<table class='f'><tr><th></th><th>What</th><th>Size</th><th>Count</th><th>1:1</th></tr>{f_rows}</table>
 
 <section class='keep'>
 <h2>3. Drill bits <span class='me' style='display:inline'>burgije</span></h2>
