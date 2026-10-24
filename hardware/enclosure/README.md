@@ -66,7 +66,7 @@ parametric model.
 | `out/templates/*.svg` | one sheet per panel, seen from its outside face, with a 50 mm bar to check the print scale |
 | `out/cutlist.md`, `.csv` | the parts, thicknesses, sizes and cuts |
 | `out/shopping.pdf`, `.html` | the shopping checklist, to print |
-| `out/shopping_rest.pdf`, `.html` | what is still to buy after the first shop trip (2026-10-24): grommet, foam pads, clamp, water-based matte varnish, with substitutes if the shop has no exact size |
+| `out/shopping_rest.pdf`, `.html` | what is still to buy after the first shop trip (2026-10-24): grommet, foam pads, clamp, sandpaper, water-based matte varnish, with substitutes if the shop has no exact size |
 | `out/clearances.md` | computed by `check_fit.py` on every build: the distance between each internal part and everything else, and the screw spacing |
 | `out/view_*.png` | previews: front, back, left, exploded, from below with the base off, section |
 
