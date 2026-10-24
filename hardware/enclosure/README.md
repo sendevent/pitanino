@@ -65,7 +65,7 @@ parametric model.
 | `out/pytanyano_enclosure.FCStd` | the FreeCAD model: groups *Wood* (the parts to make) and *Reference* (the display, boards, pot, switch, adapter lead, speakers, to check the fit) |
 | `out/pytanyano_enclosure.step` | the same for any other CAD program |
 | `out/templates/*.svg` | one sheet per panel, seen from its outside face, with a 50 mm bar to check the print scale |
-| `out/cutting_templates.pdf`, `.html` | the glue-on templates, 9 A4 pages at 1:1 (the base on two sheets with a join line), each with a 100 mm bar and blue datum lines shared by every view and edge strip of a board |
+| `out/cutting_templates.pdf`, `.html` | the glue-on templates: a cutting plan for the bought board (strips off the factory edge, numbered cuts) and 9 A4 pages at 1:1 (the base on two sheets with a join line), each with a 100 mm bar and blue datum lines shared by every view and edge strip of a board |
 | `out/cutlist.md`, `.csv` | the parts, thicknesses, sizes and cuts |
 | `out/shopping.pdf`, `.html` | the shopping checklist, to print |
 | `out/shopping_rest.pdf`, `.html` | what is still to buy after the first shop trip (2026-10-24): grommet, foam pads, clamp, sandpaper, water-based matte varnish, with substitutes if the shop has no exact size |

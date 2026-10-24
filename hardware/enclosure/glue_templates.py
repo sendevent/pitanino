@@ -12,6 +12,7 @@ import shutil
 import subprocess
 
 import geom
+import shopping
 
 g = geom.load()
 P = g.p
@@ -396,7 +397,70 @@ def ears():
             [[("PLATE, outer face", plate), ("FOOT, top face (front at the bottom)", foot)], [("PLATE, bottom edge", strip)]])
 
 
-# ---------------------------------------------------------------- the pages
+# ---------------------------------------------------------------- the cutting plan
+BOARD = (800, 600)                 # the board bought: along the grain x across
+KERF = 3
+PLAN_SCALE = 5
+
+
+def strips():
+    """One strip per part width, ripped off the board's long factory edge, the parts end to end along
+    the grain: a part's two long edges are then its strip's edges and only the crosscuts remain.
+    Returns [(width, [(name, along), ...]), ...], widest first, split when a strip would outrun the board."""
+    by_w = {}
+    for name, me, q, across, along in shopping.parts(g):
+        by_w.setdefault(across, []).extend([(name, along)] * q)
+    out = []
+    for w in sorted(by_w, reverse=True):
+        row, used = [], 0
+        for name, along in sorted(by_w[w], key=lambda t: -t[1]):
+            if used + along + (KERF if row else 0) > BOARD[0]:
+                out.append((w, row))
+                row, used = [], 0
+            used += along + (KERF if row else 0)
+            row.append((name, along))
+        out.append((w, row))
+    return out
+
+
+def plan():
+    L, Wb = BOARD
+    k = 1 / PLAN_SCALE
+    d = Draw(L * k, Wb * k, pad=9)
+    d.rect(0, 0, L * k, Wb * k, sw=0.4)
+    d.text(L * k / 2, Wb * k + 1.5, f"board {L} x {Wb}: grain along the {L} edge; the bottom and left edges are the factory edges", anchor="middle", size=2.2)
+    y = 0
+    ncut = 0
+    rips, crosses = [], []
+    for w, row in strips():
+        ncut += 1                                   # the rip first: the strip comes off the board, then it is crosscut
+        d.line(0, (y + w) * k, L * k, (y + w) * k, stroke="#c0392b", sw=0.35, dash="2 1")
+        d.text(L * k + 0.8, (y + w) * k + 0.8, str(ncut), size=2.0, color="#c0392b", weight="bold")
+        rips.append((ncut, w, y + w))
+        x = 0
+        for name, along in row:
+            d.rect(x * k, y * k, (x + along) * k, (y + w) * k, fill="#f3e6cf", sw=0.25)
+            d.text((x + along / 2) * k, (y + w / 2) * k - 0.8, name, anchor="middle", size=2.0)
+            d.text((x + along / 2) * k, (y + w / 2) * k + 2.4, f"{w} x {along}", anchor="middle", size=1.8, color=DIM)
+            x += along
+            ncut += 1
+            d.line(x * k, y * k, x * k, (y + w) * k, stroke="#c0392b", sw=0.35)
+            d.text(x * k + 0.4, (y + w) * k - 2.4, str(ncut), size=2.0, color="#c0392b", weight="bold")
+            crosses.append((w, ncut, x))
+            x += KERF
+        y += w + KERF
+    d.text(L * k / 2, (y + (Wb - y) / 2) * k, f"rest {L} x {Wb - y:.0f}", anchor="middle", color=DIM)
+    rip_txt = "; ".join(f"cut {n}: a {w} wide strip ({yy} from the factory edge)" for n, w, yy in rips)
+    notes = [
+        f"Rip cuts, dashed red, along the full {L} length, each {KERF} mm kerf allowed for: {rip_txt}. The rest, {Wb - y:.0f} x {L}, stays whole.",
+        "Each strip is ripped off first, then crosscut (solid red, numbered left to right): every part's two long edges are its strip's edges, "
+        "so no cut runs along a part. The first part of each strip starts on the factory end; the last crosscut leaves the strip's offcut.",
+        "The face is cut square at its blank length and bevelled afterwards; the top's front edge too. The base's and the sides' strips are the only ones not sharing a width.",
+    ]
+    return "CUTTING PLAN", f"1:{PLAN_SCALE}, {sum(len(r) for w, r in strips())} parts in {len(strips())} strips, {ncut} cuts", [("Where every part comes from", d)], notes
+
+
+
 CSS = """
  @page { size: A4; margin: 10mm; }
  body { font: 8.5pt/1.25 "DejaVu Sans", Arial, sans-serif; color: #000; margin: 0; }
@@ -405,6 +469,7 @@ CSS = """
  h2 { font-size: 10.5pt; margin: 0 0 1mm; }
  h2 span { font-weight: normal; font-size: 8.5pt; color: #333; }
  p.key { font-size: 7.3pt; color: #333; margin: 0 0 1mm; }
+ p.note { font-size: 8pt; margin: 0 0 1mm; }
  .bar { display: block; margin: 0 0 1mm; }
  figure { margin: 0 0 1.5mm; break-inside: avoid; }
  figcaption { font-size: 7.5pt; margin: 0 0 0.5mm; }
@@ -424,7 +489,7 @@ def bar():
 PRINT_W = 190                      # A4 less the 10 mm margins; wider content makes Chrome shrink EVERY page
 
 
-def page(title, sub, views):
+def page(title, sub, views, notes=()):
     """views: (caption, drawing) pairs, or lists of them to be laid out side by side."""
     rows = views if isinstance(views[0], list) else [[v] for v in views]
     for row in rows:
@@ -435,12 +500,13 @@ def page(title, sub, views):
     return (f"<section><h2>{html.escape(title)} <span>{html.escape(sub)}</span></h2>"
             f"<p class='key'>1:1, print at 100 % (no fit-to-page). Solid: cut line or through hole. Dashed: from this face, depth given. "
             f"Dotted grey: on the other face, for reference. Crosses mark hole centres. Blue lines A, B (and C, D) are the same lines on every view and edge strip "
-            f"of this board: carry them round the edges with a square to line the sheets up.</p>{bar()}{body}</section>")
+            f"of this board: carry them round the edges with a square to line the sheets up.</p>{bar()}{body}"
+            + "".join(f"<p class='note'>{html.escape(n)}</p>" for n in notes) + "</section>")
 
 
 def main():
     os.makedirs(OUT, exist_ok=True)
-    pages = [page(*side(True)), page(*side(False)), page(*chin()), page(*face()), page(*top()), page(*back()),
+    pages = [page(*plan()), page(*side(True)), page(*side(False)), page(*chin()), page(*face()), page(*top()), page(*back()),
              *[page(*t) for t in base()], page(*ears())]
     doc = ('<!doctype html><html><head><meta charset="utf-8"><title>Pytanyano enclosure: cutting templates</title>'
            f"<style>{CSS}</style></head><body>" + "".join(pages) + "</body></html>")
