@@ -455,13 +455,12 @@ def remaining(g):
 
 def rest_page(g):
     both = lambda t: f"{t[0]}<span class='me'>{t[1]}</span>"
-    rows = "".join(f"<tr><td class='cb'><span class='box'></span></td><td>{both(w)}</td>"
-                   f"<td class='sz'>{both(size)}</td><td class='ct'><b>{n}</b></td><td class='pv'>{pv}</td><td class='opt'>{both(opt)}</td></tr>"
+    rows = "".join(f"<tr><td>{both(w)}</td><td class='sz'>{both(size)}</td><td class='ct'><b>{n}</b></td>"
+                   f"<td class='pv'>{pv}</td><td class='opt'>{both(opt)}</td><td class='cb'><span class='box'></span></td></tr>"
                    for w, size, n, pv, opt in remaining(g))
     return f"""<!doctype html><html><head><meta charset="utf-8"><title>Pytanyano enclosure: still to buy</title>
 <style>{CSS}</style></head><body>
-<table class='f r'><thead><tr><th></th><th>What<span class='me'>šta</span></th><th>Size<span class='me'>veličina</span></th><th>Qty<span class='me'>kom</span></th><th>1:1</th>
-<th>If the shop has no exact size<span class='me'>ako nema tačne veličine</span></th></tr></thead>{rows}</table>
+<table class='f r'>{rows}</table>
 </body></html>
 """
 
