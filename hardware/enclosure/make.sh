@@ -12,4 +12,5 @@ rm -f out/*.FCBak
 python3 templates.py
 python3 glue_templates.py
 python3 render.py
+python3 views.py
 python3 shopping.py

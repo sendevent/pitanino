@@ -58,6 +58,7 @@ parametric model.
 | `build_cad.py` | builds the FreeCAD model (run by `make.sh` through `freecadcmd`) and checks that no part cuts into another |
 | `templates.py` | drilling templates (SVG, print at 1:1, with the notes) and the cut list |
 | `glue_templates.py` | the glue-on cutting templates: every board at 1:1 on A4 pages, on the face where its work is done, with its bottom-edge strip where it takes inserts |
+| `views.py` | the views sheet: the assembled case from several sides, opened up, and the boards with internal cuts alone, each seen from the face where the cuts are |
 | `check_fit.py` | measures every clearance and the screw spacing in the built model, writes `out/clearances.md` |
 | `render.py` | preview pictures |
 | `shopping.py` | the shopping checklist, one A4 double-sided: cutting sketches of the two board shapes that hold every part (a narrow strip 200 wide or a near square 400 wide), the boards for other jobs, every fastener counted from the model, the drill bits and the parts still to choose, with the names to ask for in the shop and 1:1 previews |
@@ -66,6 +67,7 @@ parametric model.
 | `out/pytanyano_enclosure.step` | the same for any other CAD program |
 | `out/templates/*.svg` | one sheet per panel, seen from its outside face, with a 50 mm bar to check the print scale |
 | `out/cutting_templates.pdf`, `.html` | the glue-on templates: a cutting plan for the bought board (strips off the factory edge, numbered cuts) and 9 A4 pages at 1:1 (the base on two sheets with a join line), each with a 100 mm bar and blue datum lines shared by every view and edge strip of a board |
+| `out/views.pdf`, `views/*.png` | the views sheet, 4 A4 pages |
 | `out/cutlist.md`, `.csv` | the parts, thicknesses, sizes and cuts |
 | `out/shopping.pdf`, `.html` | the shopping checklist, to print |
 | `out/shopping_rest.pdf`, `.html` | what is still to buy after the first shop trip (2026-10-24): grommet, foam pads, drill driver, sandpaper, water-based matte varnish, with substitutes if the shop has no exact size |
