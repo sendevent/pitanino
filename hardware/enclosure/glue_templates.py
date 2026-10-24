@@ -17,7 +17,7 @@ g = geom.load()
 P = g.p
 OUT = os.path.join(geom.HERE, "out")
 
-INK, DIM, REF = "#000", "#777", "#3c8d5a"
+INK, DIM, REF, DATUM = "#000", "#777", "#3c8d5a", "#1f5fbf"
 THIS = "1.4 0.9"          # from this face
 FAR = "0.4 0.7"           # on the other face
 
@@ -79,6 +79,18 @@ class Draw:
         self.items.append(f'<text x="{self.X(x):.2f}" y="{self.Y(y):.2f}" font-size="{size}" font-family="DejaVu Sans, Arial, sans-serif" '
                           f'font-weight="{weight}" fill="{color}" text-anchor="{anchor}"{tr}>{html.escape(t)}</text>')
 
+    def datum(self, x=None, y=None, label=""):
+        """A reference line right across the drawing: the same physical line is drawn on every view
+        and edge strip of a board, to align the sheets with a square."""
+        if x is not None:
+            self.line(x, -self.pad, x, self.h + self.pad, stroke=DATUM, sw=0.2)
+            self.text(x + 0.8, self.h + self.pad - 2.2, label, size=2.2, color=DATUM, weight="bold")
+            self.text(x + 0.8, -self.pad + 0.8, label, size=2.2, color=DATUM, weight="bold")
+        if y is not None:
+            self.line(-self.pad, y, self.w + self.pad, y, stroke=DATUM, sw=0.2)
+            self.text(-self.pad + 0.3, y + 0.8, label, size=2.2, color=DATUM, weight="bold")
+            self.text(self.w + self.pad - 0.3, y + 0.8, label, size=2.2, color=DATUM, weight="bold", anchor="end")
+
     def svg(self, x0=None, x1=None, cls=""):
         """The drawing as an SVG sized in mm; x0..x1 (board coordinates) for a tile of it."""
         x0 = 0 if x0 is None else x0
@@ -92,10 +104,12 @@ def r1(v):
     return f"{v:.1f}".rstrip("0").rstrip(".")
 
 
-def edge_strip(L, t, holes, front_label=None):
+def edge_strip(L, t, holes, front_label=None, datums=()):
     """The bottom edge of a board, L long and t thick, with insert holes at the given positions."""
     d = Draw(L, t)
     d.rect(0, 0, L, t, sw=0.35)
+    for x, lab in datums:
+        d.datum(x=x, label=lab)
     for x in holes:
         d.hole(x, t / 2, P["insert_d"], dash=THIS)
     d.text(L / 2, t + 1.5, f"{len(holes)} x {P['insert_d']} mm, {P['insert_hole_depth']} deep, for the M4 inserts", anchor="middle", size=2.0)
@@ -105,6 +119,11 @@ def edge_strip(L, t, holes, front_label=None):
 
 
 # ---------------------------------------------------------------- the boards
+SIDE_DATUM_Y = ((20, "A"), (60, "B"))      # from the front edge
+SIDE_DATUM_Z = ((30, "C"), (90, "D"))      # up from the bottom edge
+PANEL_DATUM_X = ((15, "A"), (75, "B"))     # across the 90 mm panels, from the box's LEFT
+
+
 def side(left):
     """Both faces of a side. Outside: the screws (drilled and countersunk from outside). Inside: the
     cleat pilots and, on the left, the notch; the slot is through."""
@@ -115,6 +134,10 @@ def side(left):
         m = (lambda y: g.D - y) if left != inside else (lambda y: y)
         d = Draw(g.D, g.H)
         d.poly([(m(y), z) for y, z in g.side_profile()])
+        for yy, lab in SIDE_DATUM_Y:
+            d.datum(x=m(yy), label=lab)
+        for zz, lab in SIDE_DATUM_Z:
+            d.datum(y=zz, label=lab)
         for y, z in g.side_screws():
             if inside:
                 d.hole(m(y), z, P["side_screw_d"])
@@ -154,7 +177,7 @@ def side(left):
                f"OUTSIDE face: {len(g.side_screws())} holes {P['side_screw_d']} mm through, countersunk {P['side_screw_d'] * 2} for the 4 x 30 heads")
         views.append((cap, d))
     y_ins = [y for x, y in g.base_screws() if (x < -g.xi) == left and abs(x) > g.xi][0]
-    strip = edge_strip(g.D, P["side_t"], [y_ins], "FRONT at the left")
+    strip = edge_strip(g.D, P["side_t"], [y_ins], "FRONT at the left", datums=SIDE_DATUM_Y)
     return f"{name} SIDE", f"{P['side_t']} mm, {g.D} x {g.H}", [views, [("BOTTOM EDGE, front at the left", strip)]]
 
 
@@ -169,6 +192,10 @@ def chin():
     d = Draw(w, h)
     cx = lambda x: x + w / 2
     d.rect(0, 0, w, h)
+    for xl, lab in PANEL_DATUM_X:
+        d.datum(x=xl, label=lab)
+    for zz, lab in ((10, "C"), (30, "D")):
+        d.datum(y=zz, label=lab)
     d.hole(cx(kx), kz, P["knob_hole"], f"{P['knob_hole']}, shaft")
     d.hole(cx(sx), sz, P["switch_hole"], None)
     d.text(cx(sx), sz - P["switch_hole"] / 2 - 2.5, f"{P['switch_hole']}: hole saw 20, filed", anchor="middle")
@@ -179,6 +206,10 @@ def chin():
     d = Draw(w, h)
     ci = lambda x: w / 2 - x
     d.rect(0, 0, w, h)
+    for xl, lab in PANEL_DATUM_X:
+        d.datum(x=w - xl, label=lab)
+    for zz, lab in ((10, "C"), (30, "D")):
+        d.datum(y=zz, label=lab)
     d.hole(ci(kx), kz, P["knob_hole"])
     d.hole(ci(kx), kz, 18, dash=THIS)
     d.rect(ci(kx) - pw / 2, pz - ph / 2, ci(kx) + pw / 2, pz + ph / 2, dash=THIS, sw=0.3)
@@ -192,7 +223,7 @@ def chin():
     d.text(ci(sx), sz - P["switch_cbore"] / 2 - 2.5, f"hole saw 20, {P['switch_cbore_depth']} deep, then chisel to {P['switch_cbore']}", anchor="middle", size=2.0)
     views.append(("INSIDE face: pockets (dashed), 2 pilots; the switch pocket first, then the holes from the front", d))
     ins = [x + w / 2 for x, y in g.base_screws() if abs(x) < g.xi and y < P["chin_t"]]
-    views.append(("BOTTOM EDGE, seen with the front face towards you", edge_strip(w, P["chin_t"], ins, "front face on this side")))
+    views.append(("BOTTOM EDGE, seen with the front face towards you", edge_strip(w, P["chin_t"], ins, "front face on this side", datums=PANEL_DATUM_X)))
     return "CHIN", f"{P['chin_t']} mm, {w} x {h}", views
 
 
@@ -206,6 +237,10 @@ def face():
     d = Draw(w, L)
     X = lambda x: w / 2 - x                                      # seen from inside: mirrored
     d.rect(0, 0, w, L)
+    for xl, lab in PANEL_DATUM_X:
+        d.datum(x=w - xl, label=lab)
+    for uu, lab in ((20, "C"), (60, "D")):
+        d.datum(y=uu, label=lab)
     d.rect(X(win["x1"]), win["u0"], X(win["x0"]), win["u1"], sw=0.35)
     d.text(w / 2, (win["u0"] + win["u1"]) / 2, f"window {P['window_w']} x {P['window_h']}, through", anchor="middle")
     d.rect(0, mid - ph2, w, mid + ph2, dash=THIS, sw=0.3)
@@ -238,10 +273,14 @@ def top():
     bev = g.top_y0 - g.top_front_under
     d = Draw(w, h)
     d.rect(0, 0, w, h)
+    for xl, lab in PANEL_DATUM_X:
+        d.datum(x=w - xl, label=lab)
+    for yy, lab in ((10, "C"), (40, "D")):
+        d.datum(y=yy, label=lab)
     d.line(0, bev, w, bev, dash="2 1", sw=0.3)
     d.text(w / 2, bev + 1.5, f"front bevel exits on the top face here, {r1(bev)} from the front edge", anchor="middle", size=2.0)
     d.text(w / 2, -3.5, "FRONT edge", anchor="middle", color=DIM)
-    return "TOP", f"{P['top_t']} mm, {w} x {r1(h)} underneath ({r1(g.D - g.top_y0)} on top), no holes", [("UNDERSIDE, front at the bottom", d)]
+    return "TOP", f"{P['top_t']} mm, {w} x {r1(h)} underneath ({r1(g.D - g.top_y0)} on top), no holes", [("UNDERSIDE, front at the bottom (the box's left on the right)", d)]
 
 
 def back():
@@ -249,6 +288,10 @@ def back():
     d = Draw(w, h)
     X = lambda x: x + w / 2                                      # seen from inside: the box's left on the left
     d.rect(0, 0, w, h)
+    for xl, lab in PANEL_DATUM_X:
+        d.datum(x=xl, label=lab)
+    for zz, lab in ((20, "C"), (80, "D")):
+        d.datum(y=zz, label=lab)
     d.hole(X(P["power_inlet_x"]), P["power_inlet_z"], P["power_inlet_hole"], f"{P['power_inlet_hole']} mm, the lead")
     abz = P["amp_board_z"]
     az0 = abz - P["amp_wire_gap"]
@@ -273,6 +316,10 @@ def base_draw():
     X = lambda x: x + w / 2
     Y = lambda y: y + P["lip"]
     d.rect(0, 0, w, dd)
+    for xl, lab in ((50, "A"), (250, "B")):
+        d.datum(x=xl, label=lab)
+    for yy, lab in ((20, "C"), (100, "D")):
+        d.datum(y=yy, label=lab)
     d.rect(X(-g.W / 2), Y(0), X(g.W / 2), Y(g.D), dash="2 1.5", sw=0.25, stroke=DIM)
     d.text(X(0), Y(g.D) - 4, "the box stands here", anchor="middle", color=DIM)
     ex, ey = P["esp_x0"], P["esp_y0"]
@@ -316,8 +363,13 @@ def base():
 
 def ears():
     w, hp, df, t = P["ear_w"], P["ear_plate_h"], P["ear_foot_d"], P["ear_t"]
+    ear_x = ((10, "A"), (46, "B"))
     plate = Draw(w, hp)
     plate.rect(0, 0, w, hp)
+    for xl, lab in ear_x:
+        plate.datum(x=xl, label=lab)
+    for zz, lab in ((30, "C"), (140, "D")):
+        plate.datum(y=zz, label=lab)
     zc = 1 + P["speaker_len"] / 2
     for dz in (-P["speaker_grommet_pitch"] / 2, P["speaker_grommet_pitch"] / 2):
         plate.hole(w / 2, zc + dz, P["speaker_grommet_hole"], f"{P['speaker_grommet_hole']} through")
@@ -326,6 +378,10 @@ def ears():
     plate.text(w / 2, -3.5, "bottom edge: 2 inserts", anchor="middle", size=2.0, color=DIM)
     foot = Draw(w, df)
     foot.rect(0, 0, w, df)
+    for xl, lab in ear_x:
+        foot.datum(x=xl, label=lab)
+    for yy, lab in ((10, "C"), (40, "D")):
+        foot.datum(y=yy, label=lab)
     foot.rect(0, df - t, w, df, dash="1.5 1", sw=0.2, stroke=DIM)
     foot.text(w / 2, df - t / 2 - 0.8, "the plate stands here", anchor="middle", size=2.0, color=DIM)
     for y in P["ear_insert_y"]:
@@ -335,7 +391,7 @@ def ears():
         foot.hole(w / 2 + sx * P["ear_plate_screw_dx"], df - t / 2, 4.5)
         foot.far_hole(w / 2 + sx * P["ear_plate_screw_dx"], df - t / 2, P["base_csk_d"])
     foot.text(w / 2, -3.5, f"FRONT; all 4 holes countersunk {P['base_csk_d']} from BELOW", anchor="middle", size=2.0, color=DIM)
-    strip = edge_strip(w, t, [w / 2 + sx * P["ear_plate_screw_dx"] for sx in (-1, 1)])
+    strip = edge_strip(w, t, [w / 2 + sx * P["ear_plate_screw_dx"] for sx in (-1, 1)], datums=ear_x)
     return ("EAR PLATE and EAR FOOT (2 of each)", f"{t} mm; plate {w} x {hp}, foot {w} x {df}",
             [[("PLATE, outer face", plate), ("FOOT, top face (front at the bottom)", foot)], [("PLATE, bottom edge", strip)]])
 
@@ -378,7 +434,8 @@ def page(title, sub, views):
                                                   for cap, v in row) + "</div>" for row in rows)
     return (f"<section><h2>{html.escape(title)} <span>{html.escape(sub)}</span></h2>"
             f"<p class='key'>1:1, print at 100 % (no fit-to-page). Solid: cut line or through hole. Dashed: from this face, depth given. "
-            f"Dotted grey: on the other face, for reference. Crosses mark hole centres.</p>{bar()}{body}</section>")
+            f"Dotted grey: on the other face, for reference. Crosses mark hole centres. Blue lines A, B (and C, D) are the same lines on every view and edge strip "
+            f"of this board: carry them round the edges with a square to line the sheets up.</p>{bar()}{body}</section>")
 
 
 def main():
