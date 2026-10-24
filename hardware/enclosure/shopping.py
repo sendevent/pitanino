@@ -318,7 +318,7 @@ CSS = """
  td.pv { width: 56mm; }
  table.f td.pv { width: 38mm; }
  table.f td.sz { width: 22mm; text-align: center; font-weight: bold; }
- table.f td.ct { width: 9mm; text-align: center; font-weight: bold; white-space: nowrap; }
+ table.f td.ct { width: 8mm; text-align: center; white-space: nowrap; }
  .cols { display: flex; gap: 4mm; align-items: flex-start; }
  .cols > * { flex: 1 1 0; }
  figure { margin: 0; }
@@ -365,9 +365,9 @@ def page(g):
         sketches.append(f"<figure>{nest_svg(W, r[0], r[1], scale=SKETCH_SCALE)}<figcaption>{n[:1]}: {W} × {r[0]:.0f}, 1:{SKETCH_SCALE:g}</figcaption></figure>")
 
     def frow(what, me, size, n_box, n_ears, pv, note):
-        tot = f"{n_box}" + (f" + {n_ears}" if n_ears else "")
-        return (f"<tr><td class='cb'><span class='box'></span></td><td>{what}<span class='me'>{me}</span>"
-                f"</td><td class='sz'>{size}</td><td class='ct'>{tot}</td><td class='pv'>{pv}</td></tr>")
+        return (f"<tr><td class='cb'><span class='box'></span></td><td>{what}<span class='me'>{me}</span></td>"
+                f"<td class='sz'>{size}</td><td class='ct'>{n_box}</td><td class='ct'>{n_ears or ''}</td>"
+                f"<td class='ct'><b>{n_box + n_ears}</b></td><td class='pv'>{pv}</td></tr>")
     f_rows = "".join(frow(*r) for r in fasteners(g))
     b_rows = "".join(f"<tr><td class='cb'><span class='box'></span></td><td>{w}<span class='me'>{me}</span></td>"
                      f"<td class='n'>{size}</td><td class='pv'>{pv}</td></tr>" for w, me, size, note, pv in bits(g))
@@ -397,7 +397,7 @@ def page(g):
 </section>
 
 <h2>3. Fasteners <span class='me' style='display:inline'>vijci (šrafovi) i okovi</span></h2>
-<table class='f'><thead><tr><th></th><th>What</th><th>Size</th><th>Count<br>box + ears</th><th>1:1</th></tr></thead>{f_rows}</table>
+<table class='f'><thead><tr><th></th><th>What</th><th>Size</th><th>Box</th><th>Ears</th><th>Total</th><th>1:1</th></tr></thead>{f_rows}</table>
 
 <section class='keep'>
 <h2>4. Drill bits <span class='me' style='display:inline'>burgije</span></h2>
