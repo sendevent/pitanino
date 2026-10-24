@@ -442,14 +442,14 @@ def remaining(g):
          ("15 × 10, 2 to 3 thick", "15 × 10, debljine 2 do 3"), 2, pad(15, 10, 2.5),
          ("any felt or foam furniture pad cut to size; a 2 to 3 mm foam tape; 1 to 4 mm thick all work",
           "bilo koji filcani ili sunđerasti podmetač za namještaj isječen na mjeru; sunđerasta traka 2 do 3 mm; može debljina od 1 do 4 mm")),
-        (("USB-A female to USB-C male OTG cable, 90° plug", "OTG kabl USB-A ženski na USB-C muški, ugaoni 90°"),
-         ("10 to 20 cm", "10 do 20 cm"), 1, "",
-         ("any angle direction (the model follows the part); a straight plug if no 90° one; a short USB-C to USB-A female adapter",
-          "bilo koji smjer ugla (model se prilagođava dijelu); ravan utikač ako nema ugaonog; kratki adapter USB-C na USB-A ženski")),
         (("Woodworking clamp", "stolarska stega"),
          ("opening 60 mm or more", "otvor 60 mm ili više"), 1, "",
          ("F-clamp, G-clamp or a quick-grip trigger clamp; soft pads or a wood scrap under the jaw",
           "F-stega, G-stega ili brza stega s okidačem; meki podmetači ili komad drveta pod čeljust")),
+        (("Water-based acrylic varnish, clear, matte, for the box and the desktops", "akrilni lak na vodenoj bazi, bezbojni, mat, za kutiju i radne ploče"),
+         ("1 l (3 coats, both sides)", "1 l (3 sloja, obje strane)"), 1, "",
+         ("satin if there is no matte; or a hardwax oil in a natural or raw shade (Osmo 3041 Natural, Saicos Natural), 0.75 l; not a solvent polyurethane: it yellows",
+          "polumat ako nema mat; ili tvrdo-voštano ulje u nijansi natural ili raw (Osmo 3041 Natural, Saicos Natural), 0,75 l; ne poliuretanski lak na razrjeđivaču: žuti")),
     ]
 
 
