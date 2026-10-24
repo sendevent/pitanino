@@ -292,6 +292,16 @@ def to_choose():
     ]
 
 
+# Boards for other jobs, bought on the same trip (not part of the enclosure): (width x depth mm,
+# thickness to ask for, optional?, note). They replace 27 mm MDF desktops.
+OTHER_BOARDS = [
+    (400, 600, "27 / 28", False, "18 passes if the top rests on a frame along both long edges, but sits 9 mm lower than the old top"),
+    (470, 600, "27 / 28", False, "same as above"),
+    (800, 600, "27 / 28", False, "not thinner: at this span 18 mm spruce sags and cups"),
+    (850, 600, "27 / 28", True, "optional, decide in the shop"),
+]
+
+
 # ---------------------------------------------------------------- the page
 CSS = """
  @page { size: A4; margin: 12mm; }
@@ -315,6 +325,7 @@ CSS = """
  .nests { display: flex; flex-wrap: wrap; gap: 3mm 6mm; align-items: flex-start; }
  .nests figure { margin: 0; break-inside: avoid; }
  .nests figcaption { font-size: 8pt; }
+ section.keep { break-inside: avoid; }
 """
 
 
@@ -356,6 +367,10 @@ def page(g):
                      f"<td class='n'>{size}</td><td class='pv'>{pv}</td></tr>" for w, me, size, note, pv in bits(g))
     c_rows = "".join(f"<tr><td class='cb'><span class='box'></span></td><td>{w}<span class='me'>{me}</span><div class='note'>{note}</div></td>"
                      f"<td class='n'>{n}</td></tr>" for w, me, n, note in to_choose())
+    o_rows = "".join(f"<tr><td class='cb'><span class='box'></span></td><td>Solid-wood panel {w} × {d}{' ?' if opt else ''}"
+                     f"<span class='me'>lijepljena ploča od punog drveta {w} × {d} mm{', opciono (?)' if opt else ''}</span><div class='note'>{note}</div></td>"
+                     f"<td class='n'>{w} × {d}</td><td class='n'>{t}</td><td class='n'>{'?' if opt else 1}</td></tr>"
+                     for w, d, t, opt, note in OTHER_BOARDS)
 
     return f"""<!doctype html><html><head><meta charset="utf-8"><title>Pytanyano enclosure: shopping list</title>
 <style>{CSS}</style></head><body>
@@ -382,6 +397,13 @@ the ears {ears150[0] + 10:.0f} × 120. Keep everything 18 mm thick: the drawings
 
 <h2>4. Still to choose <span class='me' style='display:inline'>još za izabrati</span></h2>
 <table><tr><th></th><th>What</th><th>Qty</th></tr>{c_rows}</table>
+
+<section class='keep'>
+<h2>5. Other boards, not for the box <span class='me' style='display:inline'>ostale ploče (zamjena za radne ploče namještaja), nije za kutiju</span></h2>
+<p>Replacements for 27 mm MDF desktops. Sizes are width × depth in mm; the grain may run either way. A "?" marks an optional one.
+Ask for 27 or 28 mm; solid wood moves across the grain with the seasons (3 to 5 mm over 600), so fix the top with slotted holes or through one row of screws only.</p>
+<table><tr><th></th><th>What</th><th>Size</th><th>Thickness</th><th>Qty</th></tr>{o_rows}</table>
+</section>
 </body></html>
 """
 
