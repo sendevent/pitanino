@@ -332,6 +332,7 @@ CSS = """
  svg.nest text { font-family: "DejaVu Sans", Arial, sans-serif; }
  .small { font-size: 7.5pt; color: #333; }
  section.keep { break-inside: avoid; }
+ tr { break-inside: avoid; }
  h2 { break-after: avoid; }
 """
 
@@ -389,29 +390,30 @@ def page(g):
 {sketches[0]}
 <p>One 18 mm glued panel, grain along the board; every part has its grain along the board too. Net {area(box):.3f} m² for the box, {area(box_ears):.3f} with the ears.
 <b>At least {widest:g} mm wide.</b> Either board does, kerfs and squaring included (width × length, mm):</p>
-<table><tr><th></th><th>Board</th><th>Box and ears</th><th>Box only</th></tr>{board_rows}</table>
+<table><thead><tr><th></th><th>Board</th><th>Box and ears</th><th>Box only</th></tr></thead>{board_rows}</table>
 <p class='small'>The cleats (2 × 17 × 13, 10 mm thick) come from an offcut. Keep 18 mm: the drawings assume it.</p>
 </div>
 </div>
 
-<h2>2. Fasteners <span class='me' style='display:inline'>vijci (šrafovi) i okovi</span></h2>
-<p>Counts are for the box; "+ n" is what the ears add. Buy a couple spare of each small screw.</p>
-<table class='f'><tr><th></th><th>What</th><th>Size</th><th>Count</th><th>1:1</th></tr>{f_rows}</table>
-
 <section class='keep'>
-<h2>3. Drill bits <span class='me' style='display:inline'>burgije</span></h2>
-<table><tr><th></th><th>What</th><th>Size</th><th>1:1</th></tr>{b_rows}</table>
-</section>
-
-<h2>4. Still to choose <span class='me' style='display:inline'>još za izabrati</span></h2>
-<table><tr><th></th><th>What</th><th>Qty</th></tr>{c_rows}</table>
-
-<section class='keep'>
-<h2>5. Other boards, not for the box <span class='me' style='display:inline'>ostale ploče (zamjena za radne ploče namještaja), nije za kutiju</span></h2>
+<h2>2. Other boards, not for the box <span class='me' style='display:inline'>ostale ploče (zamjena za radne ploče namještaja), nije za kutiju</span></h2>
 <p>Replacements for 27 mm MDF desktops. Sizes are width × depth in mm; the grain may run either way. A "?" marks an optional one.
 Ask for 27 or 28 mm; solid wood moves across the grain with the seasons (3 to 5 mm over 600), so fix the top with slotted holes or through one row of screws only.</p>
-<table><tr><th></th><th>What</th><th>Size</th><th>Thickness</th><th>Qty</th></tr>{x_rows}</table>
+<table><thead><tr><th></th><th>What</th><th>Size</th><th>Thickness</th><th>Qty</th></tr></thead>{x_rows}</table>
 </section>
+
+<h2>3. Fasteners <span class='me' style='display:inline'>vijci (šrafovi) i okovi</span></h2>
+<p>Counts are for the box; "+ n" is what the ears add. Buy a couple spare of each small screw.</p>
+<table class='f'><thead><tr><th></th><th>What</th><th>Size</th><th>Count</th><th>1:1</th></tr></thead>{f_rows}</table>
+
+<section class='keep'>
+<h2>4. Drill bits <span class='me' style='display:inline'>burgije</span></h2>
+<table><thead><tr><th></th><th>What</th><th>Size</th><th>1:1</th></tr></thead>{b_rows}</table>
+</section>
+
+<h2>5. Still to choose <span class='me' style='display:inline'>još za izabrati</span></h2>
+<table><thead><tr><th></th><th>What</th><th>Qty</th></tr></thead>{c_rows}</table>
+
 </body></html>
 """
 
