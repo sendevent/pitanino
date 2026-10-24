@@ -424,10 +424,10 @@ def strips():
 
 
 def plan():
-    """The strips laid against both long factory edges (the first half of them up from the bottom edge, the
-    rest down from the top edge), every strip starting on the left factory end, the rest in the middle.
-    Every rip and crosscut is dimensioned from the factory edges, so the sheets can be glued on the whole
-    board first and the saw then follows the paper."""
+    """The strips stacked up from the bottom factory edge, every one starting on the left factory end, so
+    the rest is one whole piece along the top edge for another job. Every rip and crosscut is dimensioned
+    from the factory edges, so the sheets can be glued on the whole board first and the saw then follows
+    the paper."""
     L, Wb = BOARD
     k = 1 / PLAN_SCALE
     RED = "#c0392b"
@@ -436,7 +436,7 @@ def plan():
     d.text(L * k / 2, Wb * k + 7, f"board {L} x {Wb}, grain along the {L} edge. Positions are from the LEFT end and the BOTTOM edge, both factory edges.",
            anchor="middle", size=2.2)
     st = strips()
-    half = (len(st) + 1) // 2
+    half = len(st)                               # all of them up from the bottom edge
     placed = []                                   # (y0, w, parts)
     y = 0
     for w, row in st[:half]:                      # up from the bottom edge
@@ -448,13 +448,13 @@ def plan():
         y -= w
         placed.append((y, w, row))
         y -= KERF
-    y_mid1 = y + KERF
+    y_mid1 = y + KERF if st[half:] else Wb
     placed.sort()
     ncut = 0
-    table = []
+    table, labels = [], []                        # the crosscut labels are drawn last, over the next strip's fill
     for y0, w, row in placed:
         y1 = y0 + w
-        lower = y0 < Wb / 2                       # a strip of the lower group: its sawn edge is its top
+        lower = y0 < y_mid0                       # a strip of the lower group: its sawn edge is its top
         ncut += 1
         yc = y1 if lower else y0
         d.line(0, yc * k, L * k, yc * k, stroke=RED, sw=0.35, dash="2 1")
@@ -470,17 +470,21 @@ def plan():
             d.line(x * k, y0 * k, x * k, y1 * k, stroke=RED, sw=0.35)
             # the labels go outside the board for the strips on the factory edges, into the rest for the inner ones
             above = (y0 > 0) if lower else (abs(y1 - Wb) < 1e-6)
-            d.text(x * k, y1 * k + 1.4 if above else y0 * k - 2.6, f"{ncut}: {x:.0f}", anchor="middle", size=1.8, color=RED, weight="bold")
+            if lower and y1 < y_mid0 - 1e-6:      # an inner strip of a stack: label above its top, in the next strip's margin
+                above = True
+            labels.append((x * k, y1 * k + 1.4 if above else y0 * k - 2.6, f"{ncut}: {x:.0f}"))
             x += KERF
-    d.text(L * k / 2, ((y_mid0 + y_mid1) / 2) * k, f"rest {L} x {y_mid1 - y_mid0:.0f}, from {y_mid0:.0f} to {y_mid1:.0f} up", anchor="middle", color=DIM)
+    for lx, ly, t in labels:
+        d.text(lx, ly, t, anchor="middle", size=1.8, color=RED, weight="bold")
+    d.text(L * k / 2, ((y_mid0 + y_mid1) / 2) * k, f"rest {L} x {y_mid1 - y_mid0:.0f}, whole, from {y_mid0:.0f} up to the top factory edge", anchor="middle", color=DIM)
     rows = "".join(f"<tr><td>{html.escape(n)}</td><td class='n'>{x}</td><td class='n'>{y}</td><td class='n'>{sz}</td></tr>" for n, x, y, sz in table)
     tbl = ("<table class='plan'><thead><tr><th>Part</th><th>From the left end</th><th>From the bottom edge</th><th>Along x across</th></tr></thead>"
            f"{rows}</table>")
     notes = [
         f"Red dashed: the {len(st)} rips, the full {L} length, each labelled with its number and its height from the bottom edge. Red solid: the crosscuts, "
         f"labelled with their number and their distance from the left end. Cut in number order: a strip's rip, then its crosscuts left to right. {KERF} mm kerfs are allowed for.",
-        "The two outer strips lie on the factory long edges and every strip starts on the factory end, so each part has its long edges from its strip and only "
-        "its far end to cut. Glue the sheets at the positions below, then saw to the paper.",
+        "The strips are stacked from the bottom factory edge and every one starts on the left factory end, so each part has its long edges from its strip and only "
+        "its far end to cut, and the rest stays one whole piece with a factory edge. Glue the sheets at the positions below, then saw to the paper.",
         tbl,
     ]
     return ("CUTTING PLAN", f"1:{PLAN_SCALE}, {sum(len(r) for w, r in st)} parts in {len(st)} strips, {ncut} cuts",
