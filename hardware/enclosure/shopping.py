@@ -319,7 +319,10 @@ CSS = """
  table.f td.pv { width: 38mm; }
  h1 .me { font-size: 10pt; }
  table.r td.pv { width: 24mm; }
- table.r td.opt { width: 62mm; font-size: 7.8pt; color: #222; }
+ table.r td.opt { width: 64mm; font-size: 7.8pt; color: #222; }
+ table.r td.sz { width: 26mm; font-weight: normal !important; }
+ table.r td.sz .me { font-weight: normal; }
+ table.r th .me { font-weight: normal; }
  table.f td.sz { width: 22mm; text-align: center; font-weight: bold; }
  table.f td.ct { width: 8mm; text-align: center; white-space: nowrap; }
  .cols { display: flex; gap: 4mm; align-items: flex-start; }
@@ -427,32 +430,38 @@ def to_pdf(html_path, pdf_path):
 
 # ---------------------------------------------------------------- what is still to buy (after the first trip, 2026-10-24)
 def remaining(g):
-    """(what, Montenegrin, size, qty, preview, options if the shop has no exact size). The pan head M4
-    screws stay (sunk with the DeWalt countersink), the switch pocket is cut with the 20 hole saw and a chisel."""
+    """(what, size, qty, preview, options if the shop has no exact size), each text as (English, Montenegrin).
+    The pan head M4 screws stay (sunk with the DeWalt countersink), the switch pocket is cut with the 20 hole saw and a chisel."""
     P = g.p
     return [
-        ("Rubber cable grommet", "gumena provodnica za kabl (gumeni prsten)",
-         f"{P['power_inlet_hole']} mm hole, 3 to 4 mm bore", 1, ring(9, 4, 2),
-         "7 or 8 mm grommet, the hole drilled to match; or none: round the hole's edges with the countersink, a cable tie on the lead inside"),
-        ("Self-adhesive foam pads", "samoljepljivi sunđerasti jastučići",
-         "15 × 10, 2 to 3 thick", 2, pad(15, 10, 2.5),
-         "any felt or foam furniture pad cut to size; a 2 to 3 mm foam tape; 1 to 4 mm thick all work"),
-        ("USB-A female to USB-C male OTG cable, 90° plug", "OTG kabl USB-A ženski na USB-C muški, ugaoni 90°",
-         "10 to 20 cm", 1, "",
-         "any angle direction (the model follows the part); a straight plug if no 90° one; a short USB-C to USB-A female adapter"),
-        ("Woodworking clamp", "stolarska stega",
-         "opening 60 mm or more", 1, "",
-         "F-clamp, G-clamp or a quick-grip trigger clamp; soft pads or a wood scrap under the jaw"),
+        (("Rubber cable grommet", "gumena provodnica za kabl (gumeni prsten)"),
+         (f"{P['power_inlet_hole']} mm hole, 3 to 4 mm bore", f"rupa {P['power_inlet_hole']} mm, otvor 3 do 4 mm"), 1, ring(9, 4, 2),
+         ("7 or 8 mm grommet, the hole drilled to match; or none: round the hole's edges with the countersink, a cable tie on the lead inside",
+          "provodnica 7 ili 8 mm, rupa se buši po njoj; ili bez nje: ivice rupe zaobliti upuštačem, vezica za kablove na kablu iznutra")),
+        (("Self-adhesive foam pads", "samoljepljivi sunđerasti jastučići"),
+         ("15 × 10, 2 to 3 thick", "15 × 10, debljine 2 do 3"), 2, pad(15, 10, 2.5),
+         ("any felt or foam furniture pad cut to size; a 2 to 3 mm foam tape; 1 to 4 mm thick all work",
+          "bilo koji filcani ili sunđerasti podmetač za namještaj isječen na mjeru; sunđerasta traka 2 do 3 mm; može debljina od 1 do 4 mm")),
+        (("USB-A female to USB-C male OTG cable, 90° plug", "OTG kabl USB-A ženski na USB-C muški, ugaoni 90°"),
+         ("10 to 20 cm", "10 do 20 cm"), 1, "",
+         ("any angle direction (the model follows the part); a straight plug if no 90° one; a short USB-C to USB-A female adapter",
+          "bilo koji smjer ugla (model se prilagođava dijelu); ravan utikač ako nema ugaonog; kratki adapter USB-C na USB-A ženski")),
+        (("Woodworking clamp", "stolarska stega"),
+         ("opening 60 mm or more", "otvor 60 mm ili više"), 1, "",
+         ("F-clamp, G-clamp or a quick-grip trigger clamp; soft pads or a wood scrap under the jaw",
+          "F-stega, G-stega ili brza stega s okidačem; meki podmetači ili komad drveta pod čeljust")),
     ]
 
 
 def rest_page(g):
-    rows = "".join(f"<tr><td class='cb'><span class='box'></span></td><td>{w}<span class='me'>{me}</span></td>"
-                   f"<td class='sz'>{size}</td><td class='ct'><b>{n}</b></td><td class='pv'>{pv}</td><td class='opt'>{opt}</td></tr>"
-                   for w, me, size, n, pv, opt in remaining(g))
+    both = lambda t: f"{t[0]}<span class='me'>{t[1]}</span>"
+    rows = "".join(f"<tr><td class='cb'><span class='box'></span></td><td>{both(w)}</td>"
+                   f"<td class='sz'>{both(size)}</td><td class='ct'><b>{n}</b></td><td class='pv'>{pv}</td><td class='opt'>{both(opt)}</td></tr>"
+                   for w, size, n, pv, opt in remaining(g))
     return f"""<!doctype html><html><head><meta charset="utf-8"><title>Pytanyano enclosure: still to buy</title>
 <style>{CSS}</style></head><body>
-<table class='f r'><thead><tr><th></th><th>What</th><th>Size</th><th>Qty</th><th>1:1</th><th>If the shop has no exact size</th></tr></thead>{rows}</table>
+<table class='f r'><thead><tr><th></th><th>What<span class='me'>šta</span></th><th>Size<span class='me'>veličina</span></th><th>Qty<span class='me'>kom</span></th><th>1:1</th>
+<th>If the shop has no exact size<span class='me'>ako nema tačne veličine</span></th></tr></thead>{rows}</table>
 </body></html>
 """
 
