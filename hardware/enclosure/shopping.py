@@ -367,11 +367,11 @@ def page(g):
     def frow(what, me, size, n_box, n_ears, pv, note):
         tot = f"{n_box}" + (f" + {n_ears}" if n_ears else "")
         return (f"<tr><td class='cb'><span class='box'></span></td><td>{what}<span class='me'>{me}</span>"
-                f"<div class='note'>{note}</div></td><td class='sz'>{size}</td><td class='ct'>{tot}</td><td class='pv'>{pv}</td></tr>")
+                f"</td><td class='sz'>{size}</td><td class='ct'>{tot}</td><td class='pv'>{pv}</td></tr>")
     f_rows = "".join(frow(*r) for r in fasteners(g))
-    b_rows = "".join(f"<tr><td class='cb'><span class='box'></span></td><td>{w}<span class='me'>{me}</span><div class='note'>{note}</div></td>"
+    b_rows = "".join(f"<tr><td class='cb'><span class='box'></span></td><td>{w}<span class='me'>{me}</span></td>"
                      f"<td class='n'>{size}</td><td class='pv'>{pv}</td></tr>" for w, me, size, note, pv in bits(g))
-    c_rows = "".join(f"<tr><td class='cb'><span class='box'></span></td><td>{w}<span class='me'>{me}</span><div class='note'>{note}</div></td>"
+    c_rows = "".join(f"<tr><td class='cb'><span class='box'></span></td><td>{w}<span class='me'>{me}</span></td>"
                      f"<td class='n'>{n}</td></tr>" for w, me, n, note in to_choose())
     x_rows = "".join(f"<tr><td class='cb'><span class='box'></span></td><td>Solid-wood panel {w} × {d}{' ?' if opt else ''}"
                      f"<span class='me'>lijepljena ploča od punog drveta {w} × {d} mm{', opciono (?)' if opt else ''}</span></td>"
