@@ -199,12 +199,13 @@ class Geom:
             ("Side", 2, P["side_t"], f"{r(self.D)} x {r(self.H)} profile", "front to back",
              f"chin {r(P['chin_h'])} vertical, face to the top at y {r(self.run)}, flat top {r(self.D - self.run)}; square cuts; "
              f"outer edges rounded r{re} (the top-front corner r{rt}); the left one: a notch inside its bottom edge for the ESP32's port end and the USB-C slot",
-             f"{len(self.side_screws())} csk screws each into the panel edges (4 x 30, 12 in); 1 M4 insert in the bottom edge, {P['side_insert_y']} from the front (M4 x 25 from the base)"),
+             f"{len(self.side_screws())} csk screws each into the panel edges (4 x 30, 12 in); 1 M4 insert in the bottom edge (hole {P['insert_d']} x {P['insert_hole_depth']}), {P['side_insert_y']} from the front (M4 x 25 from the base)"),
             ("Chin", 1, P["chin_t"], f"{r(self.inner_w)} x {r(P['chin_h'])}", "vertical",
-             f"square; the {P['switch_hole']} switch hole from the front first, then its {P['switch_cbore']} counterbore from inside (the ring between them is "
-             f"{r((P['switch_cbore'] - P['switch_hole']) / 2)} wide, {P['chin_t'] - P['switch_cbore_depth']} thick: clamp the chin on a backing board); "
-             "pot pockets inside (the PCB's as the 24 x 27 rectangle, router or chisel: a Forstner circle that size would break the bottom edge; the body's with an 18 mm Forstner bit)",
-             f"1 screw per side (4 x 30 like all the side screws, {P['chin_screw_len']} mm into its ends, 2 mm short of the pockets); 2 M4 inserts in the bottom edge (M4 x 25 from the base); the face's foot sits on it"),
+             f"square; the switch pocket first, from inside: the 20 hole saw {P['switch_cbore_depth']} deep (not through, its pilot goes through), the plug broken out, "
+             f"then the {P['switch_hole']} hole from the front (the hole saw guided by the pilot hole, filed to {P['switch_hole']}), then the pocket chiselled out to {P['switch_cbore']} "
+             f"(the floor stays {P['chin_t'] - P['switch_cbore_depth']}: clamp the chin on a backing board); "
+             "pot pockets inside (the PCB's as the 24 x 27 rectangle, router or chisel; the body's with the 18 flat bit, whose spur breaks into the shaft hole: pocket first, the shaft hole after, from the front)",
+             f"1 screw per side (4 x 30 like all the side screws, {P['chin_screw_len']} mm into its ends, 2 mm short of the pockets); 2 M4 inserts in the bottom edge (holes {P['insert_d']} x {P['insert_hole_depth']}, M4 x 25 from the base); the face's foot sits on it"),
             ("Face", 1, P["face_t"], f"{r(self.inner_w)} x {r(self.face_board_back)} (the back face; {r(self.face_board_front)} on the front)", "along the slope",
              f"both ends bevelled {r(P['face_angle'])} deg the same way (a parallelogram: the foot stands on the chin, the top end tucks under the top panel), "
              f"the inner foot tip planed off flush with the chin's back; window {P['window_w']} x {P['window_h']}; "
@@ -221,9 +222,9 @@ class Geom:
              f"2 pan head screws 2.9 x 19 from inside into the side ({P['cleat_screw_pilot']} mm pilots {P['cleat_screw_pilot_depth']} deep, from inside)"),
             ("Base", 1, P["base_t"], f"{r(P['base_w'])} x {r(P['lip'] + self.D)}", "left to right",
              f"square; clamp lip in front; top edges rounded r{rb} except the top-back edge (flush with the back panel), bottom edges r{re}",
-             f"4 M4 x 25 csk into the chin's and the sides' inserts; 4 inserts for the ear feet; 4 pilots {P['esp_board_pilot']} x {P['esp_board_pilot_depth']} for the ESP32's perfboard (wood screws 2.9 x 9.5)"),
+             f"4 M4 x 25 pan head from below, each in a 90 deg countersink {P['base_csk_d']} wide, into the chin's and the sides' inserts; 4 inserts (holes {P['insert_d']} x {P['insert_hole_depth']}) for the ear feet; 4 pilots {P['esp_board_pilot']} x {P['esp_board_pilot_depth']} for the ESP32's perfboard (wood screws 2.9 x 9.5)"),
             ("Ear plate", 2, P["ear_t"], f"{P['ear_w']} x {ear_plate_h}", "vertical", f"square; free edges rounded r{re}",
-             "2 M4 x 25 csk up through the foot into M4 inserts in its bottom edge (end grain); speaker by its grommets"),
+             f"2 M4 x 25 pan head up through the foot into M4 inserts in its bottom edge (end grain, holes {P['insert_d']} x {P['insert_hole_depth']}, {P['ear_plate_screw_dx']} each side of the middle); speaker by its grommets"),
             ("Ear foot", 2, P["ear_t"], f"{P['ear_w']} x {P['ear_foot_d']}", "front to back", f"square; top edges rounded r{re}",
-             "2 M4 x 25 csk into the base wing's inserts"),
+             f"2 M4 x 25 pan head into the base wing's inserts and 2 up into the plate, all 4 in 90 deg countersinks {P['base_csk_d']} wide from below"),
         ]

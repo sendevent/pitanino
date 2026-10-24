@@ -80,6 +80,9 @@
   "base_screw_d": 4.5,
   "insert_d": 6,
   "insert_len": 10,
+  "insert_hole_depth": 13,
+  "base_csk_d": 9.5,
+  "ear_plate_screw_dx": 14,
   "speaker_len": 140,
   "speaker_w": 50,
   "speaker_t": 25,
@@ -93,7 +96,7 @@
   "ear_foot_y0": -5,
   "ear_insert_y": [
     5,
-    35
+    20
   ],
   "amp_block_x": [
     6,

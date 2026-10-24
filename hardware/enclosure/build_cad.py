@@ -37,6 +37,11 @@ def box(x0, x1, y0, y1, z0, z1):
     return Part.makeBox(x1 - x0, y1 - y0, z1 - z0, V(x0, y0, z0))
 
 
+def csk(d, p, direction):
+    """A 90 degree countersink d wide at its mouth p, opening along direction (the pan head M4s sit in it)."""
+    return Part.makeCone(d / 2 + 0.01, 0, d / 2 + 0.01, V(*p), V(*direction))
+
+
 def cyl(d, length, p, direction):
     return Part.makeCylinder(d / 2, length, V(*p), V(*direction))
 
@@ -73,7 +78,7 @@ for name, x0, x1 in (("Side_left", -g.W / 2, -xi), ("Side_right", xi, g.W / 2)):
         s = s.cut(cyl(P["cleat_screw_pilot"], P["cleat_screw_pilot_depth"], (px, y, z), X))
     for x, y in g.base_screws():                   # the base's rear screws: inserts in the bottom edge
         if x0 < x < x1:
-            s = s.cut(cyl(P["insert_d"], P["insert_len"], (x, y, -0.01), Z))
+            s = s.cut(cyl(P["insert_d"], P["insert_hole_depth"], (x, y, -0.01), Z))
     wood[name] = s
 
 # Chin: the switch (left) counterbored from inside for its clips; the pot module (right) in a pocket
@@ -96,7 +101,7 @@ for s_ in (-1, 1):
     chin = chin.cut(cyl(P["pot_screw_pilot"], 6, (kx + s_ * P["pot_hole_dx"], ct - pd - 5, pot_z + P["pot_hole_dz"]), Y))
 for x, y in g.base_screws():
     if abs(x) < xi and y < P["chin_t"]:
-        chin = chin.cut(cyl(P["insert_d"], P["insert_len"], (x, y, -0.01), Z))
+        chin = chin.cut(cyl(P["insert_d"], P["insert_hole_depth"], (x, y, -0.01), Z))
 wood["Chin"] = chin
 
 # Face: the display window; the display is held from inside by 4 short wood screws through
@@ -155,19 +160,23 @@ for x, y in g.esp_board_holes():               # pilots for the ESP32's perfboar
     base = base.cut(cyl(P["esp_board_pilot"], P["esp_board_pilot_depth"] + 0.01, (x, y, -P["esp_board_pilot_depth"]), Z))
 for x, y in g.base_screws():
     base = base.cut(cyl(P["base_screw_d"], P["base_t"] + 2, (x, y, -P["base_t"] - 1), Z))
+    base = base.cut(csk(P["base_csk_d"], (x, y, -P["base_t"] - 0.01), Z))
 for x, y in g.ear_inserts():
-    base = base.cut(cyl(P["insert_d"], P["insert_len"], (x, y, -P["insert_len"]), Z))
+    base = base.cut(cyl(P["insert_d"], P["insert_hole_depth"], (x, y, -P["insert_hole_depth"]), Z))
 wood["Base"] = base
 
 # Ears: foot on the base wing, plate standing at its back edge, speaker hanging on it by its grommets
 for side, nm in ((-1, "left"), (1, "right")):
     xa, xb, y0, y1 = g.ear_box(side)
     foot = box(xa, xb, y0, y1, 0, P["ear_t"])
-    for x, y in g.ear_inserts():
-        if xa < x < xb:
-            foot = foot.cut(cyl(4.5, P["ear_t"] + 2, (x, y, -1), Z))
+    plate_screws = [((xa + xb) / 2 + sx * P["ear_plate_screw_dx"], y1 - P["ear_t"] / 2) for sx in (-1, 1)]
+    for x, y in [(x, y) for x, y in g.ear_inserts() if xa < x < xb] + plate_screws:
+        foot = foot.cut(cyl(4.5, P["ear_t"] + 2, (x, y, -1), Z))
+        foot = foot.cut(csk(P["base_csk_d"], (x, y, -0.01), Z))
     wood[f"Ear_foot_{nm}"] = foot
     plate = box(xa, xb, y1 - P["ear_t"], y1, P["ear_t"], P["ear_t"] + P["ear_plate_h"])
+    for x, y in plate_screws:                      # inserts in the plate's bottom edge, for the screws up through the foot
+        plate = plate.cut(cyl(P["insert_d"], P["insert_hole_depth"], (x, y, P["ear_t"] - 0.01), Z))
     zc = P["ear_t"] + 1 + P["speaker_len"] / 2
     for dz in (-P["speaker_grommet_pitch"] / 2, P["speaker_grommet_pitch"] / 2):
         plate = plate.cut(cyl(P["speaker_grommet_hole"], P["ear_t"] + 2, ((xa + xb) / 2, y1 - P["ear_t"] - 1, zc + dz), Y))

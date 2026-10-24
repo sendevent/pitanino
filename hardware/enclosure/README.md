@@ -56,7 +56,8 @@ parametric model.
 | `params.json` | **every size**. Change these, then run `./make.sh` |
 | `geom.py` | the geometry derived from them (shared by the scripts below) |
 | `build_cad.py` | builds the FreeCAD model (run by `make.sh` through `freecadcmd`) and checks that no part cuts into another |
-| `templates.py` | drilling templates (SVG, print at 1:1) and the cut list |
+| `templates.py` | drilling templates (SVG, print at 1:1, with the notes) and the cut list |
+| `glue_templates.py` | the glue-on cutting templates: every board at 1:1 on A4 pages, on the face where its work is done, with its bottom-edge strip where it takes inserts |
 | `check_fit.py` | measures every clearance and the screw spacing in the built model, writes `out/clearances.md` |
 | `render.py` | preview pictures |
 | `shopping.py` | the shopping checklist, one A4 double-sided: cutting sketches of the two board shapes that hold every part (a narrow strip 200 wide or a near square 400 wide), the boards for other jobs, every fastener counted from the model, the drill bits and the parts still to choose, with the names to ask for in the shop and 1:1 previews |
@@ -64,6 +65,7 @@ parametric model.
 | `out/pytanyano_enclosure.FCStd` | the FreeCAD model: groups *Wood* (the parts to make) and *Reference* (the display, boards, pot, switch, adapter lead, speakers, to check the fit) |
 | `out/pytanyano_enclosure.step` | the same for any other CAD program |
 | `out/templates/*.svg` | one sheet per panel, seen from its outside face, with a 50 mm bar to check the print scale |
+| `out/cutting_templates.pdf`, `.html` | the glue-on templates, 9 A4 pages at 1:1 (the base on two sheets with a join line), each with a 100 mm bar |
 | `out/cutlist.md`, `.csv` | the parts, thicknesses, sizes and cuts |
 | `out/shopping.pdf`, `.html` | the shopping checklist, to print |
 | `out/shopping_rest.pdf`, `.html` | what is still to buy after the first shop trip (2026-10-24): grommet, foam pads, clamp, sandpaper, water-based matte varnish, with substitutes if the shop has no exact size |
@@ -115,8 +117,8 @@ One size of each kind, so the shopping list (`out/shopping.pdf`) is short: a bra
 | What | Size | Count |
 |---|---|---|
 | Side screws, brass, countersunk: 10 into the face, top and back edges, 2 into the chin's ends, all 12 mm in | 4 × 30 | 12 (drive a steel 4 × 30 first in every hole: brass twists off in hardwood) |
-| Machine screws M4, countersunk: 4 hold the base, into the chin's and the sides' inserts (the back's bottom edge is taken by the ESP32's pocket; the sides' sit 39 from the front, 2.5 mm in front of the notch); the ears take 4 into the base wings and 4 up through the feet into the plates | M4 × 25 | 4 (+ 8 for the ears) |
-| Threaded inserts M4 (6 mm hole, 10 long): 2 in the chin's bottom edge, 1 in each side's; the ears: 4 in the base wings, 2 in each plate's bottom edge | M4 × 10 | 4 (+ 8 for the ears) |
+| Machine screws M4, pan head (DIN 7985), each sunk in a 90° countersink 9.5 wide, 4 deep, cut with the combination countersink: 4 hold the base, into the chin's and the sides' inserts (the back's bottom edge is taken by the ESP32's pocket; the sides' sit 39 from the front, 2.5 mm in front of the notch); the ears take 4 down through the feet into the base wings and 4 up through the feet into the plates | M4 × 25 | 4 (+ 8 for the ears) |
+| Threaded inserts M4, nylon (6 mm hole, 13 deep, so the screw never bottoms out in the countersunk holes; 10 long): 2 in the chin's bottom edge, 1 in each side's; the ears: 4 in the base wings, 2 in each plate's bottom edge | M4 × 10 | 4 (+ 8 for the ears) |
 | Pan head self-tapping screws (DIN 7981): 4 display, 4 ESP32 perfboard, 2 pot module; 2 mm pilots | 2.9 × 9.5 | 10 (the display's on 2 mm spacers: 2 M3 washers 1 mm each; the ESP32's perfboard cut down to 57 × 31 around the module, one row of holes outside each pin row, its 4 corner holes drilled out to 3 mm where the base template puts the pilots; the pot's stop 2 mm short of the chin's front) |
 | Pan head self-tapping screws, the cleats; 2.5 mm pilots 10 deep | 2.9 × 19 | 4 |
 | Washers M3, 1 mm | M3 | 8 |
@@ -128,21 +130,26 @@ One size of each kind, so the shopping list (`out/shopping.pdf`) is short: a bra
 1. Cut all parts square, with the grain as the cut list says. Bevel both ends of the face
    and the top's front edge at 26.6°, one saw setting; the face is a parallelogram, so cut
    its second end after turning the board round in its own plane, not after flipping it over
-   (flipped, you get a trapezoid). Tape on the templates and drill every hole flat: window,
-   slot, grommet hole, the shaft hole, the countersinks. Two dadoes
+   (flipped, you get a trapezoid). Glue on the cutting templates (`out/cutting_templates.pdf`,
+   printed at 100 %, the 100 mm bar checked) and drill every hole flat: window, slot, grommet
+   hole, the shaft hole, the countersinks (the base's and the ear feet's 9.5 mm ones from
+   below, centred on the through holes). Two dadoes
    right across the inside faces (router, or several saw kerfs and a chisel): the display's
    in the face, the amp strip's in the back; their open ends hide under the sides (they
    cannot be stopped: the display PCB is 85 in a 90 opening). Four 2 mm pilots in the display
    dado's floor, 4 deep with a depth stop (the floor is 8). Handle the face gently until it is
    between the sides: beside the window it is only 8 thick. The notch in the left side's
-   bottom edge the same way. In the chin, drill the 20.5 switch hole first from the front,
-   then its 26 counterbore from inside with the chin clamped flat on a backing board (the
-   ring between them is 2.75 wide); the pot's PCB pocket as its 24 × 27 rectangle from inside
-   (router, or drill out and chisel: a Forstner circle that size, centred 17.5 up, would
-   break the chin's bottom edge), the body pocket with an 18 Forstner bit. Pilot every
-   screw hole.
-2. Fit the M4 inserts: 2 in the chin's bottom edge and 1 in each side's bottom edge, plus 4 in
-   the base for the ear feet.
+   bottom edge the same way. In the chin, the switch pocket comes first, from inside, the
+   chin clamped flat on a backing board: the 20 mm hole saw 15 deep, not through (its pilot
+   drill goes through), break the plug out, then from the front the hole saw, guided by the
+   pilot hole, cuts the 20 hole, filed out to 20.5, and the pocket is chiselled out to 26
+   (the floor stays 3). The pot's PCB pocket as its 24 × 27 rectangle from inside (router,
+   or drill out and chisel: a Forstner circle that size, centred 17.5 up, would break the
+   chin's bottom edge), the body pocket with the 18 mm flat bit, 15 deep, centred on the
+   shaft: its spur breaks through where the shaft hole goes, so the 8 mm shaft hole is
+   drilled after it, from the front. Pilot every screw hole.
+2. Fit the M4 inserts (6 mm holes, 13 deep): 2 in the chin's bottom edge and 1 in each side's
+   bottom edge, plus 4 in the base for the ear feet.
 3. Dry-assemble on a flat board: screw the left side to the chin, face, top and back edges
    (2.5 mm pilots, steel screws), then the right side. Check that it is square, that the
    top's bevel runs on from the face's slope without a step, and sand the bottom flat.
@@ -166,9 +173,10 @@ One size of each kind, so the shopping list (`out/shopping.pdf`) is short: a bra
    amp strip (I2S and its 5 V). Plug those in and lower the shell onto the base: the ESP32's
    port end enters the left side's notch, its back end and the perfboard's rear edge the
    back's pocket, and its USB port lands behind the slot. Fit the 4 M4 screws from below.
-9. Ears: screw each plate onto its foot and push the speaker's grommet pins into the plate's
-   two holes, then fit the foot to a base wing with 2 M4 screws. An ear can also stand
-   alone.
+9. Ears: screw each plate onto its foot from below (2 M4 up through the foot's back edge into
+   the plate's inserts) and push the speaker's grommet pins into the plate's two holes, then
+   fit the foot to a base wing with 2 M4 screws from above; both sit in front of the plate.
+   An ear can also stand alone.
 
 **Service:** unplug the keyboard, undo the clamp and the 4 base screws, and lift the
 shell off. The ears stay on the base.

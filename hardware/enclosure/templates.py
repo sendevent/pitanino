@@ -142,7 +142,7 @@ def chin():
     for x, y in g.base_screws():
         if abs(x) < g.xi and y < P["chin_t"]:
             s.hole(cx(x), 0, 1.0)
-            s.text(cx(x), 3, f"M4 insert {P['insert_d']} x {P['insert_len']} (bottom edge)", size=2.0, anchor="middle")
+            s.text(cx(x), 3, f"M4 insert {P['insert_d']} x {P['insert_len']} (bottom edge, hole {P['insert_hole_depth']} deep)", size=2.0, anchor="middle")
     s.note(f"Pot module (green, dashed, seen through the wood): {P['knob_hole']} mm through for the shaft; from INSIDE a "
            f"{pw} x {ph} pocket {P['pot_pcb_pocket_depth']} deep for the PCB, and inside it a {bpw} x {bph} pocket "
            f"{P['pot_pcb_pocket_depth'] + P['pot_body_h']} deep for the pot body (leaves "
@@ -150,12 +150,12 @@ def chin():
     s.note(f"Switch (round rocker, {P['switch_bezel']} mm bezel): {P['switch_hole']} mm through; from INSIDE a {P['switch_cbore']} mm "
            f"counterbore {P['switch_cbore_depth']} deep (leaves {P['chin_t'] - P['switch_cbore_depth']} mm for its snap-in clips).")
     s.note(f"Shaft centre {r1(cx(P['knob_x']))} from the left edge, {P['knob_z']} up; switch {r1(cx(P['switch_x']))}, {P['switch_z']} up.")
-    s.note(f"Drill the {P['switch_hole']} switch hole first, from the front, then the {P['switch_cbore']} counterbore from inside with the chin "
-           f"clamped flat on a backing board: the ring between them is only {r1((P['switch_cbore'] - P['switch_hole']) / 2)} wide and "
-           f"{P['chin_t'] - P['switch_cbore_depth']} thick. (If the switch's clips take a 4 mm panel, make the counterbore 14 deep.)")
+    s.note(f"Switch, in this order, the chin clamped flat on a backing board: from INSIDE the 20 mm hole saw {P['switch_cbore_depth']} deep, not through "
+           f"(its pilot drill goes through); break the plug out; from the FRONT the hole saw, guided by the pilot hole, cuts the 20 hole: file it to "
+           f"{P['switch_hole']}; then chisel the pocket out to {P['switch_cbore']} (the floor stays {P['chin_t'] - P['switch_cbore_depth']} mm).")
     s.note(f"The PCB pocket must be the rectangle (router, or drill out and chisel): any Forstner circle big enough for the 21 x 24 PCB "
-           f"(32 or more) centred {pz} up would break through the chin's bottom edge. The body pocket can be an 18 mm Forstner hole "
-           f"{P['pot_pcb_pocket_depth'] + P['pot_body_h']} deep, centred on the shaft hole.")
+           f"(32 or more) centred {pz} up would break through the chin's bottom edge. The body pocket: the 18 mm flat bit, "
+           f"{P['pot_pcb_pocket_depth'] + P['pot_body_h']} deep, centred on the shaft hole; its spur breaks through where the shaft hole goes, so cut the pocket first and the shaft hole after, from the front.")
     s.save("chin.svg")
 
 
@@ -244,15 +244,16 @@ def base():
     for x, y in g.esp_board_holes():
         s.hole(X(x), Yb(y), P["esp_board_pilot"])
     for x, y in g.base_screws():
-        s.hole(X(x), Yb(y), P["base_screw_d"], csk=9)
+        s.hole(X(x), Yb(y), P["base_screw_d"], csk=P["base_csk_d"])
     for x, y in g.ear_inserts():
         s.hole(X(x), Yb(y), P["insert_d"])
     for side in (-1, 1):
         xa, xb, y0, y1 = g.ear_box(side)
         s.rect(X(xa), Yb(y0), X(xb), Yb(y1), dash="1.5 1", sw=0.2, stroke=NOTE)
     s.text(X(0), 4, f"clamp lip {P['lip']}", anchor="middle", color=NOTE)
-    s.note(f"Box screws: {P['base_screw_d']} mm countersunk from below, M4 into the chin's and the sides' inserts.")
-    s.note(f"Ear feet: M4 inserts {P['insert_d']} x {P['insert_len']} from above. Green dashed: the ESP32 and, under it, its perfboard "
+    s.note(f"Box screws: {P['base_screw_d']} mm through; from BELOW a 90 deg countersink {P['base_csk_d']} wide ({P['base_csk_d'] / 2 - 0.75:.0f} deep, the DeWalt "
+           "countersink) for the pan head M4 x 25, into the chin's and the sides' inserts.")
+    s.note(f"Ear feet: M4 inserts {P['insert_d']} x {P['insert_len']} from above (holes {P['insert_hole_depth']} deep). Green dashed: the ESP32 and, under it, its perfboard "
            f"({P['esp_board_w']} x {P['esp_board_d']}, cut down to the ESP32's outline plus one row of holes along each pin row, {g.xi + P['esp_board_x0']:.0f} mm "
            f"clear of the left side so it stays out of the notch, its rear edge in the back panel's pocket); the 4 small holes are "
            f"{P['esp_board_pilot']} mm pilots {P['esp_board_pilot_depth']} deep for its 2.9 x 9.5 screws, one at each corner in the row outside the pins. "
@@ -270,11 +271,16 @@ def ear():
     fx = P["ear_w"] + 15
     s.rect(fx, 0, fx + P["ear_w"], P["ear_foot_d"], fill="#f3e6cf", sw=0.4)
     for y in P["ear_insert_y"]:
-        s.hole(fx + P["ear_w"] / 2, y - P["ear_foot_y0"], 4.5, csk=9)
+        s.hole(fx + P["ear_w"] / 2, y - P["ear_foot_y0"], 4.5, csk=P["base_csk_d"])
+    for sx in (-1, 1):                              # up into the plate's bottom edge
+        s.hole(fx + P["ear_w"] / 2 + sx * P["ear_plate_screw_dx"], P["ear_foot_d"] - P["ear_t"] / 2, 4.5, csk=P["base_csk_d"])
+        s.hole(P["ear_w"] / 2 + sx * P["ear_plate_screw_dx"], 0, 1.0)
+    s.text(P["ear_w"] / 2, 3, f"2 M4 inserts in the bottom edge, {P['ear_plate_screw_dx']} each side of the middle", size=2.0, anchor="middle")
     s.text(fx + P["ear_w"] / 2, -5, "foot", anchor="middle", color=NOTE)
     s.note(f"Plate: {P['speaker_grommet_hole']} mm holes {P['speaker_grommet_pitch']} mm apart for the speaker's rubber grommet pins "
            "(push-fit; or 2 mm pilots and screws through the grommets).")
-    s.note("Foot: 4.5 mm, countersunk, for the M4 x 25 into the base wing. The plate screws onto the foot's back edge from below, M4 x 25 into its inserts.")
+    s.note(f"Foot: 4.5 mm holes, from below a 90 deg countersink {P['base_csk_d']} wide for the pan head M4 x 25: the front pair into the base wing's inserts, "
+           "the back pair up into the plate's bottom edge (its 2 inserts), which stands on the foot's back edge.")
     s.save("ear.svg")
 
 
