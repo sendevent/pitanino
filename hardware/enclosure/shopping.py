@@ -373,8 +373,8 @@ def page(g):
                      f"<td class='n'>{size}</td><td class='pv'>{pv}</td></tr>" for w, me, size, note, pv in bits(g))
     c_rows = "".join(f"<tr><td class='cb'><span class='box'></span></td><td>{w}<span class='me'>{me}</span></td>"
                      f"<td class='n'>{n}</td></tr>" for w, me, n, note in to_choose())
-    x_rows = "".join(f"<tr><td class='cb'><span class='box'></span></td><td>Solid-wood panel {w} × {d}{' ?' if opt else ''}"
-                     f"<span class='me'>lijepljena ploča od punog drveta {w} × {d} mm{', opciono (?)' if opt else ''}</span></td>"
+    x_rows = "".join(f"<tr><td class='cb'><span class='box'></span></td><td>Solid-wood panel{' ?' if opt else ''}"
+                     f"<span class='me'>lijepljena ploča od punog drveta{', opciono (?)' if opt else ''}</span></td>"
                      f"<td class='n'>{w} × {d}</td><td class='n'>{t}</td><td class='n'>{'?' if opt else 1}</td></tr>"
                      for w, d, t, opt, note in OTHER_BOARDS)
 
