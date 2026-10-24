@@ -403,31 +403,56 @@ KERF = 3
 PLAN_SCALE = 5
 
 
-def strips():
-    """One strip per part width, ripped off the board's long factory edge, the parts end to end along
-    the grain: a part's two long edges are then its strip's edges and only the crosscuts remain.
-    Returns [(width, [(name, along), ...]), ...], widest first, split when a strip would outrun the board."""
-    by_w = {}
+N_ROWS = 2                         # how many strips to rip off the board
+
+
+def layout():
+    """N_ROWS strips off the board's long factory edge, stacked from the bottom, every strip starting on the
+    left factory end. Each part goes to the strip where it wastes least: a part narrower than its strip is
+    ripped down inside its piece, and parts that fit two or more across are stacked and split with one
+    rip. Returns [(width, [cell, ...]), ...], a cell being {"along": L, "parts": [(name, across, along), ...]}
+    with the parts stacked up from the strip's bottom edge."""
+    from itertools import combinations
+    groups = {}
     for name, me, q, across, along in shopping.parts(g):
-        by_w.setdefault(across, []).extend([(name, along)] * q)
-    out = []
-    for w in sorted(by_w, reverse=True):
-        row, used = [], 0
-        for name, along in sorted(by_w[w], key=lambda t: -t[1]):
-            if used + along + (KERF if row else 0) > BOARD[0]:
-                out.append((w, row))
-                row, used = [], 0
-            used += along + (KERF if row else 0)
-            row.append((name, along))
-        out.append((w, row))
-    return out
+        groups.setdefault((across, along), [name, 0])
+        groups[(across, along)][1] += q
+    widths = sorted({a for a, l in groups}, reverse=True)
+    best = None
+    for combo in combinations(widths, min(N_ROWS, len(widths))):
+        if combo[0] != widths[0]:
+            continue
+        rows = {W: [] for W in combo}
+        waste = 0
+        for (across, along), (name, q) in groups.items():
+            choice = None
+            for W in combo:
+                if W < across:
+                    continue
+                n = int((W + KERF) // (across + KERF))         # how many fit across the strip
+                cells = -(-q // n)
+                w_ = cells * along * W - q * along * across
+                if choice is None or w_ < choice[0] or (w_ == choice[0] and W < choice[1]):
+                    choice = (w_, W, n, cells)
+            w_, W, n, cells = choice
+            waste += w_
+            left = q
+            for _ in range(cells):
+                k = min(n, left)
+                rows[W].append({"along": along, "parts": [(name, across, along)] * k})
+                left -= k
+        if any(sum(c["along"] for c in cs) + KERF * (len(cs) - 1) > BOARD[0] for cs in rows.values()):
+            continue
+        if best is None or waste < best[0]:
+            best = (waste, [(W, sorted(rows[W], key=lambda c: -c["along"] * len(c["parts"]))) for W in combo])
+    assert best, "the parts do not fit the board in that many strips"
+    return best[1]
 
 
 def plan():
     """The strips stacked up from the bottom factory edge, every one starting on the left factory end, so
-    the rest is one whole piece along the top edge for another job. Every rip and crosscut is dimensioned
-    from the factory edges, so the sheets can be glued on the whole board first and the saw then follows
-    the paper."""
+    the rest is one whole piece along the top edge for another job. Every cut is dimensioned from the
+    factory edges, so the sheets can be glued on the whole board first and the saw then follows the paper."""
     L, Wb = BOARD
     k = 1 / PLAN_SCALE
     RED = "#c0392b"
@@ -435,60 +460,56 @@ def plan():
     d.rect(0, 0, L * k, Wb * k, sw=0.4)
     d.text(L * k / 2, Wb * k + 7, f"board {L} x {Wb}, grain along the {L} edge. Positions are from the LEFT end and the BOTTOM edge, both factory edges.",
            anchor="middle", size=2.2)
-    st = strips()
-    half = len(st)                               # all of them up from the bottom edge
-    placed = []                                   # (y0, w, parts)
-    y = 0
-    for w, row in st[:half]:                      # up from the bottom edge
-        placed.append((y, w, row))
-        y += w + KERF
-    y_mid0 = y
-    y = Wb
-    for w, row in st[half:]:                      # down from the top edge
-        y -= w
-        placed.append((y, w, row))
-        y -= KERF
-    y_mid1 = y + KERF if st[half:] else Wb
-    placed.sort()
+    rows = layout()
     ncut = 0
-    table, labels = [], []                        # the crosscut labels are drawn last, over the next strip's fill
-    for y0, w, row in placed:
-        y1 = y0 + w
-        lower = y0 < y_mid0                       # a strip of the lower group: its sawn edge is its top
+    table, labels = [], []                        # the labels are drawn last, over the fills
+    y0 = 0
+    for W, cells in rows:
+        y1 = y0 + W
         ncut += 1
-        yc = y1 if lower else y0
-        d.line(0, yc * k, L * k, yc * k, stroke=RED, sw=0.35, dash="2 1")
-        d.text(L * k + 0.8, yc * k + 0.8, f"{ncut}: {yc:.0f}", size=2.0, color=RED, weight="bold")
+        d.line(0, y1 * k, L * k, y1 * k, stroke=RED, sw=0.35, dash="2 1")
+        d.text(L * k + 0.8, y1 * k + 0.8, f"{ncut}: {y1:.0f}", size=2.0, color=RED, weight="bold")
         x = 0
-        for name, along in row:
-            d.rect(x * k, y0 * k, (x + along) * k, y1 * k, fill="#f3e6cf", sw=0.25)
-            d.text((x + along / 2) * k, (y0 + w / 2) * k - 0.8, name, anchor="middle", size=2.0)
-            d.text((x + along / 2) * k, (y0 + w / 2) * k + 2.4, f"{w} x {along}", anchor="middle", size=1.8, color=DIM)
-            table.append((name, f"{x:.0f}", f"{y0:.0f}", f"{along:.0f} x {w:.0f}"))
+        for c in cells:
+            along = c["along"]
+            d.rect(x * k, y0 * k, (x + along) * k, y1 * k, fill="#efe3cc", sw=0.25)
+            yy = y0
+            inner = []
+            for i, (name, across, al) in enumerate(c["parts"]):
+                d.rect(x * k, yy * k, (x + al) * k, (yy + across) * k, fill="#f3e6cf", sw=0.25)
+                d.text((x + al / 2) * k, (yy + across / 2) * k - 0.8, name, anchor="middle", size=2.0)
+                d.text((x + al / 2) * k, (yy + across / 2) * k + 2.4, f"{across:g} x {al:g}", anchor="middle", size=1.8, color=DIM)
+                table.append((name, f"{x:.0f}", f"{yy:.0f}", f"{al:g} x {across:g}"))
+                yy += across
+                if yy < y1 - 1e-6:                 # a rip inside the piece: the part is narrower than what is above it
+                    inner.append(yy)
+                yy += KERF
             x += along
-            ncut += 1
+            ncut += 1                              # the crosscut frees the piece, then the rips inside it
             d.line(x * k, y0 * k, x * k, y1 * k, stroke=RED, sw=0.35)
-            # the labels go outside the board for the strips on the factory edges, into the rest for the inner ones
-            above = (y0 > 0) if lower else (abs(y1 - Wb) < 1e-6)
-            if lower and y1 < y_mid0 - 1e-6:      # an inner strip of a stack: label above its top, in the next strip's margin
-                above = True
-            labels.append((x * k, y1 * k + 1.4 if above else y0 * k - 2.6, f"{ncut}: {x:.0f}"))
+            labels.append((x * k, (y0 * k - 2.6) if y0 == 0 else (y1 * k + 1.4), f"{ncut}: {x:.0f}", "middle"))
+            for yy in inner:
+                ncut += 1
+                d.line((x - along) * k, yy * k, x * k, yy * k, stroke=RED, sw=0.35)
+                labels.append((x * k + 0.6, yy * k + 0.8, f"{ncut}: {yy:.0f}", "start"))
             x += KERF
-    for lx, ly, t in labels:
-        d.text(lx, ly, t, anchor="middle", size=1.8, color=RED, weight="bold")
-    d.text(L * k / 2, ((y_mid0 + y_mid1) / 2) * k, f"rest {L} x {y_mid1 - y_mid0:.0f}, whole, from {y_mid0:.0f} up to the top factory edge", anchor="middle", color=DIM)
-    rows = "".join(f"<tr><td>{html.escape(n)}</td><td class='n'>{x}</td><td class='n'>{y}</td><td class='n'>{sz}</td></tr>" for n, x, y, sz in table)
+        y0 = y1 + KERF
+    for lx, ly, t, anc in labels:
+        d.text(lx, ly, t, anchor=anc, size=1.8, color=RED, weight="bold")
+    d.text(L * k / 2, ((y0 + Wb) / 2) * k, f"rest {L} x {Wb - y0:.0f}, whole, from {y0:.0f} up to the top factory edge", anchor="middle", color=DIM)
+    rws = "".join(f"<tr><td>{html.escape(n)}</td><td class='n'>{x}</td><td class='n'>{y}</td><td class='n'>{sz}</td></tr>" for n, x, y, sz in table)
     tbl = ("<table class='plan'><thead><tr><th>Part</th><th>From the left end</th><th>From the bottom edge</th><th>Along x across</th></tr></thead>"
-           f"{rows}</table>")
+           f"{rws}</table>")
+    nparts = sum(len(c["parts"]) for W, cs in rows for c in cs)
     notes = [
-        f"Red dashed: the {len(st)} rips, the full {L} length, each labelled with its number and its height from the bottom edge. Red solid: the crosscuts, "
-        f"labelled with their number and their distance from the left end. Cut in number order: a strip's rip, then its crosscuts left to right. {KERF} mm kerfs are allowed for.",
-        "The strips are stacked from the bottom factory edge and every one starts on the left factory end, so each part has its long edges from its strip and only "
-        "its far end to cut, and the rest stays one whole piece with a factory edge. Glue the sheets at the positions below, then saw to the paper.",
+        f"Red dashed: the {len(rows)} rips, the full {L} length, each labelled with its number and its height from the bottom edge. Red solid across a strip: "
+        f"the crosscuts, with their distance from the left end; red solid along a piece: a rip inside it, with its height, where two parts share a piece "
+        f"or a part is narrower than its strip. Cut in number order: a strip's rip, then piece by piece from the left: the crosscut, then the rips inside. {KERF} mm kerfs are allowed for.",
+        "The strips are stacked from the bottom factory edge and start on the left factory end, so the rest stays one whole piece with a factory edge. "
+        "Glue the sheets at the positions below, then saw to the paper.",
         tbl,
     ]
-    return ("CUTTING PLAN", f"1:{PLAN_SCALE}, {sum(len(r) for w, r in st)} parts in {len(st)} strips, {ncut} cuts",
-            [("Where every part comes from", d)], notes)
+    return ("CUTTING PLAN", f"1:{PLAN_SCALE}, {nparts} parts in {len(rows)} strips, {ncut} cuts", [("Where every part comes from", d)], notes)
 
 
 CSS = """
