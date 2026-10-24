@@ -59,7 +59,7 @@ parametric model.
 | `templates.py` | drilling templates (SVG, print at 1:1) and the cut list |
 | `check_fit.py` | measures every clearance and the screw spacing in the built model, writes `out/clearances.md` |
 | `render.py` | preview pictures |
-| `shopping.py` | the shopping checklist, one A4 double-sided: the two board shapes that hold every part (a narrow strip or a near square), every fastener counted from the model, the drill bits, the parts still to choose and the boards for other jobs, with the names to ask for in the shop and 1:1 previews |
+| `shopping.py` | the shopping checklist, one A4 double-sided: cutting sketches of the two board shapes that hold every part (a narrow strip 200 wide or a near square 400 wide), every fastener counted from the model, the drill bits, the parts still to choose and the boards for other jobs, with the names to ask for in the shop and 1:1 previews |
 | `resave_gui.py` | the final save in the FreeCAD GUI (off-screen): everything visible but the speakers and the ears, both groups unfolded |
 | `out/pytanyano_enclosure.FCStd` | the FreeCAD model: groups *Wood* (the parts to make) and *Reference* (the display, boards, pot, switch, adapter lead, speakers, to check the fit) |
 | `out/pytanyano_enclosure.step` | the same for any other CAD program |
