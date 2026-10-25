@@ -568,6 +568,47 @@ def page(title, sub, views, notes=()):
             + "".join(n if n.startswith("<table") else f"<p class='note'>{html.escape(n)}</p>" for n in notes) + "</section>")
 
 
+def face_edges():
+    """The face's two long edges at 1:1, foot down, each as seen looking at that edge with the big template
+    beside it: the bevels, the planed foot tip, the display dado cut from the inside face, and the C/D guides.
+    The window does not reach the edges: it is shown dotted for reference."""
+    t, L = P["face_t"], g.face_board_back
+    front = g.face_board_front
+    u_trim = g.u_at(*g.foot_trim)
+    uc, nc = g.u_at(P["chin_t"], P["chin_h"]), g.n_at(P["chin_t"], P["chin_h"])
+    mid = g.window_mid_u()
+    ph2 = P["display_pcb_h"] / 2 + P["face_pocket_margin_u"]
+    dd = P["face_pocket_depth"]
+    win = g.window()
+    views = []
+    for inside_right, cap in ((True, "edge on the LEFT of the big sheet: inside face on the right"),
+                              (False, "edge on the RIGHT of the big sheet: inside face on the left")):
+        X = (lambda n: n) if inside_right else (lambda n: t - n)          # n: 0 front face, t inside face
+        d = Draw(t, L, pad=24)
+        d.poly([(X(n), u) for u, n in ((0, 0), (front, 0), (L, t), (u_trim, t), (uc, nc))], sw=0.4)
+        d.rect(X(t - dd), mid - ph2, X(t), mid + ph2, dash=THIS, sw=0.35)
+        d.rect(X(0), win["u0"], X(t - dd), win["u1"], dash=FAR, sw=0.25, stroke=DIM)
+        for uu, lab in ((20, "C"), (60, "D")):
+            d.datum(y=uu, label=lab)
+        side_in, side_out = (t + 1.5, "start"), (-1.5, "end")
+        tx_in, an_in = side_in if inside_right else side_out
+        tx_out, an_out = side_out if inside_right else side_in
+        d.text(tx_in, L / 2, "INSIDE", anchor=an_in, size=2.2, weight="bold")
+        d.text(tx_out, L / 2, "FRONT", anchor=an_out, size=2.2, weight="bold")
+        d.text(tx_in, mid + ph2 - 1, f"dado {r1(mid + ph2)}", anchor=an_in, size=2.0)
+        d.text(tx_in, mid - ph2 + 0.3, f"dado {r1(mid - ph2)}", anchor=an_in, size=2.0)
+        d.text(tx_out, mid + 3, f"{dd} deep", anchor=an_out, size=2.0)
+        d.text(tx_out, (win["u0"] + win["u1"]) / 2 - 3, "window inside,", anchor=an_out, size=1.8, color=DIM)
+        d.text(tx_out, (win["u0"] + win["u1"]) / 2 - 5.5, "not at the edge", anchor=an_out, size=1.8, color=DIM)
+        d.text(tx_in, u_trim, f"{r1(u_trim)} planed", anchor=an_in, size=1.8)
+        d.text(tx_in, g.face_board_back - front - 2.5, f"{r1(L - front)} bevel", anchor=an_in, size=1.8, color=DIM)
+        d.text(tx_out, front, f"{r1(front)} bevel", anchor=an_out, size=1.8, color=DIM)
+        d.text(t / 2, -4, "FOOT", anchor="middle", size=2.2, color=DIM)
+        d.text(t / 2, L + 2, "TOP", anchor="middle", size=2.2, color=DIM)
+        views.append((cap, d))
+    return ("FACE, both long edges", f"{t} mm thick, {r1(L)} long, foot down; heights from the foot end", [views])
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     pages = [page(*plan()), page(*side(True)), page(*side(False)), page(*chin()), page(*face()), page(*top()), page(*back()),
@@ -578,6 +619,10 @@ def main():
     with open(html_path, "w") as f:
         f.write(doc)
     print(f"wrote {html_path}")
+    edges = ('<!doctype html><html><head><meta charset="utf-8"><title>Pytanyano enclosure: face edges</title>'
+             f"<style>{CSS}</style></head><body>" + page(*face_edges()) + "</body></html>")
+    with open(os.path.join(OUT, "face_edges.html"), "w") as f:
+        f.write(edges)
     chrome = next((c for c in ("google-chrome", "chromium", "chromium-browser") if shutil.which(c)), None)
     if not chrome:
         print("no Chrome: cutting_templates.pdf not written")
@@ -586,6 +631,10 @@ def main():
     subprocess.run([chrome, "--headless=new", "--disable-gpu", "--no-pdf-header-footer", f"--print-to-pdf={pdf}",
                     "file://" + os.path.abspath(html_path)], check=True, capture_output=True)
     print(f"wrote {pdf}")
+    pdf2 = os.path.join(OUT, "face_edges.pdf")
+    subprocess.run([chrome, "--headless=new", "--disable-gpu", "--no-pdf-header-footer", f"--print-to-pdf={pdf2}",
+                    "file://" + os.path.abspath(os.path.join(OUT, "face_edges.html"))], check=True, capture_output=True)
+    print(f"wrote {pdf2}")
 
 
 if __name__ == "__main__":

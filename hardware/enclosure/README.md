@@ -67,6 +67,7 @@ parametric model.
 | `out/pytanyano_enclosure.step` | the same for any other CAD program |
 | `out/templates/*.svg` | one sheet per panel, seen from its outside face, with a 50 mm bar to check the print scale |
 | `out/cutting_templates.pdf`, `.html` | the glue-on templates: a cutting plan for the bought board (two strips off the factory edge, parts stacked where two fit across, numbered cuts, glue positions) and 9 A4 pages at 1:1 (the base on two sheets with a join line), each with a 100 mm bar and blue datum lines shared by every view and edge strip of a board |
+| `out/face_edges.pdf`, `.html` | the face's two long edges at 1:1: bevels, planed foot tip, the display dado 10 deep, guides C and D |
 | `out/views.pdf`, `views/*.png` | the views sheet, 4 A4 pages |
 | `out/cutlist.md`, `.csv` | the parts, thicknesses, sizes and cuts |
 | `out/shopping.pdf`, `.html` | the shopping checklist, to print |
