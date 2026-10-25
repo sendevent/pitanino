@@ -597,7 +597,13 @@ def face_edges():
         d.text(tx_out, L / 2, "FRONT", anchor=an_out, size=2.2, weight="bold")
         d.text(tx_in, mid + ph2 - 1, f"dado {r1(mid + ph2)}", anchor=an_in, size=2.0)
         d.text(tx_in, mid - ph2 + 0.3, f"dado {r1(mid - ph2)}", anchor=an_in, size=2.0)
-        d.text(tx_out, mid + 3, f"{dd} deep", anchor=an_out, size=2.0)
+        # dimension lines across the thickness: the dado's depth and the floor left under it
+        for n0, n1, lab, yy in ((t - dd, t, f"{dd} deep", mid + 6), (0, t - dd, f"floor {r1(t - dd)}", mid - 6)):
+            xa, xb = sorted((X(n0), X(n1)))
+            d.line(xa, yy, xb, yy, sw=0.25)
+            for xx in (xa, xb):
+                d.line(xx, yy - 1.2, xx, yy + 1.2, sw=0.25)
+            d.text((xa + xb) / 2, yy + 1.2, lab, anchor="middle", size=2.0, weight="bold")
         d.text(tx_out, (win["u0"] + win["u1"]) / 2 - 3, "window inside,", anchor=an_out, size=1.8, color=DIM)
         d.text(tx_out, (win["u0"] + win["u1"]) / 2 - 5.5, "not at the edge", anchor=an_out, size=1.8, color=DIM)
         d.text(tx_in, u_trim, f"{r1(u_trim)} planed", anchor=an_in, size=1.8)
