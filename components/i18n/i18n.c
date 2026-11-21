@@ -4,6 +4,11 @@
 #include <string.h>
 
 #include "i18n.h"
+#ifdef ESP_PLATFORM
+#include "esp_attr.h"                 // EXT_RAM_BSS_ATTR: in PSRAM on the board
+#else
+#define EXT_RAM_BSS_ATTR              // (the host tests)
+#endif
 
 static const char *const s_text[S_COUNT][LANG_COUNT] = {
 #define X(id, en, ru, me) [id] = {en, ru, me},
@@ -65,7 +70,7 @@ int i18n_plural(i18n_lang_t lang, long n)
 
 static const char *part(const char *t, int i)
 {
-    static char ring[RING][PART_MAX];
+    static EXT_RAM_BSS_ATTR char ring[RING][PART_MAX];
     static int next;
     const char *a = t;
     for (int k = 0; k < i; k++) {

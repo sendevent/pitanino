@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "music_alloc.h"
 #include "song.h"
 
 void song_init(song_t *s)
@@ -25,7 +26,7 @@ bool song_add_note(song_t *s, const song_note_t *n)
     if (s->n_notes == s->cap_notes) {
         uint32_t cap = s->cap_notes ? s->cap_notes * 2 : 64;
         if (cap > SONG_MAX_NOTES) cap = SONG_MAX_NOTES;
-        song_note_t *p = realloc(s->notes, cap * sizeof(*p));
+        song_note_t *p = music_realloc(s->notes, cap * sizeof(*p));
         if (p == NULL) return false;
         s->notes = p;
         s->cap_notes = cap;

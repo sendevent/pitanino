@@ -9,6 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "music_alloc.h"
 #include "song.h"
 
 #define MAX_VOICES   16
@@ -224,7 +225,7 @@ static bool grow(void **ptr, uint32_t *cap, uint32_t need, size_t elem)
     if (need <= *cap) return true;
     uint32_t c = *cap ? *cap * 2 : 64;
     if (c < need) c = need;
-    void *q = realloc(*ptr, (size_t)c * elem);
+    void *q = music_realloc(*ptr, (size_t)c * elem);
     if (q == NULL) return false;
     *ptr = q;
     *cap = c;
@@ -1277,7 +1278,7 @@ song_err_t song_parse_abc(const char *text, size_t len, song_t *out, song_status
     song_init(out);
     out->tempo_us = DEFAULT_TEMPO_US;
     if (st) memset(st, 0, sizeof(*st));
-    abc_t *p = calloc(1, sizeof(*p));
+    abc_t *p = music_calloc(1, sizeof(*p));
     if (p == NULL) {
         if (st) {
             st->code = SONG_ERR_NOMEM;

@@ -10,8 +10,10 @@
 
 #include <stdio.h>
 #include <string.h>
+#include "esp_attr.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "esp_heap_caps.h"
 #include "freertos/semphr.h"
 #include "esp_log.h"
 #include "esp_wifi.h"
@@ -41,7 +43,7 @@ static const char *TAG = "NETLOG";
 
 #define RING_SIZE 16384
 
-static char s_ring[RING_SIZE];
+static EXT_RAM_BSS_ATTR char s_ring[RING_SIZE];   // (PSRAM: internal RAM is scarce)
 static size_t s_head;               // total bytes ever written; s_head % RING_SIZE is the write position
 static SemaphoreHandle_t s_lock;
 static vprintf_like_t s_uart_vprintf;
@@ -110,7 +112,7 @@ static void server_task(void *arg)
         vTaskDelay(pdMS_TO_TICKS(5000));
     }
 
-    static char chunk[1024];
+    static EXT_RAM_BSS_ATTR char chunk[1024];
     int client = -1;
     size_t pos = 0;
     while (1) {
@@ -171,7 +173,7 @@ static esp_err_t ota_post(httpd_req_t *req)
     }
     ESP_LOGI(TAG, "OTA: receiving %d bytes into %s", req->content_len, slot->label);
 
-    static char buf[4096];
+    static EXT_RAM_BSS_ATTR char buf[4096];   // (esp_ota_write takes a PSRAM source)
     int left = req->content_len;
     int timeouts = 0;
     while (left > 0) {
@@ -352,27 +354,38 @@ void net_log_stop(void)
 
 // The driver, once per boot: for joining the network, or only for a scan (Settings'
 // network list) when none is set up
+// Safe to call again after a failure (e.g. no memory for the driver: the network list
+// tries later): each step that worked is done once, and none of them aborts.
 static esp_err_t driver_up(void)
 {
+    static bool s_base, s_inited;
     if (s_driver) return ESP_OK;
-    // NVS is initialised by library_init(), which runs first
-    ESP_ERROR_CHECK(esp_netif_init());
-    ESP_ERROR_CHECK(esp_event_loop_create_default());
-    esp_netif_create_default_wifi_sta();
-
-    wifi_init_config_t init = WIFI_INIT_CONFIG_DEFAULT();
+    if (!s_base) {
+        // NVS is initialised by library_init(), which runs first
+        esp_err_t e = esp_netif_init();
+        if (e == ESP_OK) e = esp_event_loop_create_default();
+        if (e != ESP_OK && e != ESP_ERR_INVALID_STATE) return e;     // (INVALID_STATE: it exists)
+        if (!esp_netif_create_default_wifi_sta()) return ESP_ERR_NO_MEM;
+        esp_event_handler_register(WIFI_EVENT, ESP_EVENT_ANY_ID, on_wifi_event, NULL);
+        esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, on_wifi_event, NULL);
+        const esp_timer_create_args_t ta = {.callback = retry_cb, .name = "wifi_retry"};
+        e = esp_timer_create(&ta, &s_retry);
+        if (e != ESP_OK) return e;
+        s_base = true;
+    }
+    esp_err_t err = ESP_OK;
+    if (!s_inited) {
+        wifi_init_config_t init = WIFI_INIT_CONFIG_DEFAULT();
 #if DIAG_WIFI
-    diag_step("wifi: init");
+        diag_step("wifi: init");
 #endif
-    esp_err_t err = esp_wifi_init(&init);
+        err = esp_wifi_init(&init);
 #if DIAG_WIFI
-    diag_step("wifi: init done");
+        diag_step("wifi: init done");
 #endif
-    if (err != ESP_OK) return err;
-    esp_event_handler_register(WIFI_EVENT, ESP_EVENT_ANY_ID, on_wifi_event, NULL);
-    esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, on_wifi_event, NULL);
-    const esp_timer_create_args_t ta = {.callback = retry_cb, .name = "wifi_retry"};
-    esp_timer_create(&ta, &s_retry);
+        if (err != ESP_OK) return err;
+        s_inited = true;
+    }
     err = esp_wifi_set_mode(WIFI_MODE_STA);
     if (err == ESP_OK) s_driver = true;
     return err;
@@ -403,7 +416,7 @@ static int cmp_rssi(const void *a, const void *b)
 
 static void scan_task(void *arg)
 {
-    static wifi_ap_record_t rec[24];
+    static EXT_RAM_BSS_ATTR wifi_ap_record_t rec[24];
     int n = 0;
     bool was_on = s_radio_on;
     esp_err_t err = driver_up();
@@ -520,7 +533,12 @@ void net_log_start_now(void)
         return;
     }
 
-    xTaskCreatePinnedToCore(server_task, "netlog", 4096, NULL, 2, NULL, 0);
+    // Its stack in PSRAM (internal RAM is scarce): it only uses sockets and the log ring,
+    // never flash, and it never ends (a WithCaps task must be deleted with vTaskDeleteWithCaps)
+    if (xTaskCreatePinnedToCoreWithCaps(server_task, "netlog", 4096, NULL, 2, NULL, 0,
+                                        MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) != pdPASS) {
+        xTaskCreatePinnedToCore(server_task, "netlog", 4096, NULL, 2, NULL, 0);
+    }
     start_ota_server();
     web_start();
     ESP_LOGI(TAG, "joining Wi-Fi \"%s\"", ssid);

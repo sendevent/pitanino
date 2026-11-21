@@ -19,6 +19,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include "esp_heap_caps.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 #include "esp_http_server.h"
 #include "esp_log.h"
 #include "esp_system.h"
@@ -364,8 +366,23 @@ static void name_get_job(void *arg)
 static esp_err_t state_get(httpd_req_t *req)
 {
     if (!host_ok(req)) return ESP_FAIL;
-    char dev[96], name[40], ssid[70], json[560];
+    char dev[96], name[40], ssid[70], json[768], stacks[200];
     json_str(dev, sizeof(dev), g_state.usb_state == USB_STATE_CONNECTED ? g_state.device_name : "");
+    // Each task's least free stack so far (bytes), to size them: "name":bytes
+    static const char *const tasks[] = {"gui", "gui_jobs", "audio", "usb_host", "usb_midi", "netlog", "httpd", "wifi_scan"};
+    size_t so = 0;
+    stacks[0] = '\0';
+    for (size_t i = 0; i < sizeof(tasks) / sizeof(tasks[0]); i++) {
+        TaskHandle_t t = xTaskGetHandle(tasks[i]);
+        if (!t) continue;
+        int n = snprintf(stacks + so, sizeof(stacks) - so, "%s\"%s\":%u", so ? "," : "", tasks[i],
+                         (unsigned)uxTaskGetStackHighWaterMark(t));
+        if (n < 0 || (size_t)n >= sizeof(stacks) - so) {
+            stacks[so] = '\0';                         // (no cut-off entry in the JSON)
+            break;
+        }
+        so += (size_t)n;
+    }
     // Settings belong to the GUI task: copy the name there (heap: a late job must not
     // write into this stack frame)
     char *raw = calloc(1, sizeof(library_settings()->name));
@@ -384,12 +401,12 @@ static esp_err_t state_get(httpd_req_t *req)
     snprintf(json, sizeof(json),
              "{\"keyboard\":\"%s\",\"instrument\":\"%s\",\"volume\":%d,\"slider\":%d,\"cpu\":%d,\"voices\":%d,"
              "\"wifi\":\"%s\",\"ssid\":\"%s\",\"name\":\"%s\",\"free_heap\":%u,"
-             "\"internal_free\":%u,\"internal_min\":%u,\"internal_largest\":%u}",
+             "\"internal_free\":%u,\"internal_min\":%u,\"internal_largest\":%u,\"stack_free_min\":{%s}}",
              dev, synth_patch_name(g_state.instrument), g_state.volume_pct, g_state.slider_pct, g_state.cpu_pct,
              g_state.active_voices, g_state.wifi_ip, ssid, name, (unsigned)esp_get_free_heap_size(),
              (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
              (unsigned)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL),
-             (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
+             (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL), stacks);
     return send_json(req, json);
 }
 

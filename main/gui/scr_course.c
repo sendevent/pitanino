@@ -66,6 +66,7 @@ static bool s_turn_said;
 // The higher/lower notes: when they were started, which have sounded
 static uint32_t s_ear_ms;
 static int s_ear_phase;                // 0 none, 1 first on, 2 first off, 3 second on, 4 done
+static int s_ear_on = -1;              // the ear test's note sounding now, -1 none
 
 static void show_map(void);
 static void start_lesson(int lesson);
@@ -138,9 +139,19 @@ static void demo_off(void)
     }
 }
 
+// The ear test's note still sounding ends (a new pair, a new step, leaving)
+static void ear_stop(void)
+{
+    if (s_ear_on >= 0) midi_post(0x80, (uint8_t)s_ear_on, 0);
+    s_ear_on = -1;
+    s_ear_ms = 0;
+    s_ear_phase = 0;
+}
+
 static void clean(void)
 {
     demo_off();
+    ear_stop();
     lv_obj_clean(s_scr);
     gui_modal_end();
     s_text = s_asked = s_feedback = s_dots = s_ear_row = s_legend = NULL;
@@ -249,8 +260,8 @@ static void feedback(const char *text, lv_color_t bg)
 
 static void ear_play(void)
 {
-    s_ear_ms = gui_now_ms();
-    s_ear_phase = 0;
+    ear_stop();                                 // (a note of the last pair may still sound)
+    s_ear_ms = gui_now_ms() | 1;                // (0 means none)
 }
 
 static void ear_frame(uint32_t now)
@@ -261,15 +272,19 @@ static void ear_frame(uint32_t now)
     uint32_t t = now - s_ear_ms;
     if (s_ear_phase == 0) {
         midi_post(0x90, a, 90);
+        s_ear_on = a;
         s_ear_phase = 1;
     } else if (s_ear_phase == 1 && t >= EAR_LEN_MS) {
         midi_post(0x80, a, 0);
+        s_ear_on = -1;
         s_ear_phase = 2;
     } else if (s_ear_phase == 2 && t >= EAR_GAP_MS) {
         midi_post(0x90, b, 90);
+        s_ear_on = b;
         s_ear_phase = 3;
     } else if (s_ear_phase == 3 && t >= EAR_GAP_MS + EAR_LEN_MS) {
         midi_post(0x80, b, 0);
+        s_ear_on = -1;
         s_ear_phase = 4;
         s_ear_ms = 0;
     }
@@ -1121,8 +1136,9 @@ static void again_clicked(lv_event_t *e)
 static void instr_clicked(lv_event_t *e)
 {
     int n = synth_patch_count();
-    gui_set_instrument((g_state.instrument + 1) % n);
-    gui_toast(theme_patch_name(g_state.instrument));
+    int next = (g_state.instrument + 1) % n;
+    gui_set_instrument(next);
+    gui_toast(theme_patch_name(next));          // (g_state follows when the audio task takes it)
 }
 
 // Settings; their Back comes to the course map (this lesson starts again from there)
@@ -1494,8 +1510,7 @@ static void leave(void)
     s_pic = s_go = s_beats = s_blind = NULL;
     s_bar.bar = NULL;
     memset(&s_keys, 0, sizeof(s_keys));
-    s_ear_ms = 0;
-    s_ear_phase = 0;
+    ear_stop();
 }
 
 const gui_screen_t scr_course = {.create = create, .frame = frame, .midi = midi, .key = key, .leave = leave};

@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "music_alloc.h"
 #include "practice.h"
 
 #define DUR_TOLERANCE      0.30f      // held length within +-30% of the written length...
@@ -137,7 +138,7 @@ bool practice_start(practice_t *p, const song_t *song, const practice_cfg_t *cfg
     p->stats.lives = p->cfg.lives ? p->cfg.lives : 3;
 
     if (song && song->n_notes > 0) {
-        p->notes = calloc(song->n_notes, sizeof(practice_note_t));
+        p->notes = music_calloc(song->n_notes, sizeof(practice_note_t));
         if (!p->notes) {
             p->finished = true;      // nothing to play, but safe to tick/free
             return false;

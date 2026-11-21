@@ -20,6 +20,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "music_alloc.h"
 #include "song.h"
 
 #define MIDI_MAX_PENDING  128          // simultaneously sounding notes per track
@@ -353,7 +354,7 @@ song_err_t song_parse_midi(const uint8_t *data, size_t len, song_t *out, song_st
         st->msg[0] = '\0';
     }
     // Heap, not stack: the pending table is ~2 KB and tasks have small stacks
-    midi_ctx_t *c = calloc(1, sizeof(*c));
+    midi_ctx_t *c = music_calloc(1, sizeof(*c));
     if (c == NULL) {
         if (st) {
             st->code = SONG_ERR_NOMEM;

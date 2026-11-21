@@ -62,3 +62,5 @@ CONFIG_LWIP_MAX_SOCKETS=16
 # CONFIG_ESP_WIFI_IRAM_OPT is not set
 # CONFIG_ESP_WIFI_RX_IRAM_OPT is not set
 CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP=y
+# Big static buffers marked EXT_RAM_BSS_ATTR (log ring, song list, OTA and scan buffers) go there too
+CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY=y

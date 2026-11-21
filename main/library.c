@@ -7,6 +7,7 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <time.h>
+#include "esp_attr.h"
 #include "esp_heap_caps.h"
 #include "esp_littlefs.h"
 #include "esp_log.h"
@@ -39,7 +40,7 @@ typedef struct {
 extern const builtin_song_t g_builtin_songs[];
 extern const int g_builtin_song_count;
 
-static library_song_t s_songs[LIBRARY_MAX_SONGS];
+static EXT_RAM_BSS_ATTR library_song_t s_songs[LIBRARY_MAX_SONGS];   // (PSRAM: internal RAM is scarce)
 static int s_count;
 static bool s_fs_ok;
 static app_settings_t s_settings;

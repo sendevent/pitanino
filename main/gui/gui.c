@@ -786,8 +786,9 @@ void gui_set_instrument(int idx)
     app_settings_t s = *library_settings();
     if (s.instrument != idx) {
         s.instrument = (uint8_t)idx;
-        // While playing: kept in RAM, written when the screen changes (no flash write mid-song)
-        if (s_cur == SCR_PLAY) library_settings_save_later(&s);
+        // Where something plays (a song, a Beetles round, the course): kept in RAM and
+        // written when the screen changes (gui_show), as a flash write now gaps the audio
+        if (s_cur == SCR_PLAY || s_cur == SCR_BEETLES || s_cur == SCR_COURSE) library_settings_save_later(&s);
         else library_settings_save(&s);
     }
 }
@@ -862,9 +863,17 @@ static void fallback_task(void *arg)
     }
 }
 
+// The event queue in PSRAM (3.6 KB that internal RAM can spare less): only tasks use it
+// (USB, timers, the web server), never an interrupt
+static QueueHandle_t events_create(void)
+{
+    QueueHandle_t q = xQueueCreateWithCaps(EVENT_QUEUE_LEN, sizeof(gui_event_t), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    return q ? q : xQueueCreate(EVENT_QUEUE_LEN, sizeof(gui_event_t));
+}
+
 static void start_fallback(void)
 {
-    if (!s_events) s_events = xQueueCreate(EVENT_QUEUE_LEN, sizeof(gui_event_t));
+    if (!s_events) s_events = events_create();
     xTaskCreatePinnedToCore(fallback_task, "gui_jobs", 6144, NULL, 3, NULL, 0);
 }
 
@@ -926,7 +935,7 @@ esp_err_t gui_start(void)
     lv_indev_set_type(s_keypad, LV_INDEV_TYPE_KEYPAD);
     lv_indev_set_read_cb(s_keypad, keypad_cb);
 
-    s_events = xQueueCreate(EVENT_QUEUE_LEN, sizeof(gui_event_t));
+    s_events = events_create();
     s_shot_done = xSemaphoreCreateBinary();
     s_shot_lock = xSemaphoreCreateMutex();
     // A stored instrument that no longer exists (no piano bank now): the first one
