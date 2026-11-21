@@ -1,7 +1,8 @@
 // Name entry with the piano: the keyboard's white keys are letters. Its 49 keys at
 // the normal octave (C2..C6) are drawn on screen with their letters: A..Z from the
 // lowest C up, then space, delete and done on the last three white keys. The keys on
-// screen can be tapped too. Center button: done, back: skip, left: delete.
+// screen can be tapped too, or walked with the arrows (the center types; Done is focused
+// at the start), Stop skips.
 //
 // Opened for a new Game record (the name signs it; the run is saved then) or from
 // Settings (the player's name, used in greetings).
@@ -164,6 +165,11 @@ static void create(lv_obj_t *scr)
         lv_obj_add_flag(k, LV_OBJ_FLAG_CLICKABLE);
         lv_obj_set_ext_click_area(k, 1);
         lv_obj_add_event_cb(k, key_clicked, LV_EVENT_CLICKED, (void *)(intptr_t)i);
+        // In the focus order like any button: the arrows walk the keys, the center types
+        lv_obj_set_style_outline_color(k, COL_SUN, LV_STATE_FOCUSED);
+        lv_obj_set_style_outline_width(k, 2, LV_STATE_FOCUSED);
+        lv_obj_set_style_outline_pad(k, 1, LV_STATE_FOCUSED);
+        if (lv_group_get_default()) lv_group_add_obj(lv_group_get_default(), k);
         char t[8];
         if (i < 26) snprintf(t, sizeof(t), "%c", 'A' + i);
         else snprintf(t, sizeof(t), "%s", i == K_SPACE ? LV_SYMBOL_MINUS : i == K_DELETE ? LV_SYMBOL_BACKSPACE : LV_SYMBOL_OK);
@@ -172,6 +178,7 @@ static void create(lv_obj_t *scr)
         s_keys[i] = k;
         s_flash_ms[i] = 0;
     }
+    lv_group_focus_obj(s_keys[K_DONE]);                 // the center button: done
     for (int i = 0; i < WHITES - 1; i++) {
         int pos = i % 7;
         if (pos == 2 || pos == 6) continue;          // no black key after E and B
@@ -243,17 +250,17 @@ static void frame(uint32_t now)
     }
 }
 
+// The keys, as on every screen: the arrows walk the keys on screen, the center types the
+// focused one (Done is focused at the start: the center finishes), Stop skips
 static bool key(uint32_t k)
 {
     s_touched_ms = gui_now_ms();
     if (!s_armed && k == LV_KEY_ENTER) return true;   // the play screen's stop key, still pressed
-    switch (k) {
-    case LV_KEY_ENTER: finish(true); return true;
-    case LV_KEY_ESC: finish(false); return true;
-    case LV_KEY_LEFT: press(K_DELETE); return true;
-    case LV_KEY_RIGHT: press(K_SPACE); return true;
-    default: return true;
+    if (k == LV_KEY_ESC) {
+        finish(false);
+        return true;
     }
+    return false;                                     // arrows and the center: the focus (gui.c)
 }
 
 static void leave(void)

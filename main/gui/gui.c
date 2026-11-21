@@ -584,7 +584,63 @@ static void vol_frame(uint32_t now)
     vol_set(1, slider, buf);
 }
 
-// A navigation key: the screen gets the first chance, then LVGL's focus handling
+// Shown (it and every parent not hidden) and usable (not disabled)
+static bool reachable(lv_obj_t *o)
+{
+    if (lv_obj_has_state(o, LV_STATE_DISABLED)) return false;
+    for (lv_obj_t *p = o; p; p = lv_obj_get_parent(p)) {
+        if (lv_obj_has_flag(p, LV_OBJ_FLAG_HIDDEN)) return false;
+    }
+    return true;
+}
+
+// The arrows, the same on every screen: the focus moves to the nearest control in their
+// direction, as the screen looks. Up/down: the nearest row above/below (the same column
+// first); left/right: along the same row only, stopping at its ends. Nothing that way:
+// the focus stays. (Objects scrolled out of a list count by where they are: focusing
+// one scrolls it in.)
+static void focus_toward(lv_group_t *g, uint32_t key)
+{
+    lv_obj_t *f = lv_group_get_focused(g);
+    uint32_t n = lv_group_get_obj_count(g);
+    if (!f) {
+        for (uint32_t i = 0; i < n; i++) {
+            lv_obj_t *o = lv_group_get_obj_by_index(g, i);
+            if (reachable(o)) {
+                lv_group_focus_obj(o);
+                return;
+            }
+        }
+        return;
+    }
+    lv_area_t fa;
+    lv_obj_get_coords(f, &fa);
+    int32_t fx = (fa.x1 + fa.x2) / 2, fy = (fa.y1 + fa.y2) / 2;
+    bool vertical = key == LV_KEY_UP || key == LV_KEY_DOWN;
+    lv_obj_t *best = NULL;
+    int32_t best_score = INT32_MAX;
+    for (uint32_t i = 0; i < n; i++) {
+        lv_obj_t *o = lv_group_get_obj_by_index(g, i);
+        if (o == f || !reachable(o)) continue;
+        lv_area_t a;
+        lv_obj_get_coords(o, &a);
+        int32_t cx = (a.x1 + a.x2) / 2, cy = (a.y1 + a.y2) / 2;
+        int32_t along = key == LV_KEY_UP ? fy - cy : key == LV_KEY_DOWN ? cy - fy : key == LV_KEY_LEFT ? fx - cx : cx - fx;
+        if (along <= 2) continue;                       // not that way
+        bool overlap = vertical ? a.x1 <= fa.x2 && a.x2 >= fa.x1 : a.y1 <= fa.y2 && a.y2 >= fa.y1;
+        if (!vertical && !overlap) continue;            // left/right: this row only
+        int32_t across = vertical ? LV_ABS(cx - fx) : LV_ABS(cy - fy);
+        int32_t score = along + 2 * across + (overlap ? 0 : 1000);
+        if (score < best_score) {
+            best_score = score;
+            best = o;
+        }
+    }
+    if (best) lv_group_focus_obj(best);
+}
+
+// A navigation key: the screen gets the first chance, then the common handling (the
+// arrows move the focus, the center button presses, Stop goes back)
 static void nav_key(uint32_t key)
 {
     if (s_nokbd) {
@@ -595,17 +651,12 @@ static void nav_key(uint32_t key)
     lv_obj_t *f = g ? lv_group_get_focused(g) : NULL;
     bool on_keyboard = f && lv_obj_check_type(f, &lv_keyboard_class);
     if (dialog_open()) {
-        // A dialog takes the keys: Stop (or left: back) closes it, the rest moves and picks in it
-        if (key == LV_KEY_ESC || (key == LV_KEY_LEFT && !on_keyboard)) {
+        // A dialog takes the keys: Stop closes it, the arrows move and the center picks in it
+        if (key == LV_KEY_ESC) {
             dialog_close();
             return;
         }
     } else if (s_cur < SCR_COUNT && s_screens[s_cur]->key && s_screens[s_cur]->key(key)) {
-        return;
-    } else if (key == LV_KEY_LEFT && !on_keyboard) {
-        // Left is "back", as Stop, wherever the screen has no use of its own for it
-        // (changing a setting's value, the sound while playing, deleting a letter)
-        nav_key(LV_KEY_ESC);
         return;
     }
     if (key == LV_KEY_ESC) {
@@ -613,9 +664,10 @@ static void nav_key(uint32_t key)
         return;
     }
     // Arrows move the focus; on an on-screen keyboard (Wi-Fi) they move between its keys
-    if (!on_keyboard) {
-        if (key == LV_KEY_LEFT || key == LV_KEY_UP) key = LV_KEY_PREV;
-        if (key == LV_KEY_RIGHT || key == LV_KEY_DOWN) key = LV_KEY_NEXT;
+    bool arrow = key == LV_KEY_LEFT || key == LV_KEY_RIGHT || key == LV_KEY_UP || key == LV_KEY_DOWN;
+    if (arrow && !on_keyboard) {
+        if (g) focus_toward(g, key);
+        return;
     }
     if (!s_pending_key && !s_key_down) s_pending_key = key;
 }

@@ -794,15 +794,21 @@ static bool key(uint32_t k)
         return false;                           // arrows: the fields and the buttons
     }
     if (s_editing < 0) {
-        if (k == LV_KEY_ESC) {                  // (Left comes here too: gui.c makes it Stop)
+        if (k == LV_KEY_ESC) {
             back_clicked(NULL);                 // back where Settings were opened
             return true;
         }
-        return false;
+        return false;                           // arrows: between the rows (gui.c)
+    }
+    // Editing a row's value (the center button on it): left/right change it; up/down end
+    // the edit and move on, as everywhere; the center or Stop end it
+    if (k == LV_KEY_UP || k == LV_KEY_DOWN) {
+        s_editing = -1;
+        refresh();
+        return false;                           // (gui.c moves the focus)
     }
     if (s_rows[s_editing].kind == KIND_CHIPS) {
-        int dir = k == LV_KEY_NEXT || k == LV_KEY_RIGHT || k == LV_KEY_DOWN ? 1
-                : k == LV_KEY_PREV || k == LV_KEY_LEFT || k == LV_KEY_UP ? -1 : 0;
+        int dir = k == LV_KEY_NEXT || k == LV_KEY_RIGHT ? 1 : k == LV_KEY_PREV || k == LV_KEY_LEFT ? -1 : 0;
         if (k == LV_KEY_ENTER) toggle_hint(s_cursor);
         s_cursor += dir;
         if (k == LV_KEY_ESC || s_cursor < 0 || s_cursor > 2) s_editing = -1;
@@ -812,13 +818,11 @@ static bool key(uint32_t k)
     switch (k) {
     case LV_KEY_NEXT:
     case LV_KEY_RIGHT:
-    case LV_KEY_UP:
         change((row_t)s_editing, 1, true);
         refresh();
         return true;
     case LV_KEY_PREV:
     case LV_KEY_LEFT:
-    case LV_KEY_DOWN:
         change((row_t)s_editing, -1, true);
         refresh();
         return true;

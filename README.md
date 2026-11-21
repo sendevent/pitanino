@@ -86,16 +86,20 @@ Arduino test firmware is kept in `legacy/`.
   icon opens the same on every screen.
 - **Touch** the screen (calibrate it once: Settings > Touch screen), or:
 - **BOOT / RST**: only for the board (flashing, reset); the firmware doesn't use them.
-- **Keystation buttons** (DAW mode "Mackie", the default): arrows = move, the
-  button in the middle of the arrows = select, Stop = back. While playing: Play,
-  Stop or the middle button pause (a panel: Go on / Restart / Finish / Songs / Settings;
-  Stop again finishes; Settings' Back starts the song again with them), Play twice quickly
-  restarts (also the ↻ at the bottom right of the screen), left/right change the sound,
-  up/down turn the key hints on or off. Unplugging the keyboard pauses too. In a
-  Beetles round Stop and Play pause the same way (Play twice: the level again; the pause
-  has Settings too). The course has the sound and Settings in its top bar. The keys to
-  play light sky blue for the right hand, amber for the left; a moment for both hands
-  says so ("left A, right C").
+- **Keystation buttons** (DAW mode "Mackie", the default), the same on every screen:
+  the **arrows move the focus** to the nearest control in their direction (up/down between
+  rows, left/right along a row; a yellow ring shows it), the **button in the middle of the
+  arrows presses** it, **Stop goes back** (while playing: pauses; in the pause: finishes).
+  A value in Settings: the middle button starts editing, left/right change it, up/down or
+  the middle button end it. While playing, the controls are on screen: pause (focused at
+  the start, so the middle button pauses), the key hints' eye, the sound, the restart ↻ at
+  the bottom right; the pause panel has Go on / Restart / Finish / Songs / Settings
+  (Settings' Back starts the song again with them). **Play**: pause / go on; twice quickly:
+  restart; before the first key it starts without it. Unplugging the keyboard pauses too.
+  Beetles works the same way (Play twice: the level again); the course has the sound and
+  Settings in its top bar and its answers as buttons. The name screen's keys can be walked
+  with the arrows too. The keys to play light sky blue for the right hand, amber for the
+  left; a moment for both hands says so ("left A, right C").
   Other buttons are logged (and shown with GUI_PERF builds).
 - **Web page** (`http://<ip>/` when Wi-Fi is up): remote buttons, test keys, live screen.
 - **Volume pot**: master volume. The keyboard's **volume slider** (CC7) also scales it;

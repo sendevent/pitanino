@@ -29,8 +29,6 @@
 
 static status_bar_t s_bar;
 static lv_obj_t *s_gear, *s_list, *s_row[N_ROWS], *s_song_row;
-static lv_obj_t *s_bar_items[4];                      // the bar's focusable items, left to right
-static int s_bar_n;
 
 typedef struct {
     practice_mode_t mode;
@@ -153,10 +151,8 @@ static void create(lv_obj_t *scr)
     status_bar_create(&s_bar, scr, "PYTANYANO", COL_SUN, "");
     status_bar_show_keyboard(&s_bar, true);
 
-    // The bar's instrument, settings and Wi-Fi are buttons here (arrows: up from the list)
+    // The bar's instrument, settings and Wi-Fi are buttons here (up from the list reaches them)
     status_bar_make_buttons(&s_bar);
-    s_bar_n = 0;
-    s_bar_items[s_bar_n++] = s_bar.kbd;
     // Who's playing (a player named): their initial in a disc, then the gear
     if (library_profile_count() > 0) {
         char initial[5];
@@ -171,12 +167,9 @@ static void create(lv_obj_t *scr)
         lv_obj_set_style_pad_top(who, 2, 0);
         theme_set_text(who, initial);
         status_bar_focusable(who);
-        s_bar_items[s_bar_n++] = who;
     }
     s_gear = status_bar_add_icon(&s_bar, LV_SYMBOL_SETTINGS, COL_DIM, settings_clicked);
     status_bar_focusable(s_gear);
-    s_bar_items[s_bar_n++] = s_gear;
-    s_bar_items[s_bar_n++] = s_bar.wifi;
     // The bar's focus order as it looks: instrument, settings, Wi-Fi
     lv_group_t *g = lv_group_get_default();
     if (g) {
@@ -282,31 +275,7 @@ static void frame(uint32_t now)
     status_bar_update(&s_bar);
 }
 
-// On the status bar, left and right walk its items (left is not "back" there), up stays and
-// down enters the list; up from the first row returns to the bar. Elsewhere the usual
-// previous / next, which walks the list top to bottom and ends on the song row
-static bool key(uint32_t k)
-{
-    lv_obj_t *f = lv_group_get_focused(lv_group_get_default());
-    int b = -1;
-    for (int t = 0; t < s_bar_n; t++) {
-        if (s_bar_items[t] == f) b = t;
-    }
-    if (b >= 0 && (k == LV_KEY_LEFT || k == LV_KEY_RIGHT || k == LV_KEY_UP)) {
-        int to = k == LV_KEY_LEFT ? b - 1 : k == LV_KEY_RIGHT ? b + 1 : b;
-        if (to >= 0 && to < s_bar_n && to != b) lv_group_focus_obj(s_bar_items[to]);
-        return true;
-    }
-    if (b >= 0 && k == LV_KEY_DOWN) {
-        lv_group_focus_obj(s_row[0]);
-        return true;
-    }
-    if (f == s_row[0] && k == LV_KEY_UP) {
-        lv_group_focus_obj(s_bar_items[0]);
-        return true;
-    }
-    if (f == s_song_row && k == LV_KEY_DOWN) return true;          // the end: stay
-    return false;
-}
+// The keys are the common ones (gui.c): up/down between the bar and the rows, left/right
+// along the bar
 
-const gui_screen_t scr_home = {.create = create, .frame = frame, .key = key};
+const gui_screen_t scr_home = {.create = create, .frame = frame};

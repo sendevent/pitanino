@@ -3,10 +3,10 @@
 // runner. Song modes start with a count-in. All modes run the practice engine, so
 // every run ends in a summary and the history.
 //
-// Keys: left/right = the sound; up/down = hints (song modes) or the metronome's tempo
-// (Free play, when it is on); Play, Stop, the middle
-// button or a tap on the top bar = pause (Go on / Restart / Finish, Songs / Settings).
-// Play twice quickly, or the ↻ at the bottom right (song modes) = restart.
+// Keys, as on every screen: the arrows move the focus (the bar's pause, hints and sound,
+// the restart ↻ at the bottom, Free play's sound picker), the center button presses (the
+// pause is focused at the start), Stop pauses. Play: pause / go on, twice quickly the song
+// from the start. The pause panel: Go on / Restart / Finish / Songs / Settings.
 
 #include <limits.h>
 #include <math.h>
@@ -79,7 +79,7 @@ static void auto_off(uint8_t pitch)
     if (!s_down[pitch]) midi_post(0x80, pitch, 0);
 }
 
-static lv_obj_t *s_pause_panel, *s_pause_why, *s_hint_icon;
+static lv_obj_t *s_pause_panel, *s_pause_why, *s_hint_icon, *s_pause_icon;
 // The start: the leftmost white key tells the keyboard's OCTAVE shift (it doesn't report
 // it), which is then undone for the run (g_state.key_offset: sound and judging alike)
 static run_gate_t s_gate;            // waiting for the leftmost key (the run is held paused)
@@ -317,8 +317,9 @@ static void set_hints(bool on)
     s_hints = on;
     view_set_hints(s_view, s_hints);
     if (s_hint_icon) {
-        if (on) lv_obj_add_flag(s_hint_icon, LV_OBJ_FLAG_HIDDEN);
-        else lv_obj_remove_flag(s_hint_icon, LV_OBJ_FLAG_HIDDEN);
+        // The bar's eye: open while the keys to play are shown, crossed (and yellow) when not
+        theme_set_text(s_hint_icon, on ? LV_SYMBOL_EYE_OPEN : LV_SYMBOL_EYE_CLOSE);
+        theme_set_text_color(s_hint_icon, on ? COL_TEXT : COL_SUN);
     }
     char t[48];
     snprintf(t, sizeof(t), "%s  %s", on ? LV_SYMBOL_EYE_OPEN : LV_SYMBOL_EYE_CLOSE, tr(on ? S_HINTS_ON : S_HINTS_OFF));
@@ -327,7 +328,7 @@ static void set_hints(bool on)
 
 static void hint_icon_clicked(lv_event_t *e)
 {
-    set_hints(true);
+    set_hints(!s_hints);
 }
 
 // The status bar's note icon: the next sound, the run goes on
@@ -450,6 +451,11 @@ static void midi(uint8_t status, uint8_t d1, uint8_t d2, uint32_t t)
     }
 }
 
+// The keys, as on every screen: the arrows move the focus (over the bar's pause, hints
+// and sound, the restart at the bottom; the pause panel's buttons), the center button
+// presses (the pause is focused at the start), Stop pauses (in the pause: finishes).
+// The keyboard's Play: pause / go on, twice quickly the song from the start; before the
+// first key it starts without it.
 static bool key(uint32_t k)
 {
     if (k == GUI_KEY_PLAY && run()->song && !s_ending) {
@@ -459,7 +465,7 @@ static bool key(uint32_t k)
             return true;
         }
     }
-    if (s_gate.waiting && !s_pause_panel && (k == LV_KEY_ENTER || k == GUI_KEY_PLAY)) {
+    if (s_gate.waiting && !s_pause_panel && k == GUI_KEY_PLAY) {
         gate_open();                            // (no key to show: the shift stays as it was)
         return true;
     }
@@ -468,53 +474,12 @@ static bool key(uint32_t k)
         else pause_run(NULL);
         return true;
     }
-    if (s_pause_panel) {
-        // The panel's buttons take next/prev/enter; Stop again finishes
-        if (k == LV_KEY_ESC) {
-            end_run();
-            return true;
-        }
-        // Left moves between the panel's buttons here (not "back": that would end the song)
-        lv_group_t *g = lv_group_get_default();
-        if (g && (k == LV_KEY_LEFT || k == LV_KEY_UP)) {
-            lv_group_focus_prev(g);
-            return true;
-        }
-        if (g && (k == LV_KEY_RIGHT || k == LV_KEY_DOWN)) {
-            lv_group_focus_next(g);
-            return true;
-        }
-        return false;
+    if (k == LV_KEY_ESC) {
+        if (s_pause_panel) end_run();           // Stop again: finish
+        else pause_run(NULL);
+        return true;
     }
-    switch (k) {
-    case LV_KEY_ESC:
-    case LV_KEY_ENTER:
-        pause_run(NULL);
-        break;
-    case LV_KEY_UP:
-    case LV_KEY_DOWN:
-        // Key hints on/off for this mode (song modes); in Free play the metronome's tempo
-        if (run()->cfg.mode != PRACTICE_FREE) {
-            set_hints(!s_hints);
-        } else if (library_metronome()) {
-            library_set_metronome(library_metronome(), (uint8_t)(library_metronome_bpm() + (k == LV_KEY_UP ? 5 : -5)));
-            char t[32];
-            snprintf(t, sizeof(t), tr(S_METRO_BPM), (int)library_metronome_bpm());
-            gui_toast(t);
-        }
-        break;
-    case LV_KEY_NEXT:
-    case LV_KEY_RIGHT:
-        run_sound_step(1);
-        break;
-    case LV_KEY_PREV:
-    case LV_KEY_LEFT:
-        run_sound_step(-1);
-        break;
-    default:
-        break;
-    }
-    return true;
+    return false;                               // arrows and the center: the focus (gui.c)
 }
 
 // --------------------------------------------------------------------------- layout
@@ -538,7 +503,7 @@ static void song_range(const song_t *s, int *lo, int *hi)
 
 static void create_free(lv_obj_t *scr)
 {
-    // Instrument picker (focused): the arrows change it
+    // Instrument picker: a press (the center button when focused) is the next sound
     lv_obj_t *pick = theme_button(scr, COL_SURFACE);
     lv_obj_set_pos(pick, 6, 24);
     lv_obj_set_size(pick, 182, 46);
@@ -557,7 +522,6 @@ static void create_free(lv_obj_t *scr)
     lv_obj_set_style_text_align(s_instr_name, LV_TEXT_ALIGN_CENTER, 0);
     lv_label_set_long_mode(s_instr_name, LV_LABEL_LONG_DOT);
     lv_obj_align(s_instr_name, LV_ALIGN_BOTTOM_MID, 0, -3);
-    lv_group_focus_obj(pick);
 
     s_time = theme_label(scr, FONT_24, COL_TEXT, "0:00");
     lv_obj_align(s_time, LV_ALIGN_TOP_RIGHT, -6, 24);
@@ -686,7 +650,9 @@ static void create(lv_obj_t *scr)
     lv_obj_remove_flag(s_bar.wifi, LV_OBJ_FLAG_CLICKABLE);    // a tap on the bar ends the run instead
     lv_obj_add_flag(s_bar.bar, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(s_bar.bar, bar_clicked, LV_EVENT_CLICKED, NULL);
-    status_bar_add_icon(&s_bar, LV_SYMBOL_PAUSE, COL_TEXT, pause_icon_clicked);
+    // The pause: focused at the start, so the center button pauses (as Stop does)
+    s_pause_icon = status_bar_add_icon(&s_bar, LV_SYMBOL_PAUSE, COL_TEXT, pause_icon_clicked);
+    status_bar_focusable(s_pause_icon);
 
     run_gate_forget(&s_gate);
     bool restarted = s_restart;                 // (Restart from the pause)
@@ -694,6 +660,7 @@ static void create(lv_obj_t *scr)
     if (mode == PRACTICE_FREE) {
         g_state.key_offset = 0;                 // free play: the keyboard as it is
         create_free(scr);
+        lv_group_focus_obj(s_pause_icon);
         return;
     }
 
@@ -714,15 +681,17 @@ static void create(lv_obj_t *scr)
     song_range(song, &lo, &hi);
     keystrip_create(&s_keys, scr);
     s_keys.key_fifths = song ? song->key_fifths : 0;
-    // Hints off shows a crossed eye in the status bar (tap: on again)
+    // The key hints on/off: an eye, open or crossed
     s_hint_icon = status_bar_add_icon(&s_bar, LV_SYMBOL_EYE_CLOSE, COL_SUN, hint_icon_clicked);
-    // The sound, changed without stopping: a tap here, the keyboard's left/right arrows
-    // (key()) or its own program buttons; the new name shows above the key strip
-    status_bar_add_icon(&s_bar, LV_SYMBOL_AUDIO, COL_TEXT, instr_icon_clicked);
+    status_bar_focusable(s_hint_icon);
+    // The sound, changed without stopping: here or the keyboard's own program buttons;
+    // the new name shows above the key strip
+    status_bar_focusable(status_bar_add_icon(&s_bar, LV_SYMBOL_AUDIO, COL_TEXT, instr_icon_clicked));
     s_shown_instr = g_state.instrument;
     s_hints = library_hint_modes() & (1 << mode);
     view_set_hints(s_view, s_hints);
-    if (s_hints) lv_obj_add_flag(s_hint_icon, LV_OBJ_FLAG_HIDDEN);
+    theme_set_text(s_hint_icon, s_hints ? LV_SYMBOL_EYE_OPEN : LV_SYMBOL_EYE_CLOSE);
+    theme_set_text_color(s_hint_icon, s_hints ? COL_TEXT : COL_SUN);
     lv_obj_add_flag(s_keys.box, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(s_keys.box, strip_long_pressed, LV_EVENT_LONG_PRESSED, NULL);
     s_hint_toast = theme_rect(scr, 100, STRIP_Y - 26, 120, 22, COL_SURFACE2, 11);
@@ -743,6 +712,7 @@ static void create(lv_obj_t *scr)
     lv_obj_set_ext_click_area(again, 6);
     lv_obj_center(theme_label(again, FONT_12, COL_TEXT, LV_SYMBOL_REFRESH));
     lv_obj_add_event_cb(again, restart_clicked, LV_EVENT_CLICKED, NULL);
+    status_bar_focusable(again);                // (in the focus order, with the same ring)
     lv_obj_align(s_bottom.right, LV_ALIGN_RIGHT_MID, -6 - 34 - 8, 0);
     if (mode == PRACTICE_GAME) {
         status_bar_set_lives(&s_bar, run()->stats.lives, run()->cfg.lives);
@@ -756,6 +726,7 @@ static void create(lv_obj_t *scr)
     if (song && set->count_in && practice_position(run()) < 0) create_countin(scr, song);
     // The strip is the keyboard with its shift undone
     keystrip_set_low(&s_keys, UU_KEYBOARD_LO);
+    lv_group_focus_obj(s_pause_icon);
     if (restarted) {
         g_state.key_offset = s_restart_offset;  // (Restart: the shift is known already)
         return;

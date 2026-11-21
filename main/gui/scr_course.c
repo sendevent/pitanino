@@ -1021,8 +1021,12 @@ static void show_step(void)
         if (s->blind) lv_obj_remove_flag(s_blind, LV_OBJ_FLAG_HIDDEN);
         else lv_obj_add_flag(s_blind, LV_OBJ_FLAG_HIDDEN);
     }
-    if (s->kind == CS_EAR) lv_obj_remove_flag(s_ear_row, LV_OBJ_FLAG_HIDDEN);
-    else lv_obj_add_flag(s_ear_row, LV_OBJ_FLAG_HIDDEN);
+    if (s->kind == CS_EAR) {
+        lv_obj_remove_flag(s_ear_row, LV_OBJ_FLAG_HIDDEN);
+        lv_group_focus_obj(lv_obj_get_child(s_ear_row, 1));   // "again": the center button replays
+    } else {
+        lv_obj_add_flag(s_ear_row, LV_OBJ_FLAG_HIDDEN);
+    }
 
     // One dot per right answer the task needs, filled as they come (under a picture)
     lv_obj_set_y(s_dots, s->pic ? PIC_Y + PIC_H - 10 : 124);
@@ -1173,8 +1177,8 @@ static void build_lesson(void)
     lv_obj_add_flag(s_bar.bar, LV_OBJ_FLAG_CLICKABLE);    // a tap on the bar: back to the map
     lv_obj_add_event_cb(s_bar.bar, bar_clicked, LV_EVENT_CLICKED, NULL);
     // The sound and Settings, as in the other modes (their own taps, not the bar's)
-    status_bar_add_icon(&s_bar, LV_SYMBOL_AUDIO, COL_TEXT, instr_clicked);
-    status_bar_add_icon(&s_bar, LV_SYMBOL_SETTINGS, COL_DIM, settings_clicked);
+    status_bar_focusable(status_bar_add_icon(&s_bar, LV_SYMBOL_AUDIO, COL_TEXT, instr_clicked));
+    status_bar_focusable(status_bar_add_icon(&s_bar, LV_SYMBOL_SETTINGS, COL_DIM, settings_clicked));
 
     // The page: tapping it goes on (pages only)
     lv_obj_t *area = theme_box(s_scr);
@@ -1439,7 +1443,8 @@ static bool key(uint32_t k)
             show_map();
             return true;
         }
-        if (s && (s->kind == CS_PAGE || s->kind == CS_MEET) && (k == LV_KEY_ENTER || k == LV_KEY_RIGHT)) {
+        // A page: the center button goes on (the arrows move over the bar's sound and gear)
+        if (s && (s->kind == CS_PAGE || s->kind == CS_MEET) && k == LV_KEY_ENTER) {
             go_on();
             return true;
         }
@@ -1447,13 +1452,9 @@ static bool key(uint32_t k)
             hand_over();
             return true;
         }
-        if (s && s->kind == CS_EAR) {
-            if (k == LV_KEY_LEFT || k == LV_KEY_DOWN) after(cs_answer(&s_run, false, gui_now_ms()));
-            else if (k == LV_KEY_RIGHT || k == LV_KEY_UP) after(cs_answer(&s_run, true, gui_now_ms()));
-            else if (k == LV_KEY_ENTER) ear_play();
-            return true;
-        }
-        return k != LV_KEY_LEFT;                        // left: back to the map (as Stop)
+        // The ear test: lower / again / higher are buttons (arrows over them, the center
+        // presses); the rest: arrows over the bar's sound and gear, the center presses
+        return false;
     }
     if (s_state == ST_GATE && k == LV_KEY_ESC) {
         show_map();

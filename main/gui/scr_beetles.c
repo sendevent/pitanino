@@ -827,8 +827,10 @@ static void build_play(void)
     lv_obj_remove_flag(s_bar.wifi, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_flag(s_bar.bar, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(s_bar.bar, bar_clicked, LV_EVENT_CLICKED, NULL);
-    status_bar_add_icon(&s_bar, LV_SYMBOL_PAUSE, COL_TEXT, bar_clicked);
-    status_bar_add_icon(&s_bar, LV_SYMBOL_AUDIO, COL_TEXT, instr_clicked);
+    lv_obj_t *pause = status_bar_add_icon(&s_bar, LV_SYMBOL_PAUSE, COL_TEXT, bar_clicked);
+    status_bar_focusable(pause);                       // (focused: the center button pauses)
+    status_bar_focusable(status_bar_add_icon(&s_bar, LV_SYMBOL_AUDIO, COL_TEXT, instr_clicked));
+    lv_group_focus_obj(pause);
     s_shown_instr = g_state.instrument;
     s_view = theme_box(s_scr);
     lv_obj_set_pos(s_view, 0, VIEW_Y);
@@ -1107,9 +1109,13 @@ static void frame(uint32_t now)
     if (s_keys.box) update_keys(now);
 }
 
+// The keys, as on every screen: the arrows move the focus (the bar's pause and sound; the
+// cards' buttons), the center button presses (the pause is focused in a round), Stop
+// pauses, then leaves. The keyboard's Play: pause / go on, twice quickly this level again;
+// before the first key it starts without it.
 static bool key(uint32_t k)
 {
-    if (s_gate.waiting && s_state == ST_PLAY && (k == LV_KEY_ENTER || k == GUI_KEY_PLAY)) {
+    if (s_gate.waiting && s_state == ST_PLAY && k == GUI_KEY_PLAY) {
         gate_open();                                    // (no key to show: the shift stays)
         return true;
     }
@@ -1126,20 +1132,9 @@ static bool key(uint32_t k)
         else return false;                              // (no round: it confirms, gui.c)
         return true;
     }
-    if (s_state == ST_PLAY && (k == LV_KEY_LEFT || k == LV_KEY_RIGHT)) {
-        run_sound_step(k == LV_KEY_RIGHT ? 1 : -1);    // (as while playing a song)
-        return true;
-    }
-    if (s_state == ST_PLAY && (k == LV_KEY_ESC || k == LV_KEY_ENTER)) {
-        pause_round(NULL);                             // (as while playing a song)
-        return true;
-    }
-    if (s_state == ST_PAUSE && (k == LV_KEY_LEFT || k == LV_KEY_UP)) {
-        lv_group_focus_prev(lv_group_get_default());   // (left: between the buttons, not "back")
-        return true;
-    }
-    if (k != LV_KEY_ESC) return false;
-    if (s_state == ST_LEVELS) gui_show(SCR_HOME);
+    if (k != LV_KEY_ESC) return false;                  // arrows and the center: the focus (gui.c)
+    if (s_state == ST_PLAY) pause_round(NULL);
+    else if (s_state == ST_LEVELS) gui_show(SCR_HOME);
     else leave_round();                                 // Stop again in the pause, or the result
     return true;
 }
