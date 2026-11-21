@@ -25,6 +25,7 @@
 #include "app_state.h"
 #include "midi_log.h"
 #include "synth.h"
+#include "library.h"
 #include "gui.h"
 
 static const char *TAG = "USB_MIDI";
@@ -253,7 +254,7 @@ static void open_new_device(uint8_t addr)
     copy_product_name(dev);
     ESP_LOGI(TAG, "MIDI interface %d alt %d, IN ep 0x%02x mps %d: \"%s\"",
              intf_num, alt, ep_addr, mps, g_state.device_name);
-    synth_reset_slider();
+    synth_guess_slider(library_slider());     // (it says nothing until moved: as it was last)
     g_state.usb_state = USB_STATE_CONNECTED;
     submit_in();
 }

@@ -140,6 +140,8 @@ esp_err_t library_settings_save(const app_settings_t *s);
 // audio: nothing is written while a song plays)
 void library_settings_save_later(const app_settings_t *s);
 esp_err_t library_settings_flush(void);
+// The keyboard's volume slider as last seen (0..100, kept with the settings), or -1
+int library_slider(void);
 
 // Key hints on the key strip, per practice mode (bit 1 << mode). Kept apart from
 // app_settings_t (own NVS key) so adding them did not reset the other settings.

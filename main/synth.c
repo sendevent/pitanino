@@ -267,11 +267,22 @@ static float tau_to_coef(float tau)
 }
 
 // A MIDI controller only sends its slider position when the slider moves, so after
-// (re)connecting the real position is unknown: play at full level, show "--"
+// (re)connecting the real position is unknown: play at full level, show "--" (with
+// nothing better known: synth_guess_slider)
 void synth_reset_slider(void)
 {
     s_channel_volume = 1.0f;
     g_state.slider_pct = -1;
+}
+
+void synth_guess_slider(int pct)
+{
+    if (pct < 0 || pct > 100) {
+        synth_reset_slider();
+        return;
+    }
+    s_channel_volume = pct / 100.0f;
+    g_state.slider_pct = pct;
 }
 
 void synth_init(void)

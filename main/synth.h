@@ -6,6 +6,8 @@
 
 void synth_init(void);
 void synth_reset_slider(void);   // keyboard slider position unknown (new keyboard)
+// A keyboard plugged in: its slider as last seen (0..100), or -1 unknown (full level)
+void synth_guess_slider(int pct);
 
 // Apply one MIDI message (called from the audio task only)
 void synth_handle_midi(const midi_msg_t *m);

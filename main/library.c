@@ -14,6 +14,7 @@
 #include "nvs.h"
 #include "nvs_flash.h"
 
+#include "app_state.h"
 #include "library.h"
 #include "netutil.h"
 #include "practice.h"
@@ -541,6 +542,35 @@ int library_profile_add(const char *name)
     return k;
 }
 
+// The keyboard's volume slider, last seen (one for the device): a controller sends it only
+// when it moves, so after a restart or re-plug this is the best guess. -2: not read yet.
+static int s_slider_saved = -2;
+
+int library_slider(void)
+{
+    if (s_slider_saved == -2) {
+        s_slider_saved = -1;
+        nvs_handle_t h;
+        uint8_t v;
+        if (nvs_open(NVS_NS, NVS_READONLY, &h) == ESP_OK) {
+            if (nvs_get_u8(h, "slider", &v) == ESP_OK && v <= 100) s_slider_saved = v;
+            nvs_close(h);
+        }
+    }
+    return s_slider_saved;
+}
+
+static void slider_flush(void)
+{
+    int now = g_state.slider_pct;
+    if (now < 0 || now == library_slider()) return;
+    s_slider_saved = now;
+    nvs_handle_t h;
+    if (nvs_open(NVS_NS, NVS_READWRITE, &h) != ESP_OK) return;
+    if (nvs_set_u8(h, "slider", (uint8_t)now) == ESP_OK) nvs_commit(h);
+    nvs_close(h);
+}
+
 static bool s_settings_dirty;
 
 void library_settings_save_later(const app_settings_t *s)
@@ -552,6 +582,7 @@ void library_settings_save_later(const app_settings_t *s)
 esp_err_t library_settings_flush(void)
 {
     metro_flush();                                  // (before a profile change: it is that player's)
+    slider_flush();
     if (!s_settings_dirty) return ESP_OK;
     app_settings_t s = s_settings;
     return library_settings_save(&s);
