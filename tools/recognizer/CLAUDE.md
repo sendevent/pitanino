@@ -67,7 +67,13 @@ Use a Python venv inside `tools/recognizer/.venv` (git-ignored), and pin version
   song's character, not easy C major.
 - **Rhythm:** keep syncopation, and offer `--grid 12` for swing/triplet feel. Train mode
   checks timing, so prefer clean, readable rhythm over every micro-timing.
-- **Length:** 8–16 bars, the recognizable hook. Whole bars only; a pickup bar is allowed.
+- **Length:** a passage (`--from/--to`) is best 8–16 bars, the recognizable hook. Without
+  them the whole recording is transcribed (since 2026-11-14), for the user to run on their
+  own audio for private learning; Claude builds and tests the tool on free or synthetic
+  material and doesn't run whole copyrighted songs through it itself. Whole bars only; a
+  pickup bar is allowed.
+- **Two hands:** `--right PART --left PART`, one voice each (V:1 treble, V:2 bass); the left
+  hand takes the lowest note per onset, the right the top one.
 - **Never invent notes.** If a passage is unclear, say so in `notes.txt` rather than
   smoothing it into something plausible.
 

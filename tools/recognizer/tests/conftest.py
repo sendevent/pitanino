@@ -55,7 +55,7 @@ def args(**kw):
     base = dict(audio="song.wav", t_from="0:00", t_to="0:08", part="bass", hand="left", key="auto", grid=16,
                 meter="4/4", title="Test Song", composer="", transpose=0, bpm=None, downbeat=None, pickup=0,
                 transcriber="auto", onset=None, frame=None, min_ms=None, legato=1, model="htdemucs",
-                slug=None, out=None)
+                slug=None, out=None, whole=False, hands=None, right=None, left=None)
     base.update(kw)
     return SimpleNamespace(**base)
 

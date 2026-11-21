@@ -29,11 +29,19 @@ Listen to the song and note where the hook starts and ends. `--from` should be c
 the first beat of its first bar.
 
 ```sh
-tools/recognizer/recognize song.mp3 --from 0:42 --to 0:58 --part bass
+tools/recognizer/recognize song.mp3 --from 0:42 --to 0:58 --part bass   # one passage, one hand
+tools/recognizer/recognize song.mp3 --right vocals --left bass          # the whole recording, two hands
 ```
 
-- `--part bass|vocals|other|mix`: which stem to transcribe. `other` holds guitars, synths
-  and keys. `mix` skips separation (for a solo instrument).
+- `--from`/`--to`: the passage. Leave both out for the whole recording (either alone runs to
+  the start or the end).
+- `--right PART --left PART`: two hands, one score with two voices (treble and bass). Each
+  hand gets its own stem; give one of them for a single hand. The same stem for both (a
+  piano, say) splits it: the top notes for the right hand, the lowest for the left.
+
+- `--part bass|vocals|other|guitar|piano|mix`: which stem to transcribe (one hand). `other`
+  holds guitars, synths and keys. `guitar` and `piano` switch to the 6-stem model
+  (`htdemucs_6s`). `mix` skips separation (for a solo instrument).
 - `--hand left|right`: which staff and range: left C2–C4 (the default for bass), right
   C4–C6.
 - `--key auto|Am|Eb|...`: the key signature. `auto` estimates it.
@@ -58,8 +66,8 @@ takes seconds.
 In `tools/recognizer/out/<slug>/`:
 
 - `<slug>.abc`: the song.
-- `preview_ab.wav`: the original passage, then ours, then both together. `ours.wav` and
-  `original.wav` are the two halves on their own.
+- `preview_ab.wav`: the original passage, then ours, then both together. Over a minute
+  (a whole song), only the two together. `ours.wav` and `original.wav` are each on their own.
 - `notes.txt`: tempo, key, range, bar-by-bar notes, what was dropped or moved, and bars
   that were unclear. Unclear bars are left as heard, never filled in.
 - `stems/`, `clip.wav`, `*.grid.mid`, `*.device.mid`: for debugging. Re-runs on the same

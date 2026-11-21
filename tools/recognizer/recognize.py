@@ -1,12 +1,16 @@
 #!/usr/bin/env python3
-"""Recognizer: a song recording -> a short playable ABC song for Pytanyano.
+"""Recognizer: a song recording -> a playable ABC song for Pytanyano (private home use).
 
-  recognize SONG.mp3 --from 0:42 --to 0:58 --part bass|vocals|other|mix
+  recognize SONG.mp3 [--from 0:42 --to 0:58] --part bass|vocals|other|guitar|piano|mix
         [--hand right|left] [--key auto|Am|...] [--grid 16|12] [--title "..."]
         [--transpose N] [--bpm N] [--downbeat 0:42.31] [--meter 4/4] [--pickup N]
+  recognize SONG.mp3 --right vocals --left bass          # two hands, the whole recording
 
-Steps: Demucs stems -> notes of one stem (Basic Pitch, or pYIN for vocals) -> beat grid
-from the audio -> cleanup (one line, octaves, range, key) -> ABC through
+Without --from/--to the whole recording is used. --right/--left give each hand its own
+stem: one score with two voices (treble and bass).
+
+Steps: Demucs stems -> notes of each stem (Basic Pitch, or pYIN for vocals) -> beat grid
+from the audio -> cleanup (one line per hand, octaves, range, key) -> ABC through
 ../songcheck/midiref.py -> checked with the firmware's parser -> A/B preview.
 
 Outputs go in out/<slug>/: <slug>.abc, preview_ab.wav, notes.txt, and the stems and
@@ -41,6 +45,9 @@ BP_SETTINGS = {
     "vocals": dict(onset=0.6, frame=0.4, min_ms=80, fmin=70, fmax=1100),
     "mix":    dict(onset=0.5, frame=0.3, min_ms=58, fmin=30, fmax=2100),
 }
+BP_SETTINGS["guitar"] = BP_SETTINGS["piano"] = BP_SETTINGS["other"]
+PARTS = ["bass", "vocals", "other", "guitar", "piano", "mix"]
+SIX_STEMS = {"guitar", "piano"}                      # only htdemucs_6s separates these
 
 
 def pname(p):
@@ -541,7 +548,7 @@ def write_grid_midi(path, q, grid, meter, bpm_q, pad_units):
             f.write(b"MTrk" + len(chunk).to_bytes(4, "big") + chunk)
 
 
-def to_abc(mid, n_bars, a, key, bpm_q, pickup):
+def to_abc(mid, n_bars, a, key, bpm_q, pickup, hand=None):
     pad_bars = 1 if pickup else 0
     lo = 1 + pad_bars
     cmd = [sys.executable, os.path.join(SONGCHECK_DIR, "midiref.py"), "abc", mid, "1", f"{lo}-{lo + n_bars - 1}",
@@ -549,11 +556,24 @@ def to_abc(mid, n_bars, a, key, bpm_q, pickup):
            "--meter", a.meter, "--legato", "0"]
     if pickup:
         cmd += ["--pickup", str(pickup)]
-    if a.hand == "left":
+    if (hand or a.hand) == "left":
         cmd += ["--bass"]
     if a.composer:
         cmd += ["--composer", a.composer]
     return subprocess.run(cmd, capture_output=True, text=True, check=True).stdout
+
+
+def merge_hands(right, left):
+    """Two one-voice ABCs from midiref (same header, bars aligned) -> one score with
+    V:1 (treble, the right hand) and V:2 (bass, the left)."""
+    def split(abc):
+        lines = abc.strip().splitlines()
+        k = next(i for i, l in enumerate(lines) if l.startswith("K:"))
+        return lines[:k + 1], lines[k + 1:]
+    head, body_r = split(right)
+    _, body_l = split(left)
+    head[-1] = re.sub(r"\s+clef=\w+", "", head[-1])
+    return "\n".join(head + ["V:1 clef=treble"] + body_r + ["V:2 clef=bass"] + body_l) + "\n"
 
 
 def songcheck_bin(work_root):
@@ -614,6 +634,9 @@ def synth(notes_sec, length, sr=SR):
     return out[:int(length * sr)]
 
 
+PREVIEW_AB_MAX = 60.0                 # longer passages: preview_ab.wav has only the two together
+
+
 def render_preview(path, song, grid, mid_parsed, b_start, quarters_per_beat, t_a, t_b):
     """Original passage, then ours (on the original's beat times), then both together."""
     m = midiref.Midi(mid_parsed)
@@ -636,7 +659,10 @@ def render_preview(path, song, grid, mid_parsed, b_start, quarters_per_beat, t_a
 
     gap = np.zeros(int(0.8 * SR), dtype=np.float32)
     both = norm(orig, 0.45) + norm(ours, 0.6)
-    ab = np.concatenate([norm(orig, 0.8), gap, norm(ours, 0.8), gap, norm(both, 0.9)])
+    if length > PREVIEW_AB_MAX:
+        ab = norm(both, 0.9)                          # a whole song: both together (each also on its own)
+    else:
+        ab = np.concatenate([norm(orig, 0.8), gap, norm(ours, 0.8), gap, norm(both, 0.9)])
     write_wav(path, ab)
     write_wav(os.path.join(os.path.dirname(path), "ours.wav"), norm(ours, 0.8))
     return notes
@@ -677,6 +703,11 @@ def plan_passage(grid, t_from, t_to, downbeat, beats_per_bar):
     return b_start, n_bars
 
 
+def line_mode(part, hand):
+    """Which note of an onset is the line's: the lowest for bass and the left hand."""
+    return "low" if part == "bass" or hand == "left" else "top"
+
+
 def clean_line(raw, attack_times, grid, b_song, mt, total_units, part, hand, transpose, legato,
                smooth_octaves):
     """Raw notes (song seconds) -> the playable line [[step, length, pitch, amp]] from the
@@ -685,7 +716,7 @@ def clean_line(raw, attack_times, grid, b_song, mt, total_units, part, hand, tra
     notes = normalize_amp(raw)
     notes = drop_harmonics(notes, report)
     notes = merge_retriggers(notes, attack_times, report)
-    mode = "low" if part == "bass" else "top"
+    mode = line_mode(part, hand)
     q = quantize(notes, grid, b_song, mt.units_per_beat, total_units, mode, report)
     line = [(s, s + ln, p, amp) for s, ln, p, amp in q]       # (start, end, pitch, amp) in steps
     if smooth_octaves:
@@ -706,40 +737,49 @@ def check_key(key):
     return key
 
 
-def notes_report(a, info, q, report, head, problems):
+def notes_report(a, info, hands, head, problems):
     """The lines of notes.txt: where the passage is, what was heard, changed, dropped,
-    and which bars are unclear (they are left as heard, never filled in)."""
+    and which bars are unclear (they are left as heard, never filled in). hands: one dict
+    per hand: hand, part, q, report, octave_shift, tname."""
     mt, pickup, n_bars = info["meter"], a.pickup, info["n_bars"]
+    where = "the whole recording" if a.whole else f"{a.t_from or '0:00'} - {a.t_to or 'end'}"
     lines = [f"source     {a.audio}",
-             f"passage    {a.t_from} - {a.t_to}; bar 1 at {info['t_bar1']:.2f}s, end {info['t_end']:.2f}s, "
+             f"passage    {where}; bar 1 at {info['t_bar1']:.2f}s, end {info['t_end']:.2f}s, "
              f"{n_bars} bars" + (f" + pickup of {pickup} steps" if pickup else ""),
-             f"beats      {info['how']}; {info['bpm']:.1f} bpm here (Q:1/4={int(round(info['bpm_q']))})",
-             f"part       {a.part} ({'stem: Demucs ' + a.model if a.part != 'mix' else 'the full mix'}), "
-             f"{info['tname']}; {'lowest' if a.part == 'bass' else 'top'} note per onset",
-             f"hand       {a.hand}, range {pname(RANGES[a.hand][0])}-{pname(RANGES[a.hand][1])}; "
-             f"moved {info['octave_shift']:+d} semitones to fit"
-             + (f", then transposed {a.transpose:+d}" if a.transpose else ""),
-             f"key        {info['key']}" + (
-                 f" (estimated, r={info['key_r']:.2f}; next {info['runner'][1]} r={info['runner'][0]:.2f})"
-                 if a.key == "auto" and info["runner"] else
-                 " (estimated: too few notes to tell)" if a.key == "auto" else
-                 f" (given {a.key}" + (f", transposed {a.transpose:+d}" if a.transpose else "")
-                 + f"; estimate {info['key_est']} r={info['key_r']:.2f})"),
-             f"grid       1/{a.grid}, meter {a.meter}, rests up to {a.legato} step(s) closed",
-             ""]
-    if q:
-        lines.append(f"range      {pname(min(n[2] for n in q))} - {pname(max(n[2] for n in q))}, {len(q)} notes")
-    lines.append(f"dropped    {report['short']} too short and quiet, {report['polyphony']} under/over the line "
-                 f"(polyphony), {report['harmonics']} overtones, {report['merged']} re-triggers merged into "
-                 f"held notes")
-    sh = info["octave_shift"] + a.transpose
-    for s, p0, p1 in report["octave_fixed"]:
-        lines.append(f"octave     a note at step {s} heard as {pname(p0 + sh)} was moved to "
-                     f"{pname(p1 + sh)} (next to its neighbours)")
-    for s, p0, p1 in report["folded"]:
-        lines.append(f"folded     step {s}: {pname(p0 + a.transpose)} is outside the hand's range, "
-                     f"written as {pname(p1 + a.transpose)}")
-    if not 8 <= n_bars <= 16:
+             f"beats      {info['how']}; {info['bpm']:.1f} bpm here (Q:1/4={int(round(info['bpm_q']))})"]
+    for h in hands:
+        part = h["part"]
+        lines += [f"{h['hand']:<10} {part} ({'stem: Demucs ' + a.model if part != 'mix' else 'the full mix'}), "
+                  f"{h['tname']}; {'lowest' if line_mode(part, h['hand']) == 'low' else 'top'} note per onset; "
+                  f"range {pname(RANGES[h['hand']][0])}-{pname(RANGES[h['hand']][1])}, "
+                  f"moved {h['octave_shift']:+d} semitones to fit"
+                  + (f", then transposed {a.transpose:+d}" if a.transpose else "")]
+    lines += [f"key        {info['key']}" + (
+                  f" (estimated, r={info['key_r']:.2f}; next {info['runner'][1]} r={info['runner'][0]:.2f})"
+                  if a.key == "auto" and info["runner"] else
+                  " (estimated: too few notes to tell)" if a.key == "auto" else
+                  f" (given {a.key}" + (f", transposed {a.transpose:+d}" if a.transpose else "")
+                  + f"; estimate {info['key_est']} r={info['key_r']:.2f})"),
+              f"grid       1/{a.grid}, meter {a.meter}, rests up to {a.legato} step(s) closed",
+              ""]
+    two = len(hands) > 1
+    for h in hands:
+        q, report = h["q"], h["report"]
+        tag = f"{h['hand']}: " if two else ""
+        if q:
+            lines.append(f"range      {tag}{pname(min(n[2] for n in q))} - {pname(max(n[2] for n in q))}, "
+                         f"{len(q)} notes")
+        lines.append(f"dropped    {tag}{report['short']} too short and quiet, {report['polyphony']} under/over "
+                     f"the line (polyphony), {report['harmonics']} overtones, {report['merged']} re-triggers "
+                     f"merged into held notes")
+        sh = h["octave_shift"] + a.transpose
+        for st, p0, p1 in report["octave_fixed"]:
+            lines.append(f"octave     {tag}a note at step {st} heard as {pname(p0 + sh)} was moved to "
+                         f"{pname(p1 + sh)} (next to its neighbours)")
+        for st, p0, p1 in report["folded"]:
+            lines.append(f"folded     {tag}step {st}: {pname(p0 + a.transpose)} is outside the hand's range, "
+                         f"written as {pname(p1 + a.transpose)}")
+    if not a.whole and not 8 <= n_bars <= 16:
         lines.append(f"length     {n_bars} bars; a hook is best 8-16")
     lines.append("")
     if head is None or problems:
@@ -748,22 +788,36 @@ def notes_report(a, info, q, report, head, problems):
         lines.append(f"device     parses OK: {head['notes'][0]} notes, {head['bars'][0]} bars, "
                      f"level {head['level'][0]}, {head['range'][0]}-{head['range'][1]}")
         lines.append("")
-    lines.append("bar by bar (pitch@step/length, steps of 1/%d):" % a.grid)
-    per_bar = {}
-    for s, ln, p, amp in q:
-        per_bar.setdefault((s - pickup) // mt.bar_units + 1, []).append((s, ln, p, amp))
-    unclear = []
-    for b in range(0 if pickup else 1, n_bars + 1):
-        ns = per_bar.get(b, [])
-        txt = " ".join(f"{pname(p)}@{(s - pickup) % mt.bar_units}/{ln}" for s, ln, p, _ in ns)
-        quiet = ns and np.mean([n[3] for n in ns]) < 0.35
-        flag = "   <- nothing heard here" if not ns else ("   <- faint: check by ear" if quiet else "")
-        if flag:
-            unclear.append(b)
-        lines.append(f"  {b:2}: {txt}{flag}")
-    if unclear:
-        lines += ["", f"unclear    bars {', '.join(map(str, unclear))}: left as heard (not filled in)"]
+    unclear = {}
+    for h in hands:
+        lines.append(("%s hand, " % h["hand"] if two else "") + "bar by bar (pitch@step/length, steps of 1/%d):" % a.grid)
+        per_bar = {}
+        for st, ln, p, amp in h["q"]:
+            per_bar.setdefault((st - pickup) // mt.bar_units + 1, []).append((st, ln, p, amp))
+        for b in range(0 if pickup else 1, n_bars + 1):
+            ns = per_bar.get(b, [])
+            txt = " ".join(f"{pname(p)}@{(st - pickup) % mt.bar_units}/{ln}" for st, ln, p, _ in ns)
+            quiet = ns and np.mean([n[3] for n in ns]) < 0.35
+            flag = "   <- nothing heard here" if not ns else ("   <- faint: check by ear" if quiet else "")
+            if flag:
+                unclear.setdefault(h["hand"], []).append(b)
+            lines.append(f"  {b:2}: {txt}{flag}")
+        lines.append("")
+    for hand, bars in unclear.items():
+        lines.append(f"unclear    {hand + ' hand, ' if two else ''}bars {compact(bars)}: left as heard (not filled in)")
     return lines
+
+
+def compact(bars):
+    """[1, 2, 3, 7, 9, 10] -> "1-3, 7, 9-10" (a whole song can have long runs)."""
+    out, i = [], 0
+    while i < len(bars):
+        j = i
+        while j + 1 < len(bars) and bars[j + 1] == bars[j] + 1:
+            j += 1
+        out.append(str(bars[i]) if j == i else f"{bars[i]}-{bars[j]}")
+        i = j + 1
+    return ", ".join(out)
 
 
 # ------------------------------------------------------------------ main
@@ -771,10 +825,12 @@ def notes_report(a, info, q, report, head, problems):
 def parse_args(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("audio")
-    ap.add_argument("--from", dest="t_from", required=True, help="start of the hook, m:ss (about bar 1)")
-    ap.add_argument("--to", dest="t_to", required=True, help="end of the hook, m:ss")
-    ap.add_argument("--part", choices=["bass", "vocals", "other", "mix"], default="bass")
+    ap.add_argument("--from", dest="t_from", help="start, m:ss (about bar 1); default: the beginning")
+    ap.add_argument("--to", dest="t_to", help="end, m:ss; default: the end of the recording")
+    ap.add_argument("--part", choices=PARTS, default="bass", help="the stem for one hand")
     ap.add_argument("--hand", choices=["right", "left"], help="default: left for bass, right otherwise")
+    ap.add_argument("--right", choices=PARTS, help="two hands: the right hand's stem (e.g. vocals)")
+    ap.add_argument("--left", choices=PARTS, help="two hands: the left hand's stem (e.g. bass)")
     ap.add_argument("--key", default="auto", help="auto, or the song's key (it follows --transpose)")
     ap.add_argument("--grid", type=int, choices=[16, 12], default=16, help="16 = sixteenths, 12 = triplet eighths")
     ap.add_argument("--meter", default="4/4")
@@ -795,6 +851,13 @@ def parse_args(argv=None):
     ap.add_argument("--out", default=os.path.join(HERE, "out"))
     a = ap.parse_args(argv)
     a.hand = a.hand or ("left" if a.part == "bass" else "right")
+    if a.right or a.left:
+        a.hands = [(h, p) for h, p in (("right", a.right), ("left", a.left)) if p]
+    else:
+        a.hands = [(a.hand, a.part)]
+    a.whole = a.t_from is None and a.t_to is None
+    if {p for _, p in a.hands} & SIX_STEMS and a.model == "htdemucs":
+        a.model = "htdemucs_6s"                         # the only model with guitar and piano stems
     base = os.path.splitext(os.path.basename(a.audio))[0]
     a.title = a.title or re.sub(r"[_-]+", " ", base).strip().title()
     check_key(a.key)
@@ -811,16 +874,16 @@ def main(argv=None):
     mt = meter_units(a.meter, a.grid)
     if a.pickup >= mt.bar_units:
         raise SystemExit(f"--pickup {a.pickup} is a whole bar or more ({mt.bar_units} steps): move --from instead")
-    t_from, t_to = parse_time(a.t_from), parse_time(a.t_to)
-    if t_to <= t_from:
-        raise SystemExit("--to must be after --from")
-
     # 1. audio: the whole song (for the beat) and a clip with margins (for the stems)
     log(f"audio: {a.audio}")
     song = load_audio(a.audio)
     dur_song = song.shape[1] / SR
+    t_from = parse_time(a.t_from) if a.t_from is not None else 0.0
+    t_to = parse_time(a.t_to) if a.t_to is not None else dur_song
     if t_from >= dur_song:
         raise SystemExit(f"--from {a.t_from} is past the end of the recording ({dur_song:.1f}s)")
+    if t_to <= t_from:
+        raise SystemExit("--to must be after --from")
     margin = 4.0
     c0, c1 = max(0.0, t_from - margin), min(dur_song, t_to + margin)
     clip = song[:, int(c0 * SR):int(c1 * SR)]
@@ -842,37 +905,43 @@ def main(argv=None):
             "t_bar1": float(grid.sec(b_start)), "t_end": float(grid.sec(b_end))}
     log(f"beats: {how}; {bpm:.1f} bpm here, bar 1 at {info['t_bar1']:.2f}s, {n_bars} bars to {info['t_end']:.2f}s")
 
-    # 3. stems and notes
-    stem = separate(clip_wav, work, a.model, a.part)
-    use_pyin = a.transcriber == "pyin" or (a.transcriber == "auto" and a.part == "vocals")
-    if use_pyin:
-        raw, info["tname"] = transcribe_pyin(stem, a)
-    else:
-        raw, info["tname"] = transcribe_basic_pitch(stem, a.part, a)
-    raw = [(s + c0, e + c0, p, amp) for s, e, p, amp in raw]   # clip time -> song time
-    log(f"notes: {len(raw)} from {info['tname']}")
-
-    # 4. grid, one line, octaves, range, key
+    # 3./4. per hand: its stem, its notes, one cleaned line on the grid
     total_units = a.pickup + n_bars * mt.bar_units
     b_song = b_start - a.pickup / mt.units_per_beat         # where the song (pickup) starts
-    q, report, info["octave_shift"] = clean_line(
-        raw, stem_attack_times(stem) + c0, grid, b_song, mt, total_units, a.part, a.hand, a.transpose,
-        a.legato, smooth_octaves=a.part == "vocals" or use_pyin)
-    info["key_est"], info["key_r"], info["runner"] = estimate_key([(s, ln, p) for s, ln, p, _ in q])
+    hands = []
+    for hand, part in a.hands:
+        stem = separate(clip_wav, work, a.model, part)
+        use_pyin = a.transcriber == "pyin" or (a.transcriber == "auto" and part == "vocals")
+        if use_pyin:
+            raw, tname = transcribe_pyin(stem, a)
+        else:
+            raw, tname = transcribe_basic_pitch(stem, part, a)
+        raw = [(s + c0, e + c0, p, amp) for s, e, p, amp in raw]   # clip time -> song time
+        log(f"notes: {hand} hand, {len(raw)} from {tname}")
+        q, report, octave_shift = clean_line(
+            raw, stem_attack_times(stem) + c0, grid, b_song, mt, total_units, part, hand, a.transpose,
+            a.legato, smooth_octaves=part == "vocals" or use_pyin)
+        hands.append({"hand": hand, "part": part, "q": q, "report": report, "octave_shift": octave_shift,
+                      "tname": tname})
+    every = [(s, ln, p) for h in hands for s, ln, p, _ in h["q"]]
+    info["key_est"], info["key_r"], info["runner"] = estimate_key(every)
     info["key"] = info["key_est"] if a.key == "auto" else transpose_key(a.key, a.transpose)
 
-    # 5. ABC through midiref, then the device's own parser
+    # 5. ABC through midiref (one voice per hand), then the device's own parser
     # with a pickup, midiref reads bars from 2 on and the pickup is the end of bar 1
-    grid_mid = os.path.join(work, f"{slug}.grid.mid")
-    write_grid_midi(grid_mid, q, a.grid, (mt.num, mt.den), info["bpm_q"],
-                    mt.bar_units - a.pickup if a.pickup else 0)
-    abc = to_abc(grid_mid, n_bars, a, info["key"], info["bpm_q"], a.pickup)
+    abcs = {}
+    for h in hands:
+        grid_mid = os.path.join(work, f"{slug}.{h['hand']}.grid.mid" if len(hands) > 1 else f"{slug}.grid.mid")
+        write_grid_midi(grid_mid, h["q"], a.grid, (mt.num, mt.den), info["bpm_q"],
+                        mt.bar_units - a.pickup if a.pickup else 0)
+        abcs[h["hand"]] = to_abc(grid_mid, n_bars, a, info["key"], info["bpm_q"], a.pickup, h["hand"])
+    abc = merge_hands(abcs["right"], abcs["left"]) if len(abcs) == 2 else next(iter(abcs.values()))
     abc_path = os.path.join(work, f"{slug}.abc")
     with open(abc_path, "w", encoding="utf-8") as f:
         f.write(abc)
     exe = songcheck_bin(os.path.join(a.out, ".bin"))
     parsed_mid = os.path.join(work, f"{slug}.device.mid")
-    if q:
+    if every:
         head, problems = device_check(exe, abc_path, parsed_mid)
     else:
         head, problems = None, ["no notes were recognized in the passage: check --part, --from/--to"]
@@ -886,7 +955,7 @@ def main(argv=None):
     write_wav(os.path.join(work, "original.wav"), song[:, int(t_a * SR):int(t_b * SR)])
 
     # 7. notes.txt
-    lines = notes_report(a, info, q, report, head, problems)
+    lines = notes_report(a, info, hands, head, problems)
     open(os.path.join(work, "notes.txt"), "w", encoding="utf-8").write("\n".join(lines) + "\n")
 
     print(abc)

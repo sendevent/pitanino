@@ -23,7 +23,9 @@ def song(tmp_path):
 
 class Fakes:
     def __init__(self, monkeypatch, notes):
-        self.notes = notes                    # in song seconds; returned in clip time
+        # in song seconds, returned in clip time; a dict gives each stem its own notes
+        self.by_part = notes if isinstance(notes, dict) else None
+        self.notes = [n for ns in notes.values() for n in ns] if isinstance(notes, dict) else notes
         self.separated, self.transcribed = [], []
         monkeypatch.setattr(R, "separate", self.separate)
         monkeypatch.setattr(R, "transcribe_basic_pitch", self.basic_pitch)
@@ -33,19 +35,21 @@ class Fakes:
 
     def separate(self, clip_wav, work, model, part):
         self.separated.append(part)
+        self.model = model
         self.c0 = float(open(os.path.join(work, "clip.txt")).read().split()[-2])
-        return clip_wav
+        return f"{clip_wav}#{part}"                  # which stem the transcriber gets
 
-    def _out(self, name):
-        return [(s - self.c0, e - self.c0, p, a) for s, e, p, a in self.notes], name
+    def _out(self, stem, name):
+        notes = self.by_part[stem.split("#")[1]] if self.by_part else self.notes
+        return [(s - self.c0, e - self.c0, p, a) for s, e, p, a in notes], name
 
     def basic_pitch(self, stem, part, a):
         self.transcribed.append("basicpitch")
-        return self._out("fake Basic Pitch")
+        return self._out(stem, "fake Basic Pitch")
 
     def pyin(self, stem, a):
         self.transcribed.append("pyin")
-        return self._out("fake pYIN")
+        return self._out(stem, "fake pYIN")
 
 
 def beat(k):
@@ -101,7 +105,7 @@ def test_bass_riff_end_to_end_with_tracked_beats(tmp_path, song, monkeypatch):
               "test_song.device.mid"):
         assert os.path.exists(os.path.join(work, f)), f
     assert "parses OK" in notes and "Em (estimated" in notes and "2 bars" in notes
-    assert "hand       left" in notes
+    assert "left       bass" in notes
 
 
 def test_steady_grid_from_bpm_and_downbeat(tmp_path, song, monkeypatch):
@@ -212,7 +216,7 @@ def test_unclear_bars_are_flagged_not_filled(tmp_path, song, monkeypatch):
     assert rc == 0
     assert "   2:    <- nothing heard here" in txt
     assert "faint: check by ear" in txt
-    assert "unclear    bars 2, 3" in txt
+    assert "unclear    bars 2-3" in txt
     assert body(abc).split("|")[1].split() == ["z16"]
 
 
@@ -241,10 +245,15 @@ def test_bad_arguments_stop_with_a_message(tmp_path, song, monkeypatch, extra, m
 
 def info(**kw):
     base = {"meter": R.meter_units("4/4", 16), "n_bars": 2, "how": "steady grid", "bpm": 120.0, "bpm_q": 120.0,
-            "t_bar1": 2.5, "t_end": 6.5, "tname": "fake", "octave_shift": 0, "key": "C", "key_est": "C",
-            "key_r": 0.8, "runner": (0.6, "Am")}
+            "t_bar1": 2.5, "t_end": 6.5, "key": "C", "key_est": "C", "key_r": 0.8, "runner": (0.6, "Am")}
     base.update(kw)
     return base
+
+
+def one(a, q, report=None, octave_shift=0):
+    """The hands list of a one-hand run."""
+    return [{"hand": a.hand, "part": a.part, "q": q, "report": report or new_report(),
+             "octave_shift": octave_shift, "tname": "fake"}]
 
 
 HEAD = {"notes": ["3"], "bars": ["2"], "level": ["1"], "range": ["C4", "E4"]}
@@ -252,7 +261,8 @@ HEAD = {"notes": ["3"], "bars": ["2"], "level": ["1"], "range": ["C4", "E4"]}
 
 def test_report_lists_bars_and_positions():
     q = [[0, 8, 60, 1.0], [8, 8, 62, 1.0], [16, 16, 64, 1.0]]
-    lines = R.notes_report(args(part="other", hand="right"), info(), q, new_report(), HEAD, [])
+    a = args(part="other", hand="right", whole=False)
+    lines = R.notes_report(a, info(), one(a, q), HEAD, [])
     assert "   1: C4@0/8 D4@8/8" in lines and "   2: E4@0/16" in lines
     assert any(l.startswith("range      C4 - E4, 3 notes") for l in lines)
     assert any("next Am r=0.60" in l for l in lines)
@@ -262,21 +272,26 @@ def test_report_octave_and_fold_lines_name_the_written_pitches():
     rep = new_report()
     rep["octave_fixed"] = [(4, 57, 69)]             # before the range move
     rep["folded"] = [(8, 88, 76)]                   # after the move, before the transpose
-    lines = R.notes_report(args(part="vocals", hand="right", transpose=-2), info(octave_shift=12),
-                           [[0, 16, 60, 1.0]], rep, HEAD, [])
+    a = args(part="vocals", hand="right", transpose=-2, whole=False)
+    lines = R.notes_report(a, info(), one(a, [[0, 16, 60, 1.0]], rep, octave_shift=12), HEAD, [])
     text = "\n".join(lines)
     assert "heard as G4 was moved to G5" in text      # 57+12-2, 69+12-2
     assert "D6 is outside the hand's range, written as D5" in text
 
 
 def test_report_length_warning_and_problems():
-    lines = R.notes_report(args(), info(n_bars=20), [[0, 4, 40, 1.0]], new_report(), None, ["it broke"])
+    a = args(whole=False)
+    lines = R.notes_report(a, info(n_bars=20), one(a, [[0, 4, 40, 1.0]]), None, ["it broke"])
     text = "\n".join(lines)
     assert "length     20 bars" in text and "PROBLEMS\n  it broke" in text
+    # a whole song is long on purpose: no hook-length warning
+    a = args(whole=True)
+    assert "length     " not in "\n".join(R.notes_report(a, info(n_bars=90), one(a, [[0, 4, 40, 1.0]]), HEAD, []))
 
 
 def test_report_key_with_too_few_notes():
-    lines = R.notes_report(args(), info(runner=None, key_r=0.0), [], new_report(), HEAD, [])
+    a = args(whole=False)
+    lines = R.notes_report(a, info(runner=None, key_r=0.0), one(a, []), HEAD, [])
     assert any("too few notes to tell" in l for l in lines)
 
 
@@ -289,11 +304,83 @@ def test_defaults_hand_follows_the_part_and_title_the_file_name():
     assert R.parse_args(["s.mp3", "--from", "1", "--to", "2", "--part", "bass", "--hand", "right"]).hand == "right"
 
 
-def test_from_and_to_are_required():
-    with pytest.raises(SystemExit):
-        R.parse_args(["s.mp3", "--from", "1"])
+def test_from_and_to_are_optional_and_hands_pick_their_stems():
+    a = R.parse_args(["s.mp3"])
+    assert a.whole and a.hands == [("left", "bass")]
+    assert not R.parse_args(["s.mp3", "--from", "1"]).whole
+    a = R.parse_args(["s.mp3", "--right", "vocals", "--left", "bass"])
+    assert a.hands == [("right", "vocals"), ("left", "bass")] and a.model == "htdemucs"
+    assert R.parse_args(["s.mp3", "--right", "piano"]).hands == [("right", "piano")]
+    assert R.parse_args(["s.mp3", "--part", "guitar"]).model == "htdemucs_6s"    # the 6-stem model
+    assert R.parse_args(["s.mp3", "--part", "guitar", "--model", "x"]).model == "x"
+
+
+def test_compact_bar_runs():
+    assert R.compact([1, 2, 3, 7, 9, 10]) == "1-3, 7, 9-10"
+    assert R.compact([4]) == "4" and R.compact([]) == ""
 
 
 def test_the_wrapper_runs_in_the_venv():
     r = subprocess.run([os.path.join(R.HERE, "recognize"), "--help"], capture_output=True, text=True)
     assert r.returncode == 0 and "--part" in r.stdout
+
+
+# ------------------------------------------------------------------ whole recordings, two hands
+
+def line(pitches, first_beat, beats_each=1.0, amp=0.9):
+    """Made-up test line: one note per `beats_each` beats from `first_beat`."""
+    out = []
+    for i, p in enumerate(pitches):
+        t0 = beat(first_beat + i * beats_each)
+        out.append((t0, t0 + beats_each * 0.5 - 0.02, p, amp))
+    return out
+
+
+def test_whole_recording_without_from_and_to(tmp_path, song, monkeypatch):
+    # notes from bar 1 to the end of the 20 s clicks (38 beats after the first)
+    tune = line([60, 62, 64, 65, 67, 65, 64, 62] * 4, 0)
+    Fakes(monkeypatch, tune)
+    rc, abc, txt, work = run(tmp_path, song, "--part", "other")
+    assert rc == 0, txt
+    assert "the whole recording" in txt and "a hook is best" not in txt
+    assert abc.count("|") >= 9                           # 32 beats = 8 bars at least
+    assert device(work)                                    # the device's parser reads notes back
+
+
+def test_two_hands_write_two_voices(tmp_path, song, monkeypatch):
+    right = line([64, 67, 69, 67, 64, 62, 60, 62], 4)        # bars 2-3, quarters
+    left = line([36, 43, 41, 38], 4, beats_each=2.0)          # half notes under it
+    f = Fakes(monkeypatch, {"vocals": right, "bass": left})
+    rc, abc, txt, work = run(tmp_path, song, "--from", "2.5", "--to", "6.5", "--right", "vocals", "--left", "bass")
+    assert rc == 0, txt
+    assert set(f.separated) == {"vocals", "bass"}
+    assert f.transcribed == ["pyin", "basicpitch"]           # vocals through pYIN, bass through Basic Pitch
+    v1, v2 = abc.index("V:1 clef=treble"), abc.index("V:2 clef=bass")
+    assert v1 < v2 and "clef=bass" not in abc[:v1]           # the key line carries no clef
+    treble, bass = abc[v1:v2], abc[v2:]
+    assert "C," in bass or "C,," in bass                      # C2 in the left hand
+    assert "E" in treble and "," not in treble.split("\n", 1)[1]
+    assert "right      vocals" in txt and "left       bass" in txt
+    assert "right hand, bar by bar" in txt and "left hand, bar by bar" in txt
+    slug = os.path.basename(work)
+    assert os.path.exists(os.path.join(work, f"{slug}.right.grid.mid"))
+    assert os.path.exists(os.path.join(work, f"{slug}.left.grid.mid"))
+
+
+def test_two_hands_from_one_stem_take_top_and_bottom(tmp_path, song, monkeypatch):
+    # a piano stem with two notes per onset: the right hand gets the top, the left the bottom
+    chords = line([72, 74, 76, 77], 4, beats_each=2.0) + line([48, 50, 52, 53], 4, beats_each=2.0)
+    f = Fakes(monkeypatch, {"piano": chords})
+    rc, abc, txt, _ = run(tmp_path, song, "--from", "2.5", "--to", "6.5", "--right", "piano", "--left", "piano")
+    assert rc == 0, txt
+    assert f.model == "htdemucs_6s"
+    assert "range      right: C5 - F5" in txt and "range      left: C3 - F3" in txt
+
+
+def test_long_preview_is_the_two_together(tmp_path, song, monkeypatch):
+    monkeypatch.setattr(R, "PREVIEW_AB_MAX", 5.0)
+    Fakes(monkeypatch, line([60, 62, 64, 65] * 4, 0))
+    _, _, _, work = run(tmp_path, song, "--part", "other")
+    ab = sf.info(os.path.join(work, "preview_ab.wav")).duration
+    ours = sf.info(os.path.join(work, "ours.wav")).duration
+    assert abs(ab - ours) < 0.01                               # not original + ours + both
