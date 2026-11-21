@@ -52,3 +52,11 @@ typedef struct {
 } app_state_t;
 
 extern app_state_t g_state;
+
+// The volume heard: the higher of the box's knob and the keyboard's slider (either one
+// alone can set it; a slider not moved since start-up and not remembered counts as 0)
+static inline int app_volume_pct(void)
+{
+    int k = g_state.volume_pct, s = g_state.slider_pct;
+    return s > k ? s : k;
+}

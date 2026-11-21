@@ -524,7 +524,8 @@ static void toast_frame(uint32_t now)
 // --------------------------------------------------------------------------- volume pop-up
 
 // Two controls set the loudness: the knob on the box and the keyboard's slider
-// (CC7); they multiply. When either moves, a pop-up shows both for a moment.
+// (CC7); the higher one is the level (app_volume_pct). When either moves, a pop-up shows
+// both for a moment, the one in effect bright.
 #define VOL_POPUP_MS     1500
 #define VOL_SETTLE_MS    2500       // the knob's first readings after boot are not a change
 #define VOL_KNOB_STEP    1          // knob % that counts as turning it (audio_out already holds the reading steady)
@@ -551,8 +552,8 @@ static void vol_set(int i, int pct, const char *text)
 
 static void vol_frame(uint32_t now)
 {
-    // An unmoved slider (-1, also after re-plugging the keyboard) counts as full
-    int knob = g_state.volume_pct, slider = g_state.slider_pct < 0 ? 100 : g_state.slider_pct;
+    // A slider not known yet (-1: not moved since the keyboard came, nothing remembered)
+    int knob = g_state.volume_pct, slider = g_state.slider_pct;
     // Small knob drift updates an open pop-up but does not open one
     bool knob_moved = s_vol_knob < 0 || abs(knob - s_vol_knob) >= VOL_KNOB_STEP || (s_vol && knob != s_vol_knob);
     if (!knob_moved && slider == s_vol_slider) {
@@ -580,8 +581,12 @@ static void vol_frame(uint32_t now)
     char buf[16];
     snprintf(buf, sizeof(buf), "%d%%", knob);
     vol_set(0, knob, buf);
-    snprintf(buf, sizeof(buf), "%d%%", slider);
-    vol_set(1, slider, buf);
+    if (slider >= 0) snprintf(buf, sizeof(buf), "%d%%", slider);
+    else snprintf(buf, sizeof(buf), "--");
+    vol_set(1, slider < 0 ? 0 : slider, buf);
+    bool slider_wins = slider > knob;
+    theme_set_text_color(s_vol_val[0], slider_wins ? COL_DIM : COL_TEXT);
+    theme_set_text_color(s_vol_val[1], slider_wins ? COL_TEXT : COL_DIM);
 }
 
 // Shown (it and every parent not hidden) and usable (not disabled)

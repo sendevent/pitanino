@@ -72,7 +72,7 @@ static row_state_t row(int r, char *text, size_t len)
         }
     }
     case ROW_VOLUME:
-        snprintf(text, len, "%d%%", g_state.volume_pct);
+        snprintf(text, len, "%d%%", app_volume_pct());
         return ST_FINE;
     case ROW_WIFI:
         switch (g_state.wifi_state) {

@@ -197,9 +197,13 @@ static void audio_task(void *arg)
             if (!quiet && knob.out >= 0.0f && raw > knob.out) raw = knob.out;
             float pos = uu_knob_step(&knob, raw);
 #endif
+            g_state.volume_pct = (int)(pos * 100.0f + 0.5f);
+            // The level: the higher of the knob and the keyboard's slider (the same scale:
+            // knob 30 %, slider 12 % plays as 30 %)
+            int slider = g_state.slider_pct;
+            if (slider >= 0 && slider / 100.0f > pos) pos = slider / 100.0f;
             // Squared curve feels roughly logarithmic; bottom of travel is true silence
             gain = pos < POT_DEADZONE ? 0.0f : pos * pos;
-            g_state.volume_pct = (int)(pos * 100.0f + 0.5f);
         }
 
         int64_t t0 = esp_timer_get_time();

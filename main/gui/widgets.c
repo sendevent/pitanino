@@ -166,7 +166,7 @@ void status_bar_update(status_bar_t *sb)
 {
     if (!sb->bar) return;
     char buf[48];
-    snprintf(buf, sizeof(buf), LV_SYMBOL_VOLUME_MAX " %d%%", g_state.volume_pct);
+    snprintf(buf, sizeof(buf), LV_SYMBOL_VOLUME_MAX " %d%%", app_volume_pct());
     theme_set_text(sb->vol, buf);
     theme_set_text_color(sb->wifi, wifi_color());
     bool blink = g_state.wifi_state == WIFI_STATE_CONNECTING && (lv_tick_get() / 500) % 2;

@@ -113,7 +113,6 @@ static int s_patch;
 static bool s_sustain;
 static float s_bend_semis;       // pitch wheel, +/-2 semitones
 static float s_mod_wheel;        // 0..1
-static float s_channel_volume = 1.0f;   // CC7 from the keyboard's volume slider
 static float s_lfo_phase;
 static float s_mix_l[AUDIO_BLOCK], s_mix_r[AUDIO_BLOCK];
 
@@ -267,11 +266,10 @@ static float tau_to_coef(float tau)
 }
 
 // A MIDI controller only sends its slider position when the slider moves, so after
-// (re)connecting the real position is unknown: play at full level, show "--" (with
-// nothing better known: synth_guess_slider)
+// (re)connecting the real position is unknown: the knob alone sets the level, show "--"
+// (with nothing better known: synth_guess_slider)
 void synth_reset_slider(void)
 {
-    s_channel_volume = 1.0f;
     g_state.slider_pct = -1;
 }
 
@@ -281,7 +279,6 @@ void synth_guess_slider(int pct)
         synth_reset_slider();
         return;
     }
-    s_channel_volume = pct / 100.0f;
     g_state.slider_pct = pct;
 }
 
@@ -481,7 +478,6 @@ void synth_handle_midi(const midi_msg_t *m)
         switch (m->data1) {
         case 1:   s_mod_wheel = m->data2 / 127.0f; break;
         case 7:
-            s_channel_volume = m->data2 / 127.0f;
             g_state.slider_pct = (m->data2 * 100 + 63) / 127;
             break;
         case 64:  set_sustain(m->data2 >= 64); break;
@@ -665,7 +661,7 @@ void synth_render(int16_t *out, int n, float gain)
         // Volume is applied before the limiter, so single notes can be loud while
         // mashed chords are turned down instead of distorting. Fast attack, slow
         // release; the soft clipper catches the residue.
-        float target = gain * s_channel_volume * OUTPUT_DRIVE;
+        float target = gain * OUTPUT_DRIVE;
         float peak = 0.0f;
         for (int i = 0; i < chunk; i++) {
             float a = fabsf(s_mix_l[i]), b = fabsf(s_mix_r[i]);

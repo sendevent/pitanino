@@ -102,8 +102,10 @@ Arduino test firmware is kept in `legacy/`.
   left; a moment for both hands says so ("left A, right C").
   Other buttons are logged (and shown with GUI_PERF builds).
 - **Web page** (`http://<ip>/` when Wi-Fi is up): remote buttons, test keys, live screen.
-- **Volume pot**: master volume. The keyboard's **volume slider** (CC7) also scales it;
-  a pop-up shows both whenever one moves. Sustain pedal, pitch wheel, mod wheel (vibrato) and Program Change work;
+- **Volume pot** and the keyboard's **volume slider** (CC7): the higher of the two is the
+  volume (knob 30 %, slider 12 % plays at 30 %). The slider's last position is remembered
+  over restarts (a keyboard sends it only when it moves); a pop-up shows both whenever one
+  moves, the one in effect bright. Sustain pedal, pitch wheel, mod wheel (vibrato) and Program Change work;
   any MIDI channel is accepted.
 - Keyboard settings scrambled? Power it off, hold octave **+** and **−**, power on, release.
 
