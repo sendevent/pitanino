@@ -17,6 +17,7 @@
 #define PYT_SYMBOL_HEART_BROKEN "\xEF\x9E\xA9"   // U+F7A9
 #define PYT_SYMBOL_FLAG         "\xEF\x84\x9E"   // U+F11E chequered flag
 #define PYT_SYMBOL_LOCK         "\xEF\x80\xA3"   // U+F023 lock
+#define PYT_SYMBOL_DRUM         "\xEF\x95\xA9"   // U+F569 drum (the metronome)
 
 // ---- top status bar (y 0..20): MODE + title on the left; tempo, keyboard, lives,
 // Wi-Fi and volume on the right

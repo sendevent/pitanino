@@ -337,6 +337,46 @@ static void instr_icon_clicked(lv_event_t *e)
     run_sound_step(1);
 }
 
+// The status bar's drum: the metronome off / soft / loud (the player's setting, as in
+// Settings; kept in RAM now, written when the run ends). Dim while off.
+static lv_obj_t *s_metro_icon;
+
+static void metro_icon_show(void)
+{
+    if (s_metro_icon) theme_set_text_color(s_metro_icon, library_metronome() ? COL_TEXT : COL_DIM);
+}
+
+static void metro_icon_clicked(lv_event_t *e)
+{
+    uint8_t level = (library_metronome() + 1) % (LIBRARY_METRO_LOUD + 1);
+    library_set_metronome(level, library_metronome_bpm());
+    metro_icon_show();
+    static const i18n_str_t names[] = {S_SEG_OFF, S_SEG_SOFT, S_SEG_LOUD};
+    // Its tempo: the song's (as played now), or the one set for playing without a song
+    const song_t *song = run()->song;
+    int bpm = song ? (int)(song_beat_bpm(song) * run()->cfg.tempo_scale + 0.5f) : library_metronome_bpm();
+    char t[80], b[16];
+    snprintf(b, sizeof(b), tr(S_METRO_BPM), bpm);
+    if (level) snprintf(t, sizeof(t), PYT_SYMBOL_DRUM "  %s: %s, %s", tr(S_METRONOME), tr(names[level]), b);
+    else snprintf(t, sizeof(t), PYT_SYMBOL_DRUM "  %s: %s", tr(S_METRONOME), tr(names[level]));
+    hint_toast(t);
+}
+
+static void metro_icon_create(void)
+{
+    s_metro_icon = status_bar_add_icon(&s_bar, PYT_SYMBOL_DRUM, COL_TEXT, metro_icon_clicked);
+    status_bar_focusable(s_metro_icon);
+    metro_icon_show();
+}
+
+// The chip above the key strip for short notes (hints, the sound, the metronome)
+static void hint_toast_create(lv_obj_t *scr)
+{
+    s_hint_toast = theme_rect(scr, 100, STRIP_Y - 26, 120, 22, COL_SURFACE2, 11);
+    lv_obj_center(theme_label(s_hint_toast, FONT_12, COL_TEXT, ""));
+    lv_obj_add_flag(s_hint_toast, LV_OBJ_FLAG_HIDDEN);
+}
+
 static void prev_clicked(lv_event_t *e)
 {
     run_sound_step(-1);
@@ -618,7 +658,7 @@ static void create_countin(lv_obj_t *scr, const song_t *song)
 
     char info[96];
     snprintf(info, sizeof(info), tr(S_COUNTIN_INFO), song->ts_num, song->ts_den,
-             (int)(song_bpm(song) * run()->cfg.tempo_scale + 0.5f));   // (Game levels slow it)
+             (int)(song_beat_bpm(song) * run()->cfg.tempo_scale + 0.5f));   // (Game levels slow it)
     lv_obj_t *il = theme_label(s_countin, FONT_10, COL_DIM, info);
     lv_obj_align(il, LV_ALIGN_TOP_MID, 0, 138);
     s_lead_ticks = -practice_position(run());
@@ -635,6 +675,7 @@ static void create(lv_obj_t *scr)
     s_countin = NULL;
     s_instr_name = NULL;
     s_hint_toast = NULL;
+    s_metro_icon = NULL;
     s_oct_toast = NULL;
     s_pause_panel = s_pause_why = s_hint_icon = NULL;
     s_kbd_was_on = g_state.usb_state == USB_STATE_CONNECTED;
@@ -661,6 +702,8 @@ static void create(lv_obj_t *scr)
     if (mode == PRACTICE_FREE) {
         g_state.key_offset = 0;                 // free play: the keyboard as it is
         create_free(scr);
+        metro_icon_create();
+        hint_toast_create(scr);
         lv_group_focus_obj(s_pause_icon);
         return;
     }
@@ -695,9 +738,8 @@ static void create(lv_obj_t *scr)
     theme_set_text_color(s_hint_icon, s_hints ? COL_TEXT : COL_SUN);
     lv_obj_add_flag(s_keys.box, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(s_keys.box, strip_long_pressed, LV_EVENT_LONG_PRESSED, NULL);
-    s_hint_toast = theme_rect(scr, 100, STRIP_Y - 26, 120, 22, COL_SURFACE2, 11);
-    lv_obj_center(theme_label(s_hint_toast, FONT_12, COL_TEXT, ""));
-    lv_obj_add_flag(s_hint_toast, LV_OBJ_FLAG_HIDDEN);
+    metro_icon_create();
+    hint_toast_create(scr);
     s_oct_toast = theme_rect(scr, 10, STRIP_Y - 26, 300, 22, COL_CORAL, 11);
     lv_obj_center(theme_label(s_oct_toast, FONT_12, COL_BG, ""));
     lv_obj_add_flag(s_oct_toast, LV_OBJ_FLAG_HIDDEN);
@@ -713,7 +755,7 @@ static void create(lv_obj_t *scr)
         s_seen_speedups = 0;
     } else if (song) {
         char buf[16];
-        snprintf(buf, sizeof(buf), LV_SYMBOL_BELL " %d", (int)(song_bpm(song) * run()->cfg.tempo_scale + 0.5f));
+        snprintf(buf, sizeof(buf), LV_SYMBOL_BELL " %d", (int)(song_beat_bpm(song) * run()->cfg.tempo_scale + 0.5f));
         status_bar_set_info(&s_bar, buf);
     }
     if (song && set->count_in && practice_position(run()) < 0) create_countin(scr, song);
@@ -942,7 +984,7 @@ static void frame(uint32_t now)
     practice_t *r = run();
     metronome_frame(r);
     // The sound changed (here, from the keyboard or the web page): its name for a moment
-    if (s_hint_toast && g_state.instrument != s_shown_instr) {
+    if (s_hint_toast && g_state.instrument != s_shown_instr && r->cfg.mode != PRACTICE_FREE) {
         s_shown_instr = g_state.instrument;
         char t[48];
         snprintf(t, sizeof(t), LV_SYMBOL_AUDIO "  %s", theme_patch_name(s_shown_instr));
@@ -1078,6 +1120,7 @@ static void leave(void)
     s_view = NULL;
     s_countin = NULL;
     s_hint_toast = NULL;
+    s_metro_icon = NULL;
     s_oct_toast = NULL;
     s_pause_panel = s_pause_why = s_hint_icon = NULL;
     run_gate_forget(&s_gate);

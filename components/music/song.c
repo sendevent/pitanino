@@ -109,6 +109,14 @@ float song_bpm(const song_t *s)
     return s->tempo_us ? 60000000.0f / (float)s->tempo_us : 120.0f;
 }
 
+float song_beat_bpm(const song_t *s)
+{
+    uint32_t bar = song_ticks_per_bar(s), per_bar = s->ts_num ? s->ts_num : 4;
+    uint32_t beat = bar / per_bar;
+    if (!beat) return song_bpm(s);
+    return song_bpm(s) * (float)SONG_PPQ / (float)beat;
+}
+
 int song_level(const song_t *s)
 {
     bool used[128] = {false};
