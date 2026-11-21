@@ -106,7 +106,7 @@ On power-up you hear a short C-E-G-C chime: the audio path works before any keyb
 
 ## Songs
 
-Eighteen songs are built in (`assets/songs`), listed easiest first: Seven Nation Army (riff), Du hast (riff), Bella Ciao, Oye Como Va (bass riff), We Wish You a Merry Christmas, In the Hall of the Mountain King, Sweet Dreams (bass riff), Jingle Bells, Happy Birthday, Eine kleine Nachtmusik, Mission: Impossible (bass riff), Für Elise, Korobeiniki (the Tetris theme), The Pink Panther, Megalovania, Katyusha, the Turkish March and The Entertainer. The riffs are left-hand songs. More can be uploaded on the web page as
+Nineteen songs are built in (`assets/songs`), listed easiest first: Stomp Steps (an original practice piece: one hand, then both), Seven Nation Army (riff), Du hast (riff), Bella Ciao, Oye Como Va (bass riff), We Wish You a Merry Christmas, In the Hall of the Mountain King, Sweet Dreams (bass riff), Jingle Bells, Happy Birthday, Eine kleine Nachtmusik, Mission: Impossible (bass riff), Für Elise, Korobeiniki (the Tetris theme), The Pink Panther, Megalovania, Katyusha, the Turkish March and The Entertainer. The riffs are left-hand songs. More can be uploaded on the web page as
 **ABC** text or **MIDI** files; see [docs/SONG_FORMAT.md](docs/SONG_FORMAT.md), including
 a prompt for getting ABC from an LLM.
 
