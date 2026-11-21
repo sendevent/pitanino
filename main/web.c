@@ -360,7 +360,7 @@ static void name_get_job(void *arg)
 static esp_err_t state_get(httpd_req_t *req)
 {
     if (!host_ok(req)) return ESP_FAIL;
-    char dev[96], name[40], ssid[70], json[460];
+    char dev[96], name[40], ssid[70], json[560];
     json_str(dev, sizeof(dev), g_state.usb_state == USB_STATE_CONNECTED ? g_state.device_name : "");
     // Settings belong to the GUI task: copy the name there (heap: a late job must not
     // write into this stack frame)
@@ -379,9 +379,13 @@ static esp_err_t state_get(httpd_req_t *req)
     free(raw);
     snprintf(json, sizeof(json),
              "{\"keyboard\":\"%s\",\"instrument\":\"%s\",\"volume\":%d,\"slider\":%d,\"cpu\":%d,\"voices\":%d,"
-             "\"wifi\":\"%s\",\"ssid\":\"%s\",\"name\":\"%s\",\"free_heap\":%u}",
+             "\"wifi\":\"%s\",\"ssid\":\"%s\",\"name\":\"%s\",\"free_heap\":%u,"
+             "\"internal_free\":%u,\"internal_min\":%u,\"internal_largest\":%u}",
              dev, synth_patch_name(g_state.instrument), g_state.volume_pct, g_state.slider_pct, g_state.cpu_pct,
-             g_state.active_voices, g_state.wifi_ip, ssid, name, (unsigned)esp_get_free_heap_size());
+             g_state.active_voices, g_state.wifi_ip, ssid, name, (unsigned)esp_get_free_heap_size(),
+             (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
+             (unsigned)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL),
+             (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
     return send_json(req, json);
 }
 

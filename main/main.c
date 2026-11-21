@@ -24,6 +24,7 @@
 #include "library.h"
 #include "gui.h"
 #include "net_log.h"
+#include "crash_rec.h"
 #include "bench.h"
 
 static const char *TAG = "MAIN";
@@ -105,7 +106,8 @@ void app_main(void)
 #else
     net_log_start();            // Wi-Fi log, web page and updates, if a network is configured
 #endif
-    ESP_LOGI(TAG, "Pytanyano starting");
+    ESP_LOGI(TAG, "Pytanyano starting (reset reason %d)", (int)esp_reset_reason());
+    crash_rec_report();         // what the last crash was, into the Wi-Fi log
 
     ESP_ERROR_CHECK(audio_out_start());
     gui_start();                // display failure is not fatal

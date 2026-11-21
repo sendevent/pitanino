@@ -35,7 +35,8 @@ CONFIG_SPIRAM_SPEED_80M=y
 
 # LVGL user interface (main/gui*)
 CONFIG_LV_COLOR_DEPTH_16=y
-CONFIG_LV_USE_CLIB_MALLOC=y
+# Its memory in PSRAM (main/gui/lv_mem_psram.c): internal RAM is tight
+CONFIG_LV_USE_CUSTOM_MALLOC=y
 CONFIG_LV_USE_CLIB_STRING=y
 CONFIG_LV_USE_CLIB_SPRINTF=y
 CONFIG_LV_DEF_REFR_PERIOD=20
@@ -53,3 +54,11 @@ CONFIG_LV_DRAW_SW_SUPPORT_A8=y
 
 # Two web servers (page + updates), the log server and a browser need more than 10 sockets
 CONFIG_LWIP_MAX_SOCKETS=16
+
+# Internal RAM is tight (the GUI's draw buffers and LVGL's objects live there; ESP-IDF v6
+# took ~14 KB more of it, and a radio wake-up that found none crashed the board,
+# 2026-11-21): Wi-Fi code runs from flash and its packet buffers go to PSRAM. The link only
+# carries the log, the web page and updates, so its speed does not matter.
+# CONFIG_ESP_WIFI_IRAM_OPT is not set
+# CONFIG_ESP_WIFI_RX_IRAM_OPT is not set
+CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP=y

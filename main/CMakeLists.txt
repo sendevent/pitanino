@@ -26,11 +26,11 @@ execute_process(COMMAND ${CMAKE_COMMAND} -E copy_if_different "${SONGS_C}.new" "
 endif()
 
 idf_component_register(
-    SRCS "main.c" "usb_midi_host.c" "synth.c" "audio_out.c" "lcd.c" "touch.c" "net_log.c" "bench.c" "midi_log.c" "diag.c"
+    SRCS "main.c" "usb_midi_host.c" "synth.c" "audio_out.c" "lcd.c" "touch.c" "net_log.c" "crash_rec.c" "bench.c" "midi_log.c" "diag.c"
          "piano.c" "library.c" "web.c" "web_page.c" "${SONGS_C}"
          "gui/gui.c" "gui/theme.c" "gui/widgets.c" "gui/glyphs.c" "gui/staff.c" "gui/roll.c" "gui/game.c"
          "gui/scr_home.c" "gui/scr_songs.c" "gui/scr_play.c" "gui/scr_summary.c" "gui/scr_settings.c" "gui/scr_add_songs.c"
-         "gui/scr_touch_cal.c" "gui/scr_name.c" "gui/scr_beetles.c" "gui/scr_splash.c" "gui/scr_course.c" "gui/scr_who.c" "gui/dialogs.c"
+         "gui/scr_touch_cal.c" "gui/scr_name.c" "gui/scr_beetles.c" "gui/scr_splash.c" "gui/scr_course.c" "gui/scr_who.c" "gui/dialogs.c" "gui/lv_mem_psram.c"
          "gui/fonts/pyt_montserrat_10.c" "gui/fonts/pyt_montserrat_12.c" "gui/fonts/pyt_montserrat_14.c"
          "gui/fonts/pyt_montserrat_16.c" "gui/fonts/pyt_montserrat_20.c"
     INCLUDE_DIRS "." "gui"
@@ -39,3 +39,10 @@ idf_component_register(
                  music touch_cal i18n netutil pianobank usbmidi uiutil beetles course
     REQUIRES lvgl__lvgl joltwallet__littlefs
 )
+# crash_rec.c records a panic before IDF's handler reports it (and resets)
+target_link_options(${COMPONENT_LIB} INTERFACE "-Wl,--wrap=esp_panic_handler")
+# LVGL's allocator (gui/lv_mem_psram.c): only LVGL calls it, so the linker must be told to keep it
+foreach(sym lv_mem_init lv_mem_deinit lv_mem_add_pool lv_mem_remove_pool lv_malloc_core lv_realloc_core
+            lv_free_core lv_mem_monitor_core lv_mem_test_core)
+    target_link_options(${COMPONENT_LIB} INTERFACE "-Wl,--undefined=${sym}")
+endforeach()

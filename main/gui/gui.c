@@ -339,6 +339,7 @@ static void perf_frame(uint32_t now)
     snprintf(buf, sizeof(buf), "%lu fps  avg %lu  max %lu ms", (unsigned long)s_frames,
              (unsigned long)(s_frames ? s_render_sum_us / s_frames / 1000 : 0), (unsigned long)(s_render_max_us / 1000));
     theme_set_text(lv_obj_get_child(s_perf, 0), buf);
+    ESP_LOGI(TAG, "perf: %s, internal RAM %u free", buf, (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
     s_frames = s_render_max_us = s_render_sum_us = 0;
     s_perf_ms = now;
 }
