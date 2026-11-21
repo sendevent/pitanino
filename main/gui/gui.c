@@ -525,7 +525,7 @@ static void toast_frame(uint32_t now)
 
 // Two controls set the loudness: the knob on the box and the keyboard's slider
 // (CC7); the higher one is the level (app_volume_pct). When either moves, a pop-up shows
-// both for a moment, the one in effect bright.
+// both for a moment, the one in effect bright (not while playing: the status bar says it).
 #define VOL_POPUP_MS     1500
 #define VOL_SETTLE_MS    2500       // the knob's first readings after boot are not a change
 #define VOL_KNOB_STEP    1          // knob % that counts as turning it (audio_out already holds the reading steady)
@@ -567,6 +567,16 @@ static void vol_frame(uint32_t now)
     s_vol_knob = knob;
     s_vol_slider = slider;
     if (first || now < VOL_SETTLE_MS) return;
+    // Not over the notes while playing (a run, a Beetles round, a course task; its pause
+    // panel is fine): the level still changes, the status bar shows it
+    bool playing = (s_cur == SCR_PLAY || s_cur == SCR_BEETLES || s_cur == SCR_COURSE) && !s_modal;
+    if (playing) {
+        if (s_vol) {
+            lv_obj_delete(s_vol);
+            s_vol = NULL;
+        }
+        return;
+    }
     s_vol_ms = now;
     if (!s_vol) {
         s_vol = theme_rect(lv_layer_top(), 50, 26, 220, 62, COL_SURFACE2, 10);
