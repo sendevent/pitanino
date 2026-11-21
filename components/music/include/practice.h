@@ -37,11 +37,17 @@ typedef enum {
 #define PRACTICE_HANDS_BOTH  0x03
 
 #define PRACTICE_ON_TIME_MS  80        // a timed hit this close to the written start is "on time"
+#define PRACTICE_PATIENCE_ALWAYS UINT32_MAX
 
 typedef struct {
     practice_mode_t mode;
     float tempo_scale;                 // 1.0 = written tempo, 0.5 = half speed
-    bool wait_for_notes;               // FOLLOW/TRAIN: pause at each note until it is played
+    bool wait_for_notes;               // pause at each note until it is played (FOLLOW)
+    // Timed modes (TRAIN): a note not played by the end of its window stops the song for up
+    // to this long (ticks, so it follows the tempo) before it counts as missed; a key
+    // pressed meanwhile is a (late) hit. 0: the song never waits; PRACTICE_PATIENCE_ALWAYS:
+    // it waits until the note is played
+    uint32_t patience_ticks;
     uint8_t hands;                     // PRACTICE_HAND_* mask
     uint16_t window_ms;                // timing tolerance either side of a note (timed modes)
     uint16_t lead_in_ms;               // countdown before the first beat
@@ -124,9 +130,12 @@ typedef struct {
     bool miss_tick_valid;              // GAME: a chord missed at one moment costs one life
     uint32_t miss_tick;
     uint32_t first_pending;            // index: notes before this are resolved
-    bool waiting;                      // wait mode: paused at wait_tick
+    bool waiting;                      // wait mode: paused at wait_tick (timed: standing at an overdue note)
     uint32_t wait_tick;
     uint32_t frozen_pos;               // song position (ticks) while waiting
+    uint32_t wait_since_ms;            // timed: when the song stopped at wait_tick
+    bool waited_valid;                 // timed: the song already stood at waited_tick (once per moment)
+    uint32_t waited_tick;
     bool finished;
     bool stopped;
     bool paused;

@@ -109,7 +109,7 @@ const char web_page_html[] =
 "async function progress(){try{const d=await(await fetch('/api/history')).json(),s=d.settings;"
 "if(d.playing){$('pmsg').textContent='A song is being played: progress after it';return}$('pmsg').textContent='';"
 "const hm=[1,2,3].filter(m=>s.hints&(1<<m)).map(m=>MODES[m]).join(', ')||'off';"
-"$('setts').textContent='Settings on the instrument: tempo '+s.tempo+'%, hands '+HANDS[s.hands]+', wait '+(s.wait?'on':'off')+"
+"$('setts').textContent='Settings on the instrument: tempo '+s.tempo+'%, hands '+HANDS[s.hands]+', Train waits '+String(s.train_patience).replace('_',' ')+"
 "', count-in '+(s.count_in?'on':'off')+', key hints: '+hm+', game level '+LEVELS[s.game&3]+', '+LANGS[s.lang]+"
 "' (change them on the instrument)';"
 "$('runs').innerHTML=d.runs.length?d.runs.map(r=>'<tr><td>'+(r.time?new Date(r.time*1000).toLocaleString():'-')+"

@@ -24,7 +24,7 @@
 #include "uiutil.h"
 
 typedef enum {
-    ROW_TEMPO, ROW_HANDS, ROW_WAIT, ROW_VIEW, ROW_COUNTIN, ROW_AUTOPLAY, ROW_HINTS, ROW_GAME_LEVEL, ROW_GAME_SOUNDS,
+    ROW_TEMPO, ROW_HANDS, ROW_PATIENCE, ROW_VIEW, ROW_COUNTIN, ROW_AUTOPLAY, ROW_HINTS, ROW_GAME_LEVEL, ROW_GAME_SOUNDS,
     ROW_SPEEDUP, ROW_INSTRUMENT, ROW_PLAYER, ROW_LANG, ROW_NOTES,
     ROW_WIFI_ON, ROW_WIFI, ROW_TOUCH,
     ROW_COUNT
@@ -37,7 +37,7 @@ static const struct {
 } s_rows[ROW_COUNT] = {
     [ROW_TEMPO] = {S_TEMPO, KIND_STEPPER},
     [ROW_HANDS] = {S_HANDS, KIND_SEGMENTS},
-    [ROW_WAIT] = {S_WAIT_FOR_NOTES, KIND_SWITCH},
+    [ROW_PATIENCE] = {S_TRAIN_WAITS, KIND_STEPPER},
     [ROW_VIEW] = {S_NOTES_AS, KIND_SEGMENTS},
     [ROW_COUNTIN] = {S_COUNT_IN, KIND_SWITCH},
     [ROW_AUTOPLAY] = {S_OTHER_HAND, KIND_SWITCH},
@@ -255,7 +255,12 @@ static void refresh(void)
             segments(box, ROW_HANDS, names, 3, sel);
             break;
         }
-        case ROW_WAIT: toggle(box, s->wait_for_notes); break;
+        case ROW_PATIENCE: {
+            static const i18n_str_t names[] = {S_PATIENCE_NONE, S_PATIENCE_HALF_BEAT, S_PATIENCE_BEAT,
+                                               S_PATIENCE_2_BEATS, S_PATIENCE_ALWAYS};
+            stepper(box, ROW_PATIENCE, tr(names[s->train_patience - LIBRARY_PATIENCE_NONE]), 96);
+            break;
+        }
         case ROW_WIFI_ON: toggle(box, !library_wifi_off()); break;
         case ROW_VIEW: {
             const char *const names[3] = {tr(S_SEG_AUTO), tr(S_SEG_SCORE), tr(S_SEG_ROLL)};
@@ -343,6 +348,15 @@ static void change(row_t row, int dir, bool wrap)
         break;
     }
     case ROW_VIEW: s.view = (uint8_t)((s.view + 3 + dir) % 3); break;
+    case ROW_PATIENCE: {
+        // Like the tempo: keys wrap around at the ends, the -/+ buttons stop there
+        int n = LIBRARY_PATIENCE_ALWAYS - LIBRARY_PATIENCE_NONE + 1;
+        int i = s.train_patience - LIBRARY_PATIENCE_NONE + dir;
+        if (wrap) i = (i + n) % n;
+        else i = i < 0 ? 0 : i >= n ? n - 1 : i;
+        s.train_patience = (uint8_t)(LIBRARY_PATIENCE_NONE + i);
+        break;
+    }
     case ROW_GAME_LEVEL:
         library_set_game((uint8_t)((library_game() & ~0x03) | ((LIBRARY_GAME_LEVEL(library_game()) + 3 + dir) % 3)));
         return;
@@ -617,8 +631,7 @@ static void row_clicked(lv_event_t *e)
             refresh();
             break;
         }
-        if (row == ROW_WAIT) s.wait_for_notes = !s.wait_for_notes;
-        else if (row == ROW_COUNTIN) s.count_in = !s.count_in;
+        if (row == ROW_COUNTIN) s.count_in = !s.count_in;
         else s.autoplay_other_hand = !s.autoplay_other_hand;
         library_settings_save(&s);
         refresh();

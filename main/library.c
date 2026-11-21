@@ -90,7 +90,7 @@ static void remember_time(int p, uint32_t t)
 static const app_settings_t s_default_settings = {
     .tempo_pct = 100,
     .hands = PRACTICE_HANDS_BOTH,
-    .wait_for_notes = true,
+    .train_patience = LIBRARY_PATIENCE_DEFAULT,
     .count_in = true,
     .autoplay_other_hand = true,
     .instrument = 0,
@@ -342,6 +342,7 @@ static void load_settings(void)
         if (tmp.tempo_pct < 40 || tmp.tempo_pct > 150) tmp.tempo_pct = 100;
         if ((tmp.hands & PRACTICE_HANDS_BOTH) == 0) tmp.hands = PRACTICE_HANDS_BOTH;
         if (tmp.view > 2) tmp.view = 0;
+        if (!LIBRARY_PATIENCE_VALID(tmp.train_patience)) tmp.train_patience = LIBRARY_PATIENCE_DEFAULT;
         s_settings = tmp;
     }
     // Wi-Fi credentials have their own keys, so a settings layout change keeps them
@@ -381,7 +382,8 @@ const app_settings_t *library_settings(void)
 // the same names
 typedef struct {
     uint8_t tempo_pct, hands;
-    bool wait_for_notes, count_in, autoplay_other_hand;
+    uint8_t train_patience;            // (was bool wait_for_notes: the same byte)
+    bool count_in, autoplay_other_hand;
     uint8_t view;
 } prefs_t;
 
@@ -399,14 +401,14 @@ static void prefs_key(int p, char *key, size_t len)
 
 static void prefs_from(prefs_t *pr, const app_settings_t *s)
 {
-    *pr = (prefs_t){s->tempo_pct, s->hands, s->wait_for_notes, s->count_in, s->autoplay_other_hand, s->view};
+    *pr = (prefs_t){s->tempo_pct, s->hands, s->train_patience, s->count_in, s->autoplay_other_hand, s->view};
 }
 
 static void prefs_to(app_settings_t *s, const prefs_t *pr)
 {
     s->tempo_pct = pr->tempo_pct >= 40 && pr->tempo_pct <= 150 ? pr->tempo_pct : 100;
     s->hands = pr->hands & PRACTICE_HANDS_BOTH ? pr->hands : PRACTICE_HANDS_BOTH;
-    s->wait_for_notes = pr->wait_for_notes;
+    s->train_patience = LIBRARY_PATIENCE_VALID(pr->train_patience) ? pr->train_patience : LIBRARY_PATIENCE_DEFAULT;
     s->count_in = pr->count_in;
     s->autoplay_other_hand = pr->autoplay_other_hand;
     s->view = pr->view <= 2 ? pr->view : 0;

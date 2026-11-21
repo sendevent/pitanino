@@ -26,7 +26,8 @@ practice_cfg_t practice_default_cfg(practice_mode_t mode)
     practice_cfg_t c = {
         .mode = mode,
         .tempo_scale = 1.0f,
-        .wait_for_notes = mode == PRACTICE_FOLLOW || mode == PRACTICE_TRAIN,
+        .wait_for_notes = mode == PRACTICE_FOLLOW,
+        .patience_ticks = mode == PRACTICE_TRAIN ? SONG_PPQ : 0,   // about a beat
         .hands = PRACTICE_HANDS_BOTH,
         .window_ms = 200,
         .lead_in_ms = mode == PRACTICE_FREE ? 0 : 2000,
@@ -260,10 +261,35 @@ void practice_tick(practice_t *p, uint32_t now_raw)
     }
 
     if (is_timed(p)) {
-        // Notes whose window has passed without their key are missed
+        if (p->waiting) {
+            // Standing at an overdue note (chord): until all of it is played or the
+            // patience runs out; then the song goes on from where it stopped
+            bool all = true;
+            for (uint32_t i = next_pending(p); i < s->n_notes && s->notes[i].start == p->wait_tick; i++) {
+                if (p->notes[i].state == NOTE_PENDING) all = false;
+            }
+            uint32_t stood = now - p->wait_since_ms;
+            if (!all && (p->cfg.patience_ticks == PRACTICE_PATIENCE_ALWAYS ||
+                         stood < (double)p->cfg.patience_ticks * p->ms_per_tick)) {
+                return;
+            }
+            p->waiting = false;
+            p->t0_ms = (int64_t)now - (int64_t)((double)p->frozen_pos * p->ms_per_tick + 0.5);
+        }
+        // Notes whose window has passed without their key are missed (after the song
+        // stood at them for the patience, if any)
         for (uint32_t i = next_pending(p); i < s->n_notes; i++) {
             if (practice_tick_time_ms(p, s->notes[i].start) + p->cfg.window_ms >= (int64_t)now) break;
             if (p->notes[i].state != NOTE_PENDING) continue;
+            if (p->cfg.patience_ticks && !(p->waited_valid && p->waited_tick == s->notes[i].start)) {
+                p->frozen_pos = (uint32_t)(practice_position(p) > 0 ? practice_position(p) : 0);
+                p->waiting = true;
+                p->wait_tick = s->notes[i].start;
+                p->wait_since_ms = now;
+                p->waited_valid = true;
+                p->waited_tick = s->notes[i].start;
+                return;
+            }
             p->notes[i].state = NOTE_MISSED;
             p->stats.missed++;
             break_streak(p);
@@ -317,6 +343,13 @@ static uint32_t match(practice_t *p, uint8_t pitch)
         int64_t window_ticks = (int64_t)(p->cfg.window_ms / p->ms_per_tick);
         int64_t limit = p->waiting ? (int64_t)p->wait_tick : (int64_t)practice_position(p) + window_ticks;
         for (uint32_t i = next_pending(p); i < s->n_notes && (int64_t)s->notes[i].start <= limit; i++) {
+            if (p->notes[i].state == NOTE_PENDING && s->notes[i].pitch == pitch) return i;
+        }
+        return UINT32_MAX;
+    }
+    if (p->waiting) {
+        // Standing at an overdue note: only that moment's notes, however late now
+        for (uint32_t i = next_pending(p); i < s->n_notes && s->notes[i].start <= p->wait_tick; i++) {
             if (p->notes[i].state == NOTE_PENDING && s->notes[i].pitch == pitch) return i;
         }
         return UINT32_MAX;

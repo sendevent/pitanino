@@ -43,10 +43,23 @@ typedef struct {
 // Best accuracy of a song in a mode; Game at a level (0..2)
 int library_best(const library_song_t *e, int mode, int level);
 
+// Train: how long the song stands at a note not played in time before going on (Follow
+// always waits). The values start at 2: the byte held the old "wait for notes" switch
+// (0/1), which reads as the default.
+typedef enum {
+    LIBRARY_PATIENCE_NONE = 2,         // keeps the beat strictly
+    LIBRARY_PATIENCE_HALF_BEAT,
+    LIBRARY_PATIENCE_BEAT,
+    LIBRARY_PATIENCE_2_BEATS,
+    LIBRARY_PATIENCE_ALWAYS,           // until the note is played
+} library_patience_t;
+#define LIBRARY_PATIENCE_DEFAULT LIBRARY_PATIENCE_BEAT
+#define LIBRARY_PATIENCE_VALID(v) ((v) >= LIBRARY_PATIENCE_NONE && (v) <= LIBRARY_PATIENCE_ALWAYS)
+
 typedef struct {
     uint8_t tempo_pct;                 // 40..150, % of the written tempo
     uint8_t hands;                     // PRACTICE_HAND_* mask
-    bool wait_for_notes;               // Follow/Train
+    uint8_t train_patience;            // library_patience_t
     bool count_in;                     // one bar of lead-in before the first note
     bool autoplay_other_hand;          // play the hand that is not practised
     uint8_t instrument;

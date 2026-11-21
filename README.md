@@ -22,8 +22,8 @@ All four end with a summary and are kept in a history, so progress shows per son
 | Mode | What it does |
 |---|---|
 | **Free play** | Just play (paper score on the stand). Counts notes, pace, loudness range. |
-| **Follow** | The score scrolls on screen (one or two staves). By default it waits at each note until it is played; the next keys are hinted on the key strip. |
-| **Train** | Notes as bars as long as they should be held; a held key fills its bar and a chip says "keep holding" / "let go!"; played bars turn teal (right), yellow (too short) or coral (too long). |
+| **Follow** | The score scrolls on screen (one or two staves). It waits at each note until it is played; the next keys are hinted on the key strip. |
+| **Train** | In time: the song keeps the beat, standing at a note not played in time for a moment (Settings: Train waits no / half a beat / 1 beat / 2 beats / always) before it counts as missed. Notes as bars as long as they should be held; a held key fills its bar and a chip says "keep holding" / "let go!"; played bars turn teal (right), yellow (too short) or coral (too long). |
 | **Game** | Note pills fly towards Pyta the mascot; catch them in time for points and combos. Levels Easy / Normal / Hard (60 / 80 / 100 % of the chosen tempo; one key a beat (the top note of a chord) / an eighth apart / every note to catch, the rest playing by themselves; timing window 300 / 200 / 120 ms; 7 / 5 / 3 hearts, Easy has no game over), catch and miss sounds, optional speed-up (+5 % per 10 hits in a row, up to +30 %), a finish line at the end. |
 | **Beetles** | Note reading: a beetle sits on the staff where a note is (or only its name is shown) and the child presses its key. Thirteen levels, from C-G around middle C to both clefs with sharps and flats, then note lengths (hold the key for the note's value, with a metronome tick). Each opens the next at 90 % right first time and a median of 3 s a note; the first levels forgive the octave. Missed and slow notes come back more often. |
 
@@ -42,7 +42,7 @@ the tempo played and the best streak; songs earn up to three medals (60 / 80 / 9
 With network time, Home shows the days practised this week.
 
 Settings: tempo (40-150 %), which hand to practise (the other hand can play along),
-wait for notes, notes as score or roll, count-in, key hints per mode (the keys to
+how long Train waits for a late note, notes as score or roll, count-in, key hints per mode (the keys to
 press next, and faintly the ones after; holding the key strip toggles them while
 playing), sound, language (English, Russian, Montenegrin), note names (C D E or
 Do Re Mi / До Ре Ми), Use Wi-Fi (off: the radio stays off, e.g. on a board whose supply can't start it), Wi-Fi (arrows between the fields and buttons; Enter types into a field with the on-screen keyboard, its ✓ goes on, Stop back), touch calibration (tap four crosses). The player's name

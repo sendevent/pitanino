@@ -140,6 +140,20 @@ static void end_run(void)
     gui_show(SCR_SUMMARY);
 }
 
+// Train's patience setting in song ticks: beats of the time signature (an eighth in 3/8)
+static uint32_t patience_ticks(const song_t *song, uint8_t setting)
+{
+    uint32_t beat = song_ticks_per_bar(song) / (song->ts_num ? song->ts_num : 4);
+    if (!beat) beat = SONG_PPQ;
+    switch (setting) {
+    case LIBRARY_PATIENCE_NONE: return 0;
+    case LIBRARY_PATIENCE_HALF_BEAT: return beat / 2;
+    case LIBRARY_PATIENCE_2_BEATS: return beat * 2;
+    case LIBRARY_PATIENCE_ALWAYS: return PRACTICE_PATIENCE_ALWAYS;
+    default: return beat;
+    }
+}
+
 static void start_run(void)
 {
     const app_settings_t *set = library_settings();
@@ -147,7 +161,7 @@ static void start_run(void)
     practice_cfg_t cfg = practice_default_cfg(mode);
     const song_t *song = mode == PRACTICE_FREE ? NULL : &g_gui.song;
     cfg.tempo_scale = set->tempo_pct / 100.0f;
-    if (mode == PRACTICE_FOLLOW || mode == PRACTICE_TRAIN) cfg.wait_for_notes = set->wait_for_notes;
+    if (mode == PRACTICE_TRAIN && song) cfg.patience_ticks = patience_ticks(song, set->train_patience);
     const library_song_t *e = library_get(g_gui.song_idx);
     cfg.hands = (e && e->two_hands) ? set->hands : PRACTICE_HANDS_BOTH;
     if (mode == PRACTICE_GAME) {
@@ -168,8 +182,10 @@ static void start_run(void)
         // Out of memory: the run is empty and finished (safe), so it goes to the summary
         ESP_LOGE(TAG, "not enough memory to start the run");
     }
-    ESP_LOGI(TAG, "run start: mode %d, lead-in %u ms, tempo x%.2f, wait %d, hands %d, ms/tick %.4f", mode,
-             cfg.lead_in_ms, cfg.tempo_scale, cfg.wait_for_notes, cfg.hands, run()->ms_per_tick);
+    ESP_LOGI(TAG, "run start: mode %d, lead-in %u ms, tempo x%.2f, wait %d, patience %ld ticks, hands %d, ms/tick %.4f",
+             mode, cfg.lead_in_ms, cfg.tempo_scale, cfg.wait_for_notes,
+             cfg.patience_ticks == PRACTICE_PATIENCE_ALWAYS ? -1L : (long)cfg.patience_ticks, cfg.hands,
+             run()->ms_per_tick);
     g_gui.run_valid = true;
     s_seen_missed = 0;
     s_ending = false;

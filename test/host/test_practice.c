@@ -31,6 +31,7 @@ static practice_cfg_t cfg(practice_mode_t mode, bool wait)
 {
     practice_cfg_t c = practice_default_cfg(mode);
     c.wait_for_notes = wait;
+    c.patience_ticks = 0;                  // strict timing unless a test sets it
     c.lead_in_ms = 1000;
     c.window_ms = 200;
     return c;
@@ -51,6 +52,10 @@ static void test_mode_names_and_defaults(void)
     TEST_ASSERT_TRUE(practice_default_cfg(PRACTICE_FOLLOW).wait_for_notes);
     TEST_ASSERT_FALSE(practice_default_cfg(PRACTICE_GAME).wait_for_notes);
     TEST_ASSERT_EQUAL_UINT8(PRACTICE_HANDS_BOTH, practice_default_cfg(PRACTICE_TRAIN).hands);
+    // Train keeps the beat, waiting about a beat for a late note; only Follow waits for every one
+    TEST_ASSERT_FALSE(practice_default_cfg(PRACTICE_TRAIN).wait_for_notes);
+    TEST_ASSERT_EQUAL_UINT32(SONG_PPQ, practice_default_cfg(PRACTICE_TRAIN).patience_ticks);
+    TEST_ASSERT_EQUAL_UINT32(0, practice_default_cfg(PRACTICE_GAME).patience_ticks);
 }
 
 static void test_timed_perfect_run(void)
@@ -690,6 +695,99 @@ static void test_unison_notes_merge(void)
     practice_free(&p);
 }
 
+// Train patience: notes at 1000 / 1500 / 2000 ms; the second one is overdue after 1700
+// (window 200), so the song stands from the next tick on
+static void test_train_patience_late_hit(void)
+{
+    const uint8_t pitches[] = {60, 62, 64};
+    make_song(pitches, NULL, 3, Q);
+    practice_t p;
+    practice_cfg_t c = cfg(PRACTICE_TRAIN, false);
+    c.patience_ticks = Q;                   // 500 ms
+    practice_start(&p, &s_song, &c, 0);
+    play(&p, 60, 1000, 400);
+    practice_tick(&p, 1750);
+    TEST_ASSERT_TRUE(p.waiting);
+    TEST_ASSERT_EQUAL_INT32(720, practice_position(&p));      // 750 ms into the song
+    practice_tick(&p, 1950);
+    TEST_ASSERT_EQUAL_INT32(720, practice_position(&p));      // stands still
+    TEST_ASSERT_EQUAL(NOTE_PENDING, p.notes[1].state);
+    practice_note_on(&p, 62, 90, 2000);     // 500 ms late: a hit, counted late
+    TEST_ASSERT_FALSE(p.waiting);
+    TEST_ASSERT_EQUAL(NOTE_HELD, p.notes[1].state);
+    TEST_ASSERT_EQUAL_INT16(500, p.notes[1].timing_ms);
+    // The song goes on from where it stood: the third note is now at 2250
+    TEST_ASSERT_EQUAL_INT32(720, practice_position(&p));
+    practice_note_off(&p, 62, 2200);
+    play(&p, 64, 2250, 400);
+    TEST_ASSERT_EQUAL_INT16(0, p.notes[2].timing_ms);
+    practice_tick(&p, 4000);
+    TEST_ASSERT_TRUE(practice_finished(&p));
+    TEST_ASSERT_EQUAL_UINT32(3, p.stats.hit);
+    TEST_ASSERT_EQUAL_UINT32(0, p.stats.missed);
+    TEST_ASSERT_EQUAL_UINT32(1, p.stats.late);
+    TEST_ASSERT_EQUAL_UINT32(2, p.stats.on_time);
+    practice_free(&p);
+}
+
+static void test_train_patience_runs_out(void)
+{
+    const uint8_t pitches[] = {60, 62, 64};
+    make_song(pitches, NULL, 3, Q);
+    practice_t p;
+    practice_cfg_t c = cfg(PRACTICE_TRAIN, false);
+    c.patience_ticks = Q / 2;               // 250 ms
+    practice_start(&p, &s_song, &c, 0);
+    play(&p, 60, 1000, 400);
+    practice_tick(&p, 1750);
+    TEST_ASSERT_TRUE(p.waiting);
+    practice_tick(&p, 1990);                // stood 240 ms
+    TEST_ASSERT_TRUE(p.waiting);
+    practice_tick(&p, 2010);                // 260 ms: missed, the song goes on
+    TEST_ASSERT_FALSE(p.waiting);
+    TEST_ASSERT_EQUAL(NOTE_MISSED, p.notes[1].state);
+    practice_tick(&p, 2100);
+    TEST_ASSERT_FALSE(p.waiting);           // it does not stand at the same note again
+    play(&p, 64, 2260, 400);                // the third note moved by the 260 ms stood
+    TEST_ASSERT_EQUAL_INT16(0, p.notes[2].timing_ms);
+    practice_tick(&p, 4000);
+    TEST_ASSERT_EQUAL_UINT32(2, p.stats.hit);
+    TEST_ASSERT_EQUAL_UINT32(1, p.stats.missed);
+    practice_free(&p);
+}
+
+static void test_train_patience_always_and_chord(void)
+{
+    // A two-note chord at 1500 (second beat): the song stands until both are played
+    song_init(&s_song);
+    const song_note_t notes[] = {
+        {.start = 0, .dur = Q, .pitch = 60, .vel = 80, .staff = STAFF_TREBLE},
+        {.start = Q, .dur = Q, .pitch = 64, .vel = 80, .staff = STAFF_TREBLE},
+        {.start = Q, .dur = Q, .pitch = 67, .vel = 80, .staff = STAFF_TREBLE},
+    };
+    for (int i = 0; i < 3; i++) TEST_ASSERT_TRUE(song_add_note(&s_song, &notes[i]));
+    song_finish(&s_song);
+    practice_t p;
+    practice_cfg_t c = cfg(PRACTICE_TRAIN, false);
+    c.patience_ticks = PRACTICE_PATIENCE_ALWAYS;
+    practice_start(&p, &s_song, &c, 0);
+    play(&p, 60, 1000, 400);
+    practice_tick(&p, 1750);
+    practice_tick(&p, 60000);
+    TEST_ASSERT_TRUE(p.waiting);
+    TEST_ASSERT_EQUAL(NOTE_PENDING, p.notes[1].state);
+    play(&p, 61, 60100, 100);               // not part of the chord: wrong, still standing
+    TEST_ASSERT_EQUAL_UINT32(1, p.stats.wrong);
+    TEST_ASSERT_TRUE(p.waiting);
+    practice_note_on(&p, 64, 90, 60200);
+    TEST_ASSERT_TRUE(p.waiting);            // half the chord
+    practice_note_on(&p, 67, 90, 60250);
+    TEST_ASSERT_FALSE(p.waiting);
+    TEST_ASSERT_EQUAL_UINT32(3, p.stats.hit);
+    TEST_ASSERT_EQUAL_UINT32(0, p.stats.missed);
+    practice_free(&p);
+}
+
 static void test_ticks_to_ms_saturates(void)
 {
     song_t s;
@@ -730,4 +828,7 @@ void run_practice_tests(void)
     RUN_TEST(test_finish_closes_held_notes);
     RUN_TEST(test_unison_notes_merge);
     RUN_TEST(test_ticks_to_ms_saturates);
+    RUN_TEST(test_train_patience_late_hit);
+    RUN_TEST(test_train_patience_runs_out);
+    RUN_TEST(test_train_patience_always_and_chord);
 }

@@ -280,10 +280,14 @@ static void history_job(void *arg)
     history_rec_t *runs = malloc(sizeof(history_rec_t) * HISTORY_SHOWN);
     int n = runs ? library_history_recent(NULL, -1, -1, runs, HISTORY_SHOWN) : 0;
     const app_settings_t *set = library_settings();
+    static const char *const patience[] = {"none", "half_beat", "beat", "2_beats", "always"};
     size_t o = (size_t)snprintf(j->buf, j->cap,
-                                "{\"settings\":{\"tempo\":%d,\"hands\":%d,\"wait\":%s,\"count_in\":%s,"
+                                "{\"settings\":{\"tempo\":%d,\"hands\":%d,\"train_patience\":\"%s\",\"count_in\":%s,"
                                 "\"other_hand\":%s,\"hints\":%d,\"game\":%d,\"lang\":%d,\"notes\":%d},\"runs\":[",
-                                set->tempo_pct, set->hands, set->wait_for_notes ? "true" : "false",
+                                set->tempo_pct, set->hands,
+                                patience[LIBRARY_PATIENCE_VALID(set->train_patience)
+                                             ? set->train_patience - LIBRARY_PATIENCE_NONE
+                                             : LIBRARY_PATIENCE_DEFAULT - LIBRARY_PATIENCE_NONE],
                                 set->count_in ? "true" : "false", set->autoplay_other_hand ? "true" : "false",
                                 library_hint_modes(), library_game(), library_lang(), library_note_names());
     // Newest first
