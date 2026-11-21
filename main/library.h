@@ -183,6 +183,20 @@ void library_last_choice(char *song, size_t len, uint8_t *mode);
 void library_set_last_choice(const char *song, uint8_t mode);
 esp_err_t library_set_game(uint8_t game);
 
+// The metronome, per player (own NVS key "metroN"): its level for every mode that plays in
+// time (Free play, Follow, Train, Game), and Free play's tempo (songs keep their own).
+// A change is kept in RAM and written with the settings (library_settings_flush: the
+// screen changes), as flash writes gap the audio.
+#define LIBRARY_METRO_OFF          0
+#define LIBRARY_METRO_SOFT         1
+#define LIBRARY_METRO_LOUD         2
+#define LIBRARY_METRO_BPM_MIN      40
+#define LIBRARY_METRO_BPM_MAX      208
+#define LIBRARY_METRO_BPM_DEFAULT  90
+uint8_t library_metronome(void);
+uint8_t library_metronome_bpm(void);
+void library_set_metronome(uint8_t level, uint8_t bpm);
+
 // Touch calibration (own NVS key); false when the panel was never calibrated
 bool library_touch_cal(touch_cal_t *out);
 esp_err_t library_touch_cal_save(const touch_cal_t *cal);

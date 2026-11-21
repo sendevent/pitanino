@@ -6,8 +6,11 @@
 // Everything here runs in the audio task; only g_state is shared with the UI.
 
 #include <math.h>
+#include <stdint.h>
 #include <string.h>
 #include "config.h"
+#include "esp_timer.h"
+#include "freertos/FreeRTOS.h"
 #include "synth.h"
 #include "app_state.h"
 #include "piano.h"
@@ -126,6 +129,78 @@ typedef struct {
 
 static volatile int s_sfx_req;
 static sfx_voice_t s_sfx;
+
+// The metronome: its beats (set by the GUI, read here under a lock) and its click, a
+// voice of its own (a game sound must not cut it off)
+static portMUX_TYPE s_metro_lock = portMUX_INITIALIZER_UNLOCKED;
+static struct {
+    int64_t anchor_us;
+    uint32_t period_us;
+    int32_t anchor_beat;
+    uint8_t per_bar, level;
+} s_metro;
+static int64_t s_metro_last_us = INT64_MIN;    // the last beat clicked
+static sfx_voice_t s_click;
+
+void synth_metronome(int64_t anchor_us, uint32_t period_us, int32_t anchor_beat, uint8_t beats_per_bar,
+                     uint8_t level)
+{
+    taskENTER_CRITICAL(&s_metro_lock);
+    s_metro.anchor_us = anchor_us;
+    s_metro.period_us = period_us;
+    s_metro.anchor_beat = anchor_beat;
+    s_metro.per_bar = beats_per_bar ? beats_per_bar : 4;
+    s_metro.level = level;
+    taskEXIT_CRITICAL(&s_metro_lock);
+}
+
+// A beat due in this block: start its click (high and louder on a bar's first)
+static void metro_check(void)
+{
+    taskENTER_CRITICAL(&s_metro_lock);
+    int64_t anchor = s_metro.anchor_us;
+    uint32_t period = s_metro.period_us;
+    int32_t anchor_beat = s_metro.anchor_beat;
+    int per_bar = s_metro.per_bar, level = s_metro.level;
+    taskEXIT_CRITICAL(&s_metro_lock);
+    if (!level || period < 100000) return;            // (off, or faster than 600 a minute)
+    int64_t now = esp_timer_get_time();
+    // The latest beat at or before now: clicked if new and not more than a block late
+    int64_t d = now - anchor;
+    int64_t k = d >= 0 ? d / period : -((-d + period - 1) / period);
+    int64_t t = anchor + k * (int64_t)period;
+    if (now - t > 20000 || t <= s_metro_last_us + period / 2) return;
+    s_metro_last_us = t;
+    int64_t beat = (int64_t)anchor_beat + k;
+    bool accent = ((beat % per_bar) + per_bar) % per_bar == 0;
+    float amp = (level >= 2 ? 0.16f : 0.07f) * (accent ? 1.4f : 1.0f);
+    float f = accent ? 2000.0f : 1400.0f;
+    int n = (int)(0.030f * SAMPLE_RATE);
+    if (s_click.left <= 0) {
+        s_click.phase = 0.0f;
+        s_click.level = 0.0f;
+    }
+    s_click.freq = f;
+    s_click.glide = powf(0.92f, 1.0f / n);              // a slight fall: a wooden tick, not a beep
+    s_click.amp = amp;
+    s_click.decay = powf(0.01f, 1.0f / n);
+    s_click.left = s_click.len = n;
+}
+
+static void click_render(int n)
+{
+    metro_check();
+    for (int i = 0; i < n && s_click.left > 0; i++, s_click.left--) {
+        s_click.level += (s_click.amp - s_click.level) * 0.3f;     // a sharp start
+        float s = sinf(s_click.phase) * s_click.level;
+        s_mix_l[i] += s;
+        s_mix_r[i] += s;
+        s_click.phase += 2.0f * (float)M_PI * s_click.freq / SAMPLE_RATE;
+        if (s_click.phase > 2.0f * (float)M_PI) s_click.phase -= 2.0f * (float)M_PI;
+        s_click.freq *= s_click.glide;
+        s_click.amp *= s_click.decay;
+    }
+}
 
 void synth_sfx(synth_sfx_t kind)
 {
@@ -571,6 +646,7 @@ void synth_render(int16_t *out, int n, float gain)
         }
         g_state.active_voices = active;
         sfx_render(chunk);
+        click_render(chunk);
 
         s_lfo_phase += 2.0f * (float)M_PI * 5.5f * chunk / SAMPLE_RATE;
         if (s_lfo_phase > 2.0f * (float)M_PI) s_lfo_phase -= 2.0f * (float)M_PI;

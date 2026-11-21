@@ -61,6 +61,10 @@ static int32_t local_day(time_t t);
 static void name_profile(const char *name);
 static void load_profile(void);
 
+// The metronome of the current profile (see library_set_metronome)
+static uint8_t s_metro, s_metro_bpm = LIBRARY_METRO_BPM_DEFAULT;
+static bool s_metro_dirty;
+
 // Whose run a record is: older lines (no profile) are the first profile's
 static int prof_of(const history_rec_t *r)
 {
@@ -450,6 +454,53 @@ static void load_profile(void)
     if (s_course.l[p].name[0]) strlcpy(s_settings.name, s_course.l[p].name, sizeof(s_settings.name));
     else if (p != 0) s_settings.name[0] = '\0';
     for (int i = 0; i < s_count; i++) memcpy(s_songs[i].best, s_songs[i].bests[p], sizeof(s_songs[i].best));
+    // The metronome: level (low byte) and Free play's tempo (high byte); none stored: off
+    s_metro = LIBRARY_METRO_OFF;
+    s_metro_bpm = LIBRARY_METRO_BPM_DEFAULT;
+    s_metro_dirty = false;
+    snprintf(key, sizeof(key), "metro%d", p);
+    uint16_t m;
+    if (nvs_open(NVS_NS, NVS_READONLY, &h) == ESP_OK) {
+        if (nvs_get_u16(h, key, &m) == ESP_OK) {
+            uint8_t lv = m & 0xFF, bpm = m >> 8;
+            if (lv <= LIBRARY_METRO_LOUD) s_metro = lv;
+            if (bpm >= LIBRARY_METRO_BPM_MIN && bpm <= LIBRARY_METRO_BPM_MAX) s_metro_bpm = bpm;
+        }
+        nvs_close(h);
+    }
+}
+
+uint8_t library_metronome(void)
+{
+    return s_metro;
+}
+
+uint8_t library_metronome_bpm(void)
+{
+    return s_metro_bpm;
+}
+
+void library_set_metronome(uint8_t level, uint8_t bpm)
+{
+    if (level > LIBRARY_METRO_LOUD) level = LIBRARY_METRO_OFF;
+    if (bpm < LIBRARY_METRO_BPM_MIN) bpm = LIBRARY_METRO_BPM_MIN;
+    if (bpm > LIBRARY_METRO_BPM_MAX) bpm = LIBRARY_METRO_BPM_MAX;
+    if (level == s_metro && bpm == s_metro_bpm) return;
+    s_metro = level;
+    s_metro_bpm = bpm;
+    s_metro_dirty = true;
+}
+
+static void metro_flush(void)
+{
+    if (!s_metro_dirty) return;
+    s_metro_dirty = false;
+    char key[16];
+    snprintf(key, sizeof(key), "metro%d", cur());
+    nvs_handle_t h;
+    if (nvs_open(NVS_NS, NVS_READWRITE, &h) != ESP_OK) return;
+    if (nvs_set_u16(h, key, (uint16_t)(s_metro | (s_metro_bpm << 8))) == ESP_OK) nvs_commit(h);
+    nvs_close(h);
 }
 
 int library_profile(void)
@@ -500,6 +551,7 @@ void library_settings_save_later(const app_settings_t *s)
 
 esp_err_t library_settings_flush(void)
 {
+    metro_flush();                                  // (before a profile change: it is that player's)
     if (!s_settings_dirty) return ESP_OK;
     app_settings_t s = s_settings;
     return library_settings_save(&s);

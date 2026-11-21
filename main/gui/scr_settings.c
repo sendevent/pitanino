@@ -24,7 +24,7 @@
 #include "uiutil.h"
 
 typedef enum {
-    ROW_TEMPO, ROW_HANDS, ROW_PATIENCE, ROW_VIEW, ROW_COUNTIN, ROW_AUTOPLAY, ROW_HINTS, ROW_GAME_LEVEL, ROW_GAME_SOUNDS,
+    ROW_TEMPO, ROW_HANDS, ROW_PATIENCE, ROW_METRO, ROW_METRO_BPM, ROW_VIEW, ROW_COUNTIN, ROW_AUTOPLAY, ROW_HINTS, ROW_GAME_LEVEL, ROW_GAME_SOUNDS,
     ROW_SPEEDUP, ROW_INSTRUMENT, ROW_PLAYER, ROW_LANG, ROW_NOTES,
     ROW_WIFI_ON, ROW_WIFI, ROW_TOUCH,
     ROW_COUNT
@@ -38,6 +38,8 @@ static const struct {
     [ROW_TEMPO] = {S_TEMPO, KIND_STEPPER},
     [ROW_HANDS] = {S_HANDS, KIND_SEGMENTS},
     [ROW_PATIENCE] = {S_TRAIN_WAITS, KIND_STEPPER},
+    [ROW_METRO] = {S_METRONOME, KIND_SEGMENTS},
+    [ROW_METRO_BPM] = {S_METRO_TEMPO, KIND_STEPPER},
     [ROW_VIEW] = {S_NOTES_AS, KIND_SEGMENTS},
     [ROW_COUNTIN] = {S_COUNT_IN, KIND_SWITCH},
     [ROW_AUTOPLAY] = {S_OTHER_HAND, KIND_SWITCH},
@@ -141,6 +143,11 @@ static void segment_clicked(lv_event_t *e)
     }
     if (row == ROW_GAME_LEVEL) {
         library_set_game((uint8_t)((library_game() & ~0x03) | idx));
+        refresh_later();
+        return;
+    }
+    if (row == ROW_METRO) {
+        library_set_metronome((uint8_t)idx, library_metronome_bpm());
         refresh_later();
         return;
     }
@@ -255,6 +262,16 @@ static void refresh(void)
             segments(box, ROW_HANDS, names, 3, sel);
             break;
         }
+        case ROW_METRO: {
+            const char *const names[3] = {tr(S_SEG_OFF), tr(S_SEG_SOFT), tr(S_SEG_LOUD)};
+            segments(box, ROW_METRO, names, 3, library_metronome());
+            break;
+        }
+        case ROW_METRO_BPM:
+            // (Free play's: a song keeps its own tempo)
+            snprintf(buf, sizeof(buf), tr(S_METRO_BPM), (int)library_metronome_bpm());
+            stepper(box, ROW_METRO_BPM, buf, 72);
+            break;
         case ROW_PATIENCE: {
             static const i18n_str_t names[] = {S_PATIENCE_NONE, S_PATIENCE_HALF_BEAT, S_PATIENCE_BEAT,
                                                S_PATIENCE_2_BEATS, S_PATIENCE_ALWAYS};
@@ -348,6 +365,16 @@ static void change(row_t row, int dir, bool wrap)
         break;
     }
     case ROW_VIEW: s.view = (uint8_t)((s.view + 3 + dir) % 3); break;
+    case ROW_METRO:
+        library_set_metronome((uint8_t)((library_metronome() + 3 + dir) % 3), library_metronome_bpm());
+        return;
+    case ROW_METRO_BPM: {
+        // Steps of 5 (like the tempo: keys wrap around, the -/+ buttons stop at the ends)
+        int b = library_metronome_bpm() + dir * 5;
+        if (wrap) b = b > LIBRARY_METRO_BPM_MAX ? LIBRARY_METRO_BPM_MIN : b < LIBRARY_METRO_BPM_MIN ? LIBRARY_METRO_BPM_MAX : b;
+        library_set_metronome(library_metronome(), (uint8_t)b);    // (it clamps)
+        return;
+    }
     case ROW_PATIENCE: {
         // Like the tempo: keys wrap around at the ends, the -/+ buttons stop there
         int n = LIBRARY_PATIENCE_ALWAYS - LIBRARY_PATIENCE_NONE + 1;
