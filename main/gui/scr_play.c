@@ -88,7 +88,10 @@ static uint32_t s_play_ms;           // the last Play press (double press: resta
 static int s_restart_offset;
 static bool s_kbd_was_on;            // the keyboard was there last frame (unplugging pauses)
 static bool s_why_away;              // the pause says the keyboard was taken away
-static int64_t s_metro_t0_us;        // Free play: the metronome's first beat (the screen's start)
+static int64_t s_metro_anchor_us;    // the metronome: a beat's time (esp_timer), its period
+static uint32_t s_metro_period_us;
+static int32_t s_metro_anchor_beat;  // that beat's number (bar starts: multiples of the beats per bar)
+static bool s_metro_synced;          // lined up with the song's bar lines (once, when it starts)
 static void pause_run(const char *why);
 
 // --------------------------------------------------------------------------- run lifecycle
@@ -671,7 +674,10 @@ static void create(lv_obj_t *scr)
     s_pause_panel = s_pause_why = s_hint_icon = NULL;
     s_kbd_was_on = g_state.usb_state == USB_STATE_CONNECTED;
     s_why_away = false;
-    s_metro_t0_us = esp_timer_get_time();
+    s_metro_anchor_us = esp_timer_get_time();  // (the metronome starts with the screen)
+    s_metro_period_us = 0;
+    s_metro_anchor_beat = 0;
+    s_metro_synced = false;
     memset(s_auto_pitch, 0, sizeof(s_auto_pitch));
     s_hints = false;
     memset(s_down, 0, sizeof(s_down));
@@ -917,20 +923,35 @@ static void frame_countin(int32_t pos)
     }
 }
 
-// The metronome (Settings, per player): where its beats are, for the audio task, which
-// clicks them. A song: on its beats (the time signature's, from the first bar line; the
-// count-in counts too), at the tempo played (Game's speed-ups included); silent while
-// paused, before the first key, and while the song waits at a note (Follow, Train's
-// patience). Free play: steady, at the metronome's own tempo, four to a bar.
+// The metronome (Settings, per player), like an external one: it ticks steadily from
+// the screen's start, through the start gate, pauses and the song waiting at a note.
+// A song's tempo and time signature set its beat; once, when the song starts moving (the
+// count-in), it lines up with the song's bar lines, so the count-in and the bars' first
+// beats match. After that only a tempo change (Game's speed-ups, Free play's tempo) moves
+// it, keeping its phase. The audio task clicks the beats (synth_metronome).
+static void metro_retempo(uint32_t period_us)
+{
+    if (period_us == s_metro_period_us) return;
+    // The beat just gone becomes the anchor: the next comes one new period after it
+    int64_t now = esp_timer_get_time();
+    if (s_metro_period_us && now > s_metro_anchor_us) {
+        int64_t k = (now - s_metro_anchor_us) / s_metro_period_us;
+        s_metro_anchor_us += k * (int64_t)s_metro_period_us;
+        s_metro_anchor_beat += (int32_t)k;
+    }
+    s_metro_period_us = period_us;
+}
+
 static void metronome_frame(const practice_t *r)
 {
     uint8_t level = library_metronome();
-    if (!level || s_pause_panel || s_ending || s_gate.waiting || practice_finished(r) || r->waiting) {
+    if (!level) {
         synth_metronome(0, 0, 0, 4, 0);
         return;
     }
     if (!r->song) {
-        synth_metronome(s_metro_t0_us, 60000000u / library_metronome_bpm(), 0, 4, level);
+        metro_retempo(60000000u / library_metronome_bpm());
+        synth_metronome(s_metro_anchor_us, s_metro_period_us, s_metro_anchor_beat, 4, level);
         return;
     }
     const song_t *s = r->song;
@@ -938,13 +959,18 @@ static void metronome_frame(const practice_t *r)
     uint8_t per_bar = s->ts_num ? s->ts_num : 4;
     uint32_t beat = bar / per_bar;
     if (!bar || !beat) return;
-    // The first bar line's time on the GUI clock (wrap-safe: the engine's clock is
-    // gui_now_ms() - start_raw), then in esp_timer time
-    double first_ms = (double)r->t0_ms + (double)(s->bar_offset % bar) * r->ms_per_tick;
-    uint32_t first_raw = r->start_raw + (uint32_t)(int64_t)llround(first_ms);
-    int64_t now_us = esp_timer_get_time();
-    int64_t anchor_us = now_us + (int64_t)(int32_t)(first_raw - (uint32_t)(now_us / 1000)) * 1000;
-    synth_metronome(anchor_us, (uint32_t)llround(beat * r->ms_per_tick * 1000.0), 0, per_bar, level);
+    metro_retempo((uint32_t)llround(beat * r->ms_per_tick * 1000.0));
+    if (!s_metro_synced && !s_gate.waiting && !practice_paused(r) && !r->waiting && !practice_finished(r)) {
+        // The song moves: its first bar line's time on the GUI clock (wrap-safe: the
+        // engine's clock is gui_now_ms() - start_raw), in esp_timer time, is beat 0
+        double first_ms = (double)r->t0_ms + (double)(s->bar_offset % bar) * r->ms_per_tick;
+        uint32_t first_raw = r->start_raw + (uint32_t)(int64_t)llround(first_ms);
+        int64_t now_us = esp_timer_get_time();
+        s_metro_anchor_us = now_us + (int64_t)(int32_t)(first_raw - (uint32_t)(now_us / 1000)) * 1000;
+        s_metro_anchor_beat = 0;
+        s_metro_synced = true;
+    }
+    synth_metronome(s_metro_anchor_us, s_metro_period_us, s_metro_anchor_beat, per_bar, level);
 }
 
 static void frame(uint32_t now)
