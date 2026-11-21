@@ -11,6 +11,8 @@ ENC_FCSTD=$PWD/out/pytanyano_enclosure.FCStd QT_QPA_PLATFORM=offscreen timeout 1
 rm -f out/*.FCBak
 python3 templates.py
 python3 glue_templates.py
+python3 face_layers.py
+ENC_DIR=$PWD freecadcmd check_templates.py 2>&1 | sed 's/\x1b\[[0-9;]*m//g' | grep -E 'template holes|^cut-outs|^part sizes|^  |rror|Traceback' || true
 python3 render.py
 python3 views.py
 python3 shopping.py

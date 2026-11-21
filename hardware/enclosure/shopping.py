@@ -1,6 +1,7 @@
 """The shopping checklist: the wood and every fastener, counted from the model, with the names
 to ask for in the shop (Montenegrin) and 1:1 previews. Writes out/shopping.html and, with
-Chrome installed, out/shopping.pdf.
+Chrome installed, out/shopping.pdf; also shopping_rest (what was left after the first trip) and
+shopping_next (the third trip: finishing, clamps, bits, heat shrink; Montenegrin only).
 
 The fasteners are the unified set (one brass screw for the box, one machine screw and one
 insert for everything that comes apart, one small screw for the electronics plus a longer
@@ -36,6 +37,7 @@ def parts(g):
         ("Face", "prednja kosa stranica", 1, r(g.inner_w), round(g.face_board_back + 0.5)),
         ("Top", "gornja stranica", 1, r(g.inner_w), r(g.D - g.top_front_under)),
         ("Chin", "brada (donja prednja)", 1, r(g.inner_w), P["chin_h"]),
+        ("Bar", "prečka (polica za pojačalo)", 1, P["bar_d"], r(g.inner_w)),
         ("Ear plate", "uho, ploča", 2, P["ear_w"], P["ear_plate_h"]),
         ("Ear foot", "uho, stopa", 2, P["ear_w"], P["ear_foot_d"]),
     ]
@@ -238,8 +240,9 @@ def fasteners(g):
     ear_plates = ear_feet                             # the plates: 2 inserts and 2 screws each
     disp = len(g.display_screws())
     esp = len(g.esp_board_holes())
-    pot = 2
-    cleat = 2 * len(g.cleat_screws())
+    plates = 2 * len(P["plate_x"])
+    amp = len(g.amp_screws())
+    dowels = 2 * len(g.bar_dowels())
     return [
         ("Brass wood screws, countersunk", "mesingani vijci (šrafovi) za drvo, upuštena glava",
          "4 × 30", side, 0, screw_csk(4, 30),
@@ -253,32 +256,35 @@ def fasteners(g):
         ("Threaded inserts M4 for wood, nylon or brass", "navojni umeci (uvrtne matice) za drvo M4, spoljni prečnik 6 mm",
          f"M4 × {P['insert_len']}, {P['insert_d']} mm hole", base, ear_feet + ear_plates, insert(P["insert_d"], P["insert_len"], 4),
          "2 in the chin's bottom edge, 1 in each side's; the ears: 4 in the base wings, 2 in each plate's bottom edge"),
+        ("Wooden dowels, fluted", "drveni tiplovi, rebrasti",
+         f"{P['dowel_d']} × {P['dowel_len']}", dowels, 0, "",
+         "the bar between the sides, 2 at each end, dry"),
         ("Self-tapping screws, pan head", "samourezni vijci s poluokruglom glavom (vijci za lim), DIN 7981",
-         "2.9 × 9.5", disp + esp + pot, 0, screw_pan(2.9, 9.5),
-         f"{disp} display, {esp} ESP32 perfboard, {pot} pot module; 2 mm pilots"),
+         "2.9 × 9.5", disp + esp + plates, 0, screw_pan(2.9, 9.5),
+         f"{disp} display, {esp} ESP32 perfboard, {plates} the two terminal plates on the back; 2 mm pilots"),
         ("Self-tapping screws, pan head", "samourezni vijci s poluokruglom glavom, DIN 7981",
-         "2.9 × 19", cleat, 0, screw_pan(2.9, 19),
-         f"the cleats under the amp strip, 2 each; 2.5 mm pilots {P['cleat_screw_pilot_depth']} deep"),
+         "2.9 × 19", amp, 0, screw_pan(2.9, 19),
+         f"the amp strip onto the bar, through its spacers; 2.5 mm pilots {P['amp_screw_pilot_depth']} deep"),
+        ("Spacers, nylon, 3 mm bore", "distanceri (odstojnici) najlonski, rupa 3 mm",
+         f"{P['amp_spacer_d']} × {P['amp_spacer']}", amp, 0, ring(P["amp_spacer_d"], 3.2, P["amp_spacer"]),
+         f"under the amp strip's 2 screws: its wire loops hang in the gap (or stacked M3 washers / nuts to {P['amp_spacer']} mm)"),
         ("Washers M3, 1 mm", "podloške M3 (DIN 125), debljine 1 mm",
          "M3", 2 * disp, 0, ring(7, 3.2, 1),
          "two under each display screw as its 2 mm spacer"),
         ("Rubber grommet", "gumena provodnica (gumeni prsten) za kabl",
          f"{P['power_inlet_hole']} mm hole, 4 mm cable", 1, 0, ring(9, 4, 2),
          "the adapter's lead through the back"),
-        ("Foam pads, self-adhesive", "samoljepljivi sunđerasti jastučići",
-         "15 × 10, 2 to 3 thick", 2, 0, pad(15, 10, 2.5),
-         "on the cleats, under the amp strip's ends"),
     ]
 
 
 def bits(g):
     P = g.p
     return [
-        ("Wood drill bits", "burgije za drvo", "2, 2.5, 4.5 and 6 mm",
-         "pilots (2 for the 2.9 screws, 2.5 for the 4 and the 2.9 × 19), 4.5 clearance for M4, 6 for the inserts", bit(6)),
+        ("Wood drill bits", "burgije za drvo", "2, 2.5, 3, 4.5, 6, 7 and 7.5 mm",
+         "pilots (2 for the 2.9 screws, 2.5 for the 4 and the 2.9 × 19), 3 the pot's lug, 4.5 clearance for M4, 6 the inserts and the grommet, 7 the plates' tab holes, 7.5 the pot's bushing", bit(6)),
         ("Countersink", "upuštač", "9 mm", "the M4 and the side screws' heads", bit(9, 30)),
-        ("Forstner bits", "Forstner burgije", "18 and 26 mm",
-         "the pot body's pocket; the switch counterbore from inside", forstner(18) + forstner(26)),
+        ("Forstner bits", "Forstner burgije", f"{P['pot_pocket_d']} and 26 mm",
+         "the pot's pocket from inside; the switch counterbore from inside", forstner(P["pot_pocket_d"]) + forstner(26)),
         ("Hole saw or Forstner", "kruna za drvo ili Forstner", f"{P['switch_hole']} mm (a 20 bit and a file)",
          "the rocker switch's hole", forstner(20.5)),
     ]
@@ -286,10 +292,6 @@ def bits(g):
 
 def to_choose():
     return [
-        ("USB-A female to USB-C male OTG cable, 90°, 15 cm", "OTG kabl USB-A ženski na USB-C muški, ugaoni 90°, 15 cm", 1,
-         "measure the USB-A housing (L × W × T) and the plug head's offset before the back gets its hole"),
-        ("Round spring speaker terminal cups, 2 poles", "okrugle terminalne šolje za zvučnike s oprugama, 2 pola", 2,
-         "measure the flange and cup diameters, the cup's depth and the screw circle"),
         ("Woodworking clamp", "stolarska stega", 1, "holds the keyboard on the base's lip"),
     ]
 
@@ -438,10 +440,12 @@ def remaining(g):
          (f"{P['power_inlet_hole']} mm hole, 3 to 4 mm bore", f"rupa {P['power_inlet_hole']} mm, otvor 3 do 4 mm"), 1, ring(9, 4, 2),
          ("7 or 8 mm grommet, the hole drilled to match; or none: round the hole's edges with the countersink, a cable tie on the lead inside",
           "provodnica 7 ili 8 mm, rupa se buši po njoj; ili bez nje: ivice rupe zaobliti upuštačem, vezica za kablove na kablu iznutra")),
-        (("Self-adhesive foam pads", "samoljepljivi sunđerasti jastučići"),
-         ("15 × 10, 2 to 3 thick", "15 × 10, debljine 2 do 3"), 2, pad(15, 10, 2.5),
-         ("any felt or foam furniture pad cut to size; a 2 to 3 mm foam tape; 1 to 4 mm thick all work",
-          "bilo koji filcani ili sunđerasti podmetač za namještaj isječen na mjeru; sunđerasta traka 2 do 3 mm; može debljina od 1 do 4 mm")),
+        (("Nylon spacers, 3 mm bore", "najlonski distanceri (odstojnici), rupa 3 mm"),
+         (f"{P['amp_spacer_d']} × {P['amp_spacer']}", f"{P['amp_spacer_d']} × {P['amp_spacer']}"), 2, ring(P["amp_spacer_d"], 3.2, P["amp_spacer"]),
+         (f"any spacer {P['amp_spacer'] - 1} to {P['amp_spacer'] + 2} tall, or M3 nuts and washers stacked to that; under the amp strip's 2 screws",
+          f"bilo koji distancer visine {P['amp_spacer'] - 1} do {P['amp_spacer'] + 2}, ili M3 matice i podloške naslagane na tu visinu; ispod 2 vijka trake pojačala")),
+        (("Spring terminal plates: have them (2); OTG cable: have it", "terminalne pločice s oprugama: imamo (2); OTG kabl: imamo"),
+         ("", ""), 0, "", ("", "")),
         (("Cordless drill driver, keyless 10 mm chuck, 2 speeds, torque clutch", "akumulatorska bušilica-odvijač, brzostezna glava 10 mm, 2 brzine, momentna spojnica"),
          ("12 V or more, 2 batteries", "12 V ili više, 2 baterije"), 1, "",
          ("18 V if the price is close; a mains drill plus a hand screwdriver does the job too; a 13 mm chuck is fine (the hole saw and the 18 flat bit fit either)",
@@ -469,10 +473,43 @@ def rest_page(g):
 """
 
 
+# ---------------------------------------------------------------- the next trip (2026-10-30): finishing, clamps, bits, heat shrink
+def next_trip(g):
+    """(what ME, what EN, size ME, size EN, qty): a plain list for one shop visit, Montenegrin first."""
+    return [
+        ("Četke za nanošenje voska / ulja, ravne, prirodna dlaka", "Brushes for wax / oil, flat, natural bristle",
+         "40 do 50 mm", "40 to 50 mm", "2"),
+        ("Stolarske stege, F-tip ili brzostezne", "Woodworking clamps, F-type or quick-release",
+         "otvor 100 mm, dubina 50 mm", "opening 100 mm, reach 50 mm", "4 do 5"),
+        ("Burgije za drvo (ili HSS za metal)", "Wood drill bits (or HSS for metal)",
+         "1, 3, 4, 5, 7 i 7,5 mm (umjesto 7,5 može 8)", "1, 3, 4, 5, 7 and 7.5 mm (7.5 or 8)", "po 1"),
+        ("Forstner burgija (nije obavezno)", "Forstner bit (optional)", "32 do 35 mm", "32 to 35 mm", "1"),
+        ("Termoskupljajući bužir 2:1", "Heat shrink tubing 2:1",
+         "1, 2, 3, 4, 5 i 6 mm, po 1 m", "1, 2, 3, 4, 5 and 6 mm, 1 m each", "6"),
+        ("Graničnici dubine za burgije (prstenovi s vijkom)", "Drill depth stops (collars with a grub screw)",
+         "3 i 6 mm (i 8 ili 10 prema dršci Forstnera, ako se kupi)", "3 and 6 mm (and 8 or 10 for the Forstner's shank, if bought)", "po 1"),
+        ("Dlijeto, ravno, s kosim ivicama, i drveni čekić", "Bevel-edge chisel and a wooden mallet",
+         "20 do 25 mm (i 10 mm ako ima)", "20 to 25 mm (and 10 mm if available)", "1 + 1"),
+        ("Drveni tiplovi, rebrasti", "Wooden dowels, fluted", "6 x 30 mm", "6 x 30 mm", "4"),
+        ("Samorezni vijci, poluokrugla glava", "Self-tapping screws, pan head", "2,9 x 9,5", "2.9 x 9.5", "2"),
+    ]
+
+
+def next_page(g):
+    rows = "".join(f"<tr><td>{wm}<span class='me'>{we}</span></td><td class='sz'>{sm}</td>"
+                   f"<td class='ct'><b>{n}</b></td></tr>"
+                   for wm, we, sm, se, n in next_trip(g))
+    return f"""<!doctype html><html><head><meta charset="utf-8"><title>Pytanyano enclosure: next trip</title>
+<style>{CSS} table.r td {{ padding: 0.8mm 1.2mm; font-size: 8.4pt; }} table.r td.sz {{ font-weight: normal; width: auto; }} table.r td {{ white-space: nowrap; }} table.r td.ct {{ width: auto; padding: 0.8mm 3mm; }}</style></head><body>
+<table class='f r' style='width: auto'>{rows}</table>
+</body></html>
+"""
+
+
 def main():
     g = geom.load()
     os.makedirs(OUT, exist_ok=True)
-    for name, body in (("shopping", page(g)), ("shopping_rest", rest_page(g))):
+    for name, body in (("shopping", page(g)), ("shopping_rest", rest_page(g)), ("shopping_next", next_page(g))):
         html_path = os.path.join(OUT, name + ".html")
         with open(html_path, "w") as f:
             f.write(body)

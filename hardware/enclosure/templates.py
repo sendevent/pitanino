@@ -94,31 +94,20 @@ def side(left):
     s.poly([(m(y), z) for y, z in g.side_profile()], fill="#f3e6cf", sw=0.4)
     for y, z in g.side_screws():
         s.hole(m(y), z, P["side_screw_d"], csk=P["side_screw_d"] * 2)
-    if left:
-        ey0, ed = P["esp_y0"], P["esp_d"]
-        s.rect(m(ey0 + ed + 1), 0, m(ey0 - 1), P["esp_h"] + 1, dash="1 1", sw=0.25, stroke="#3c8d5a")
-        s.note(f"Notch from the INSIDE bottom edge (green, dashed): {r1(ed + 2)} wide from {r1(m(ey0 + ed + 1))} to {r1(m(ey0 - 1))} "
-               f"from the back, {r1(P['esp_h'] + 1)} tall, {P['esp_pocket_depth']} deep (leaves {P['side_t'] - P['esp_pocket_depth']} mm): "
-               "the ESP32's port end sits in it.")
-        (y0, y1), z0 = g.usb_slot(), P["usb_slot_z0"]
-        s.rect(m(y1), z0, m(y0), z0 + P["usb_slot_h"], fill="#fff", sw=0.3)
-        s.text(m(y1), z0 + P["usb_slot_h"] + 2, f"USB-C slot {r1(y1 - y0)} x {P['usb_slot_h']} (the USB port), "
-               f"{r1(m(y1))} from the back, open to the bottom edge (the plug's body sits on the base)", size=2.2)
-    az0 = P["amp_board_z"] - P["amp_wire_gap"]
-    cy1 = g.D - P["back_t"]
-    s.rect(m(cy1), az0 - P["cleat_h"], m(cy1 - P["cleat_d"]), az0, dash="1 1", sw=0.25, stroke="#7a5a30")
-    for y, z in g.cleat_screws():
-        s.hole(m(y), z, P["cleat_screw_pilot"])
-    s.note(f"Cleat (brown, dashed, on the inside): {P['cleat_d']} x {P['cleat_h']} x {P['cleat_w']}, its top {az0} up, against the back "
-           f"panel; its 2 screws from inside: the two {P['cleat_screw_pilot']} mm pilots in it are {P['cleat_screw_pilot_depth']} deep from the INSIDE, "
-           "not through. The amp strip's end rests on it.")
+    for by, bz in g.bar_dowels():
+        s.items.append(f'<circle cx="{s.X(m(by)):.2f}" cy="{s.Y(bz):.2f}" r="{P["dowel_d"] / 2:.2f}" fill="none" stroke="#7a5a30" '
+                       f'stroke-width="0.25" stroke-dasharray="1 1"/>')
+    s.rect(m(g.bar_y1), g.bar_z0, m(g.bar_y0), g.bar_z1, dash="1 1", sw=0.25, stroke="#7a5a30")
+    s.note(f"The bar (brown, dashed, on the inside): {P['bar_d']} x {P['bar_t']}, from {g.bar_z0} to {g.bar_z1} up, against the back panel, on "
+           f"2 wooden dowels {P['dowel_d']} x {P['dowel_len']} at each end, dry: 2 holes {P['dowel_d']} mm, {P['dowel_side_depth']} deep, from the INSIDE "
+           f"(not through), at ({', '.join(f'{r1(m(y))}, {r1(z)}' for y, z in g.bar_dowels())}). The amp strip sits on the bar.")
     for x, y in g.base_screws():
         if (x < -g.xi) == left and abs(x) > g.xi:
             s.hole(m(y), 0, 1.0)
             s.text(m(y), 3, f"M4 insert {P['insert_d']} x {P['insert_len']} (bottom edge, {r1(m(y))} from the back)", size=2.0, anchor="middle")
     s.text(m(0), -5, "FRONT", anchor="middle", color=NOTE)
     s.note(f"Holes: {P['side_screw_d']} mm, countersunk; {P['side_screw_pilot']} mm pilots into the panel edges, always; all "
-           f"{P['chin_screw_len']} deep (every screw a 4 x 30: in the chin the switch counterbore and the pot pocket lie just beyond). "
+           f"{P['chin_screw_len']} deep (every screw a 4 x 30: in the chin the switch counterbore and the pot pocket lie beyond). "
            f"Outer edges rounded r{P['edge_r']} (the top-front corner r{P['edge_r_top']}); the bottom edge stays square. Brass screws.")
     s.note("Screw positions (from the back-bottom corner): " +
            ", ".join(f"({r1(m(y))}, {r1(z)})" for y, z in g.side_screws()))
@@ -132,30 +121,34 @@ def chin():
     cx = lambda x: x + w / 2
     kx, kz = cx(P["knob_x"]), P["knob_z"]
     s.hole(kx, kz, P["knob_hole"], label=f"KNOB {P['knob_hole']}")
-    bpw, bph = P["pot_body_pocket_w"], P["pot_body_pocket_h"]
-    s.rect(kx - bpw / 2, kz - bph / 2, kx + bpw / 2, kz + bph / 2, dash="1 1", sw=0.25, stroke="#3c8d5a")
-    pw, ph, pz = P["pot_pcb_pocket_w"], P["pot_pcb_pocket_h"], kz + P["pot_pcb_dz"]
-    s.rect(kx - pw / 2, pz - ph / 2, kx + pw / 2, pz + ph / 2, dash="1 1", sw=0.25, stroke="#3c8d5a")
-    for s_ in (-1, 1):
-        s.hole(kx + s_ * P["pot_hole_dx"], pz + P["pot_hole_dz"], P["pot_screw_pilot"])
+    ppx, ppz, ppd, ppdep = g.pot_pocket()
+    s.items.append(f'<circle cx="{s.X(cx(ppx)):.2f}" cy="{s.Y(ppz):.2f}" r="{ppd / 2:.2f}" fill="none" stroke="#3c8d5a" '
+                   f'stroke-width="0.25" stroke-dasharray="1 1"/>')
+    nx0, nx1, nz0, nz1 = g.pot_notch()
+    s.rect(cx(nx0), nz0, cx(nx1), nz1, dash="1 1", sw=0.25, stroke="#3c8d5a")
+    lx, lz = g.pot_lug()
+    s.hole(cx(lx), lz, P["pot_lug_d"])
     s.hole(cx(P["switch_x"]), P["switch_z"], P["switch_hole"], label=f"ON/OFF {P['switch_hole']}", csk=P["switch_cbore"])
     for x, y in g.base_screws():
         if abs(x) < g.xi and y < P["chin_t"]:
             s.hole(cx(x), 0, 1.0)
             s.text(cx(x), 3, f"M4 insert {P['insert_d']} x {P['insert_len']} (bottom edge, hole {P['insert_hole_depth']} deep)", size=2.0, anchor="middle")
-    s.note(f"Pot module (green, dashed, seen through the wood): {P['knob_hole']} mm through for the shaft; from INSIDE a "
-           f"{pw} x {ph} pocket {P['pot_pcb_pocket_depth']} deep for the PCB, and inside it a {bpw} x {bph} pocket "
-           f"{P['pot_pcb_pocket_depth'] + P['pot_body_h']} deep for the pot body (leaves "
-           f"{P['chin_t'] - P['pot_pcb_pocket_depth'] - P['pot_body_h']} mm); 2 pilots {P['pot_screw_pilot']} mm for its screws.")
+    s.note(f"Pot (green, dashed, seen through the wood): from INSIDE the {ppd} mm hole saw on the shaft, {ppdep} deep, the plug broken out, and a "
+           f"notch {r1(nx1 - nx0)} x {r1(nz1 - nz0)} chiselled out to the right (the box's right) to the same depth: the round board and the can sit "
+           f"in the circle, the tab and the pins in the notch; {r1(g.pot_wall())} mm of wall stay. (Or one Forstner {P['pot_alt_forstner_d']} hole "
+           f"{P['pot_alt_forstner_dx']} right of the shaft, {ppdep} deep.) Then from "
+           f"the front the {P['knob_hole']} mm hole for the M7 bushing, and the {P['pot_lug_d']} mm hole {P['pot_lug_depth']} deep in the pocket's "
+           f"floor for the anti-rotation lug, {abs(P['pot_lug_dz'])} {'below' if P['pot_lug_dz'] < 0 else 'above'} the shaft: check against the part. "
+           "The pot is held by its washer and one nut on the front, the knob covers them.")
     s.note(f"Switch (round rocker, {P['switch_bezel']} mm bezel): {P['switch_hole']} mm through; from INSIDE a {P['switch_cbore']} mm "
            f"counterbore {P['switch_cbore_depth']} deep (leaves {P['chin_t'] - P['switch_cbore_depth']} mm for its snap-in clips).")
     s.note(f"Shaft centre {r1(cx(P['knob_x']))} from the left edge, {P['knob_z']} up; switch {r1(cx(P['switch_x']))}, {P['switch_z']} up.")
     s.note(f"Switch, in this order, the chin clamped flat on a backing board: from INSIDE the 20 mm hole saw {P['switch_cbore_depth']} deep, not through "
            f"(its pilot drill goes through); break the plug out; from the FRONT the hole saw, guided by the pilot hole, cuts the 20 hole: file it to "
            f"{P['switch_hole']}; then chisel the pocket out to {P['switch_cbore']} (the floor stays {P['chin_t'] - P['switch_cbore_depth']} mm).")
-    s.note(f"The PCB pocket must be the rectangle (router, or drill out and chisel): any Forstner circle big enough for the 21 x 24 PCB "
-           f"(32 or more) centred {pz} up would break through the chin's bottom edge. The body pocket: the 18 mm flat bit, "
-           f"{P['pot_pcb_pocket_depth'] + P['pot_body_h']} deep, centred on the shaft hole; its spur breaks through where the shaft hole goes, so cut the pocket first and the shaft hole after, from the front.")
+    s.note(f"Order, the chin clamped on a backing board: the lug hole first ({P['pot_pocket_depth'] + P['pot_lug_depth']} deep from inside), then the "
+           f"hole saw (its pilot drill goes through at the shaft centre, where the {P['knob_hole']} bushing hole is drilled after, from the front), "
+           "the plug out, the notch.")
     s.save("chin.svg")
 
 
@@ -165,25 +158,30 @@ def face():
     s.rect(0, 0, w, h, fill="#f3e6cf", sw=0.4)
     win = g.window()
     s.rect(win["x0"] + w / 2, win["u0"], win["x1"] + w / 2, win["u1"], fill="#fff", sw=0.4)
+    rc = P["window_corner_d"] / 2
+    for cx_, cu_ in ((win["x0"] + rc, win["u0"] + rc), (win["x1"] - rc, win["u0"] + rc), (win["x0"] + rc, win["u1"] - rc), (win["x1"] - rc, win["u1"] - rc)):
+        s.hole(cx_ + w / 2, cu_, P["window_corner_d"])
     s.text(w / 2, (win["u0"] + win["u1"]) / 2, f"window {P['window_w']} x {P['window_h']}", anchor="middle")
     for x, u in g.display_screws():
         s.hole(x + w / 2, u, P["display_screw_pilot"])
-    mid = g.window_mid_u()
-    ph2 = P["display_pcb_h"] / 2 + P["face_pocket_margin_u"]
-    s.rect(0, mid - ph2, w, mid + ph2, dash="1 1", sw=0.25, stroke="#3c8d5a")
+    fx0, fx1, fu0, fu1 = g.face_pocket()
+    s.rect(fx0 + w / 2, fu0, fx1 + w / 2, fu1, dash="1 1", sw=0.25, stroke="#3c8d5a")
     s.note(f"Window {P['window_w']} x {P['window_h']}: {r1(win['x0'] + w / 2)} from the left, {r1(win['u0'])} up from the foot. "
            f"It is cut to the glass ({P['display_glass_w']} x {P['display_glass_h']}), overlapping it 2 mm at the sides and 1 mm top "
-           "and bottom, so whatever is lit inside the glass shows; the glass's own dark border frames the picture.")
+           "and bottom, so whatever is lit inside the glass shows; the glass's own dark border frames the picture. "
+           f"Cut it first: a {P['window_corner_d']} mm hole in each corner (the 4 circles, touching the outline), then the jigsaw from hole to hole.")
     s.note(f"The 4 small holes are {P['display_screw_pilot']} mm pilots {P['display_screw_pilot_depth']} deep drilled from INSIDE "
-           f"into the dado's floor (NOT through: use a depth stop, the floor is {P['face_t'] - P['face_pocket_depth']} mm). 4 wood screws 2.9 x 9.5 on "
+           f"into the pocket's floor (NOT through: tape on the bit, the floor is {P['face_t'] - P['face_pocket_depth']} mm). 4 wood screws 2.9 x 9.5 on "
            f"{P['display_spacer']} mm spacers hold the display from inside through its corner holes (the glass stands {P['display_glass_t']} mm proud of the "
            "PCB, the spacers fill that under the corners); the header-side pair passes the carrier's corner holes as well. Nothing shows on the front.")
-    s.note(f"Dado right across the INSIDE (green, dashed, seen through the wood): {r1(2 * ph2)} wide from {r1(mid - ph2)} to "
-           f"{r1(mid + ph2)} up from the foot, {P['face_pocket_depth']} deep, leaving {P['face_t'] - P['face_pocket_depth']} mm at the "
-           "window; the display lies in it, glass towards the window. Its open ends hide under the sides.")
+    s.note(f"Pocket in the INSIDE (green, dashed, seen through the wood): {r1(fx1 - fx0)} x {r1(fu1 - fu0)}, from {r1(fu0)} to "
+           f"{r1(fu1)} up from the foot, {r1(fx0 + w / 2)} to {r1(fx1 + w / 2)} from the left (seen from the front), {P['face_pocket_depth']} deep, leaving "
+           f"{P['face_t'] - P['face_pocket_depth']} mm at the window; the display lies in it, glass towards the window. After the window is out, "
+           f"only the rim round it is left: two strips about {r1((fx1 - fx0 - P['window_w']) / 2)} wide at the sides and ledges of "
+           f"{r1((fu1 - fu0 - P['window_h']) / 2)} above and below. Saw kerfs to the depth line, then the chisel; pencil the depth on the window's edges.")
     s.note(f"Both ends: {r1(P['face_angle'])} deg bevel the same way, so the board is a parallelogram ({r1(g.face_board_back)} on the back face, "
            f"{r1(g.face_board_front)} on the front): the foot stands flat on the chin, the top end flat under the top panel. "
-           "Plane the inner foot tip off flush with the chin's back.")
+           "The foot's inner tip stays as cut: it stands 2 mm past the chin's back, inside the box.")
     s.save("face.svg")
 
 
@@ -201,30 +199,32 @@ def back():
     w, h = g.inner_w, g.H - P["top_t"]
     s = Sheet(f"BACK, {P['back_t']} mm, from behind", w, h)
     s.rect(0, 0, w, h, fill="#f3e6cf", sw=0.4)
-    px = w / 2 - P["power_inlet_x"]              # seen from behind, left and right swap
+    X = lambda x: w / 2 - x                      # seen from behind, left and right swap
+    px = X(P["power_inlet_x"])
     s.hole(px, P["power_inlet_z"], P["power_inlet_hole"], label=f"5 V lead {P['power_inlet_hole']}")
-    abz = P["amp_board_z"]
-    az0 = abz - P["amp_wire_gap"]
-    az1 = abz + 1.6 + P["amp_block_h"] + P["amp_screw_access"]
-    wx0 = min(P["amp_block_x"]) - P["amp_block_w"] / 2 - P["amp_window_margin"]
-    wx1 = max(P["amp_block_x"]) + P["amp_block_w"] / 2 + P["amp_window_margin"]
-    s.rect(w / 2 - wx1, abz + 1, w / 2 - wx0, az1, fill="#fff", sw=0.4)
-    s.text(w / 2 - (wx0 + wx1) / 2, az1 + 3, f"SPK terminals {r1(wx1 - wx0)} x {r1(az1 - abz - 1)}", anchor="middle", size=2.2)
-    s.note(f"Speaker window {r1(wx1 - wx0)} x {r1(az1 - abz - 1)}, from {abz + 1} to {r1(az1)} up, from {r1(w / 2 - wx1)} to "
-           f"{r1(w / 2 - wx0)} from the left: the strip's two green terminals show in its lower part, the space above them is "
-           "for a screwdriver to reach their screws. Check against YOUR strip before cutting.")
-    s.rect(0, az0, w, az1, dash="1 1", sw=0.25, stroke="#3c8d5a")
-    s.note(f"Dado right across the INSIDE (green, dashed): from {az0} to {r1(az1)} up, {P['amp_pocket_depth']} deep, for the amp "
-           f"strip's edge (leaves {P['back_t'] - P['amp_pocket_depth']} mm). Its open ends hide under the sides.")
-    px1 = max(P["esp_board_x0"] + P["esp_board_w"], P["esp_x0"] + P["esp_w"]) + 1
-    pd, ph = P["esp_back_pocket_depth"], P["esp_h"] + 1
-    s.rect(w / 2 - px1, 0, w, ph, dash="1 1", sw=0.25, stroke="#3c8d5a")
-    s.note(f"Pocket from the INSIDE bottom edge (green, dashed): {r1(ph)} tall, {pd} deep (leaves {P['back_t'] - pd} mm), from "
-           f"{r1(w / 2 - px1)} from the left to the right edge (seen from behind): the ESP32's back end, its perfboard's rear edge and "
-           "the heads of its two rear screws sit in it. It meets the left side's notch in the corner (the box's left is on the right here).")
+    ox0, ox1, oz0, oz1 = g.otg_hole()
+    s.rect(X(ox1), oz0, X(ox0), oz1, fill="#fff", sw=0.4)
+    s.text(X((ox0 + ox1) / 2), oz1 + 2, f"OTG socket {P['otg_hole_w']} x {P['otg_hole_h']}", anchor="middle", size=2.2)
+    for i, ((pil, tab), xc) in enumerate(zip(g.plate_holes(), P["plate_x"])):
+        x0, x1, z0, z1 = g.plate_rect(xc)
+        s.rect(X(x1), z0, X(x0), z1, dash="1.5 1", sw=0.25, stroke="#7a5a30")
+        for x, z in pil:
+            s.hole(X(x), z, P["plate_screw_pilot"])
+        for x, z in tab:
+            s.hole(X(x), z, P["plate_tab_hole"])
+        s.text(X(xc), z1 + 2, f"plate {i + 1}", anchor="middle", size=2.2, color=NOTE)
+    s.note(f"Two spring terminal plates ({P['plate_w']} x {P['plate_h']}, brown dashed) on this face, their clip bodies standing proud; "
+           f"each: 2 pilots {P['plate_screw_pilot']} mm {P['plate_screw_pilot_depth']} deep for its 2.9 x 9.5 screws, {P['plate_hole_pitch']} apart, "
+           f"and 2 holes {P['plate_tab_hole']} mm through for its solder tabs, {P['plate_tab_pitch']} apart: the speaker wires are soldered to the tabs "
+           "first and fed through, then the plate is screwed on. Centres (from the left, seen from behind): "
+           + "; ".join(f"plate {i + 1} at {r1(X(xc))}, {P['plate_z']} up" for i, xc in enumerate(P["plate_x"])) + ".")
+    s.note(f"OTG socket: a {P['otg_hole_w']} x {P['otg_hole_h']} hole (drill {P['otg_hole_h']} at both ends, saw or file the rest), its centre "
+           f"{r1(X(P['otg_socket_x']))} from the left, {P['otg_socket_z']} up: the cable's socket housing ({P['otg_socket']['w']} x {P['otg_socket']['h']} x "
+           f"{P['otg_socket']['len']}) sits in it flush with this face, glued or held by a dab of hot glue inside; the keyboard's cable plugs into it.")
     s.note(f"5 V inlet: {P['power_inlet_hole']} mm hole for the adapter's lead (bare wires, to the switch and the amp strip's GND "
            f"rail), {r1(px)} from the left, {P['power_inlet_z']} up (seen from behind); a rubber grommet, and a knot or a cable "
-           "tie inside as strain relief.")
+           "tie inside as strain relief. Nothing is cut on the inside face; the bar stands against it from "
+           f"{g.bar_z0} to {g.bar_z1} up.")
     s.save("back.svg")
 
 
@@ -238,7 +238,7 @@ def base():
     s.text(X(0), Yb(g.D / 2), "the box", anchor="middle", color=NOTE)
     ex, ey = P["esp_x0"], P["esp_y0"]
     s.rect(X(ex), Yb(ey), X(ex + P["esp_w"]), Yb(ey + P["esp_d"]), dash="1 1", sw=0.2, stroke="#3c8d5a")
-    s.text(X(ex + P["esp_w"] / 2), Yb(ey + P["esp_d"] / 2), "ESP32 (USB-C at the left wall)", anchor="middle", size=2.0, color="#3c8d5a")
+    s.text(X(ex + P["esp_w"] / 2), Yb(ey + P["esp_d"] / 2), f"ESP32 (USB-C ports at the {P['esp_port_end']} end)", anchor="middle", size=2.0, color="#3c8d5a")
     bx, by = P["esp_board_x0"], P["esp_board_y0"]
     s.rect(X(bx), Yb(by), X(bx + P["esp_board_w"]), Yb(by + P["esp_board_d"]), dash="1 1", sw=0.25, stroke="#3c8d5a")
     for x, y in g.esp_board_holes():
@@ -255,10 +255,36 @@ def base():
            "countersink) for the pan head M4 x 25, into the chin's and the sides' inserts.")
     s.note(f"Ear feet: M4 inserts {P['insert_d']} x {P['insert_len']} from above (holes {P['insert_hole_depth']} deep). Green dashed: the ESP32 and, under it, its perfboard "
            f"({P['esp_board_w']} x {P['esp_board_d']}, cut down to the ESP32's outline plus one row of holes along each pin row, {g.xi + P['esp_board_x0']:.0f} mm "
-           f"clear of the left side so it stays out of the notch, its rear edge in the back panel's pocket); the 4 small holes are "
+           f"from the left side, {r1(g.D - P['back_t'] - P['esp_board_y0'] - P['esp_board_d'])} mm in front of the back panel, its USB-C ports at the {P['esp_port_end']} end so the OTG "
+           f"cable's plug and loop have the {r1(g.xi - g.esp_port_x())} mm to the right side); the 4 small holes are "
            f"{P['esp_board_pilot']} mm pilots {P['esp_board_pilot_depth']} deep for its 2.9 x 9.5 screws, one at each corner in the row outside the pins. "
-           "The shell comes down over the board: the back panel's pocket takes its rear edge and the two rear screw heads.")
+           "The shell comes down over the board; nothing in the shell touches it.")
     s.save("base.svg")
+
+
+def bar():
+    w, d = g.inner_w, P["bar_d"]
+    s = Sheet(f"BAR, {P['bar_t']} mm, from above (back edge = top edge)", w, d)
+    s.rect(0, 0, w, d, fill="#f3e6cf", sw=0.4)
+    X = lambda x: x + w / 2
+    Yb = lambda y: y - g.bar_y0
+    for x, y in g.amp_screws():
+        s.hole(X(x), Yb(y), P["amp_screw_pilot"])
+    ax, ay = P["amp_x0"], P["amp_y0"]
+    s.rect(X(ax), Yb(ay), X(ax + P["amp_w"]), Yb(ay + P["amp_d"]), dash="1 1", sw=0.25, stroke="#3c8d5a")
+    s.text(X(0), Yb(ay + P["amp_d"] / 2), "amp strip, on its spacers", anchor="middle", size=2.0, color="#3c8d5a")
+    for by, bz in g.bar_dowels():
+        for x in (0, w):
+            s.hole(x, Yb(by), 1.0)
+    dz = g.bar_dowels()[0][1] - g.bar_z0
+    s.note(f"Sits between the sides against the back panel, {g.bar_z0} to {g.bar_z1} up: the amp strip's floor (second floor; the ESP32 on the base below it). "
+           f"Grain along its length. 2 dowel holes {P['dowel_d']} mm, {P['dowel_bar_depth']} deep, in each END (end grain), "
+           f"{' and '.join(r1(Yb(y)) for y, z in g.bar_dowels())} from the front edge, {r1(dz)} up (the small marks): 4 wooden dowels "
+           f"{P['dowel_d']} x {P['dowel_len']}, dry, into the sides' holes; the sides hold it.")
+    s.note(f"The 2 holes: {P['amp_screw_pilot']} mm pilots {P['amp_screw_pilot_depth']} deep for the strip's 2.9 x 19 screws, which pass the strip and a "
+           f"{P['amp_spacer']} mm spacer each (the strip's wire loops hang in that gap). The strip's terminal blocks face the FRONT, their screws up: "
+           "wire the speaker leads to the plates' tabs before the bar goes in; the bar comes out with one side off.")
+    s.save("bar.svg")
 
 
 def ear():
@@ -304,6 +330,7 @@ if __name__ == "__main__":
     face()
     top()
     back()
+    bar()
     base()
     ear()
     cut_list()

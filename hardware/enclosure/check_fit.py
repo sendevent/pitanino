@@ -23,16 +23,21 @@ wood = [n for n in wood if not n.startswith(IGNORE)]
 ref = [n for n in ref if not n.startswith(IGNORE)]
 # parts that are one thing (touching or nested by design)
 ASM = [{"Display_glass", "Display_pcb", "Display_back", "Display_carrier", "Display_spacer_1", "Display_spacer_2", "Display_spacer_3", "Display_spacer_4"},
-       {"Amp", "Amp_block_1", "Amp_block_2", "Amp_wires", "Amp_bridges"}, {"ESP32", "ESP32_board", "USB_adapter"},
-       {"Pot", "Pot_pcb", "Pot_pins", "Pot_shaft", "Knob"},
+       {"Amp", "Amp_block_1", "Amp_block_2", "Amp_wires", "Amp_spacer_1", "Amp_spacer_2"}, {"ESP32", "ESP32_board", "OTG_plug"},
+       {"Pot", "Pot_pcb", "Pot_pins", "Pot_shaft", "Pot_bushing", "Pot_nut", "Pot_washer", "Pot_lug", "Knob"},
+       {"Plate_1", "Plate_1_body", "Plate_1_tab_1", "Plate_1_tab_2"}, {"Plate_2", "Plate_2_body", "Plate_2_tab_1", "Plate_2_tab_2"},
        {"Switch_body", "Switch_pins", "Switch_bezel", "Switch_rocker", "Switch_clip_l", "Switch_clip_r"}]
 # pairs that touch by design (a part sitting on or in its wood)
-SEATED = {("USB_adapter", "ESP32"), ("Display_glass", "Face"), ("Display_pcb", "Face"), ("Display_carrier", "Face"), ("Display_back", "Face"),
+SEATED = {("Display_glass", "Face"), ("Display_pcb", "Face"), ("Display_carrier", "Face"), ("Display_back", "Face"),
           ("Pot_pcb", "Chin"), ("Pot", "Chin"), ("Pot_shaft", "Chin"), ("Knob", "Chin"), ("Pot_pins", "Chin"),
+          ("Pot_bushing", "Chin"), ("Pot_nut", "Chin"), ("Pot_washer", "Chin"), ("Pot_lug", "Chin"),
           ("Switch_body", "Chin"), ("Switch_bezel", "Chin"), ("Switch_clip_l", "Chin"), ("Switch_clip_r", "Chin"), ("Switch_pins", "Chin"),
-          ("Amp", "Back"), ("Amp_block_1", "Back"), ("Amp_block_2", "Back"), ("Amp_bridges", "Back"), ("Amp", "Cleat_left"), ("Amp", "Cleat_right"),
-          ("ESP32", "Base"), ("ESP32", "Side_left"), ("ESP32_board", "Base"),
-          ("Display_spacer_1", "Face"), ("Display_spacer_2", "Face"), ("Display_spacer_3", "Face"), ("Display_spacer_4", "Face"), ("Adapter_lead", "Back"), ("Amp_wires", "Cleat_left"), ("Amp_wires", "Cleat_right")}
+          ("Amp_spacer_1", "Bar"), ("Amp_spacer_2", "Bar"), ("Amp", "Bar"),
+          ("Bar_dowel_1", "Bar"), ("Bar_dowel_2", "Bar"), ("Bar_dowel_3", "Bar"), ("Bar_dowel_4", "Bar"),
+          ("Bar_dowel_1", "Side_left"), ("Bar_dowel_2", "Side_right"), ("Bar_dowel_3", "Side_left"), ("Bar_dowel_4", "Side_right"),
+          ("ESP32", "Base"), ("ESP32_board", "Base"), ("OTG_socket", "Back"),
+          ("Plate_1", "Back"), ("Plate_2", "Back"), ("Plate_1_tab_1", "Back"), ("Plate_1_tab_2", "Back"), ("Plate_2_tab_1", "Back"), ("Plate_2_tab_2", "Back"),
+          ("Display_spacer_1", "Face"), ("Display_spacer_2", "Face"), ("Display_spacer_3", "Face"), ("Display_spacer_4", "Face"), ("Adapter_lead", "Back")}
 
 
 def same_asm(a, b):

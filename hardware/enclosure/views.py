@@ -14,24 +14,25 @@ VDIR = os.path.join(OUT, "views")
 ASSEMBLED = [
     ("front 3/4, with the ears", dict(az=32, el=22)),
     ("back 3/4", dict(az=214, el=24)),
-    ("left 3/4: the USB-C slot", dict(az=300, el=18, hide=("Ear", "Speaker"))),
+    ("left 3/4: the brass screws", dict(az=300, el=18, hide=("Ear", "Speaker"))),
     ("from below: the base's 4 countersunk screws", dict(az=30, el=-38, hide=("Ear", "Speaker"))),
 ]
 OPENED = [
     ("exploded", dict(az=36, el=26, explode=1.0)),
     ("right side off: the section", dict(az=90, el=0, hide=("Side_right", "Ear_", "Speaker_right"))),
-    ("base lifted off, from below", dict(az=30, el=-40, hide=("Base", "Ear", "Speaker", "ESP32", "USB_adapter", "Amp"))),
-    ("base alone with the board, from above", dict(az=30, el=50, only=("Base", "ESP32", "USB_adapter", "Ear_foot", "Ear_plate"))),
+    ("base lifted off, from below: the bar with the amp strip, the terminal screws reachable", dict(az=30, el=-40, hide=("Base", "Ear", "Speaker", "ESP32", "OTG_plug"))),
+    ("base alone with the board, from above: the OTG plug at the port end", dict(az=30, el=50, only=("Base", "ESP32", "OTG_plug", "Ear_foot", "Ear_plate"))),
 ]
 PARTS = [
-    ("BACK, inside: the amp dado, the ESP32 pocket, the terminal window, the lead hole", "Back", dict(az=25, el=22)),
-    ("BACK, from behind", "Back", dict(az=205, el=18)),
+    ("BACK, inside: nothing cut; the tab holes, the socket hole and the lead hole come through", "Back", dict(az=25, el=22)),
+    ("BACK, from behind: the plates' 2 pilots and 2 tab holes each, the socket hole, the lead hole", "Back", dict(az=205, el=18)),
+    ("BAR, from above: the amp strip's 2 pilots; 2 dowel holes in each end", "Bar", dict(az=25, el=35)),
     ("FACE, inside: the display dado and its 4 pilots, the window", "Face", dict(az=200, el=-28)),
     ("FACE, front: the bevelled foot and top end", "Face", dict(az=25, el=12)),
     ("CHIN, inside: the pot pockets, the switch pocket", "Chin", dict(az=205, el=22)),
     ("CHIN, front: the shaft and switch holes", "Chin", dict(az=22, el=14)),
-    ("LEFT SIDE, inside: the notch, the slot, the cleat pilots", "Side_left", dict(az=70, el=18)),
-    ("LEFT SIDE, outside: the 6 screws, the slot", "Side_left", dict(az=290, el=18)),
+    ("LEFT SIDE, inside: the bar's 2 dowel holes", "Side_left", dict(az=70, el=18)),
+    ("LEFT SIDE, outside: the 6 brass screws", "Side_left", dict(az=290, el=18)),
     ("BASE, from above: the ear inserts and the perfboard pilots", "Base", dict(az=30, el=55)),
     ("BASE, from below: the 4 countersinks", "Base", dict(az=30, el=-55)),
 ]
