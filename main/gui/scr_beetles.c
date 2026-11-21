@@ -23,6 +23,7 @@
 #include "gui_internal.h"
 #include "theme.h"
 #include "uiutil.h"
+#include "runctl.h"
 #include "views.h"
 #include "widgets.h"
 
@@ -59,8 +60,9 @@ static status_bar_t s_bar;
 static keystrip_t s_keys;
 // A round from the levels starts with the leftmost white key: it tells the keyboard's
 // OCTAVE shift (it doesn't report it), undone from then on (g_state.key_offset)
-static bool s_gate;
-static lv_obj_t *s_gate_chip;
+static run_gate_t s_gate;              // waiting for the leftmost key (the round is held)
+static uint32_t s_play_ms;             // the last Play press (twice quickly: this level again)
+static bool s_why_away;                // the pause says the keyboard was taken away
 static bottom_bar_t s_bottom;
 // The sound's name for a moment when it changes during a round (tap on the bar's note
 // icon, the keyboard's left/right arrows, its program buttons)
@@ -433,8 +435,7 @@ static void draw_cb(lv_event_t *e)
 static void update_keys(uint32_t now)
 {
     uint8_t st[128] = {0};
-    if (s_gate && s_state != ST_LEVELS) {
-        st[UU_KEYBOARD_LO] = KEY_NEXT;                  // the key that starts it
+    if (s_state != ST_LEVELS && run_gate_keys(&s_gate, st)) {
         keystrip_update(&s_keys, st);
         return;
     }
@@ -481,7 +482,7 @@ static void update_bars(uint32_t now)
     // What to do now, on the right
     const bt_level_t *lv = bt_level(s_level);
     const bt_note_t *n = &s_round.cur;
-    if (s_gate) {
+    if (s_gate.waiting) {
         buf[0] = '\0';                                 // (the chip asks for the first key)
     } else if (caught_now(now)) {
         if (s_caught.len && s_verdict != BT_RIGHT) strlcpy(buf, len_text(s_caught.len), sizeof(buf));
@@ -730,8 +731,7 @@ static void note_done(bt_answer_t verdict, uint32_t now, uint32_t held)
 
 static void gate_open(void)
 {
-    s_gate = false;
-    if (s_gate_chip) lv_obj_add_flag(s_gate_chip, LV_OBJ_FLAG_HIDDEN);
+    run_gate_open(&s_gate);
     uint32_t now = gui_now_ms();
     s_start_ms = now;                                   // the round starts now
     bt_resume(&s_round, now);
@@ -755,15 +755,9 @@ static void midi(uint8_t status, uint8_t d1, uint8_t d2, uint32_t t)
     }
     if (type != 0x90) return;
     s_down[d1] = true;
-    if (s_gate && s_state == ST_PLAY) {
+    if (s_gate.waiting && s_state == ST_PLAY) {
         s_down[d1] = false;
-        int off = uu_start_offset(d1 - g_state.key_offset);
-        if (off == INT_MIN) {
-            theme_set_color(s_gate_chip, COL_CORAL);    // another key: that one, please
-            return;
-        }
-        g_state.key_offset = off;
-        gate_open();
+        if (run_gate_note(&s_gate, d1) == RUN_GATE_OPENED) gate_open();
         return;
     }
     // Shifted meanwhile (a key beyond the keyboard as it was): the next keys follow
@@ -796,15 +790,9 @@ static void bar_clicked(lv_event_t *e)
     pause_round(NULL);
 }
 
-static void instrument_step(int d)
-{
-    int n = synth_patch_count();
-    gui_set_instrument((g_state.instrument + n + d) % n);
-}
-
 static void instr_clicked(lv_event_t *e)
 {
-    instrument_step(1);
+    run_sound_step(1);
 }
 
 static void instr_chip_frame(uint32_t now)
@@ -853,18 +841,15 @@ static void build_play(void)
     s_instr_chip = theme_rect(s_scr, 100, STRIP_Y - 26, 120, 22, COL_SURFACE2, 11);
     lv_obj_center(theme_label(s_instr_chip, FONT_12, COL_TEXT, ""));
     lv_obj_add_flag(s_instr_chip, LV_OBJ_FLAG_HIDDEN);
-    s_gate_chip = NULL;
-    if (s_gate) {
-        s_gate_chip = chip_create(s_scr, tr(S_PRESS_LEFTMOST), FONT_14, COL_SKY, COL_BG, 24);
-        lv_obj_align(s_gate_chip, LV_ALIGN_TOP_MID, 0, STRIP_Y - 30);
-    }
+    if (s_gate.waiting) run_gate_begin(&s_gate, s_scr);    // (its chip on the new screen)
+    else run_gate_forget(&s_gate);                         // (the old chip went with the screen)
 }
 
 static void start_round(int level, bool gate)
 {
     gui_modal_end();
     s_level = level;
-    s_gate = gate;
+    s_gate.waiting = gate;
     s_state = ST_PLAY;
     memset(s_down, 0, sizeof(s_down));
     memset(s_wrong_key, 0, sizeof(s_wrong_key));
@@ -901,7 +886,7 @@ static void pause_clicked(lv_event_t *e)
 {
     int what = (int)(intptr_t)lv_event_get_user_data(e);
     if (what == 0) resume_round();
-    else if (what == 2) start_round(s_level, s_gate);   // (the shift is known, unless still waiting)
+    else if (what == 2) start_round(s_level, s_gate.waiting);   // (the shift is known, unless still waiting)
     else if (what == 3) {
         g_gui.settings_return = SCR_BEETLES;            // (this round isn't kept)
         gui_show(SCR_SETTINGS);
@@ -915,22 +900,17 @@ static void pause_round(const char *why)
     if (s_state != ST_PLAY || bt_done(&s_round)) return;
     s_state = ST_PAUSE;
     s_pause_ms = gui_now_ms();
-    lv_obj_t *p = card(30, 30, 260, 190);
-    lv_obj_align(theme_label(p, FONT_20, COL_TEXT, tr(S_PAUSED)), LV_ALIGN_TOP_MID, 0, 8);
-    s_pause_why = theme_label(p, FONT_12, COL_CORAL, why ? why : "");
-    lv_obj_align(s_pause_why, LV_ALIGN_TOP_MID, 0, 36);
-    // Resume (wide, focused); under it Restart (this level again) and Levels
-    lv_obj_t *res = card_button(p, 10, 58, 236, LV_SYMBOL_PLAY, tr(S_BT_RESUME), true, pause_clicked, 0);
-    card_button(p, 10, 100, 115, LV_SYMBOL_REFRESH, tr(S_RESTART), true, pause_clicked, 2);
-    i18n_str_t out = g_gui.course_handoff == CO_HANDOFF_BEETLES ? S_CO_BACK_TO_COURSE : S_BT_LEVELS;
-    card_button(p, 131, 100, 115, LV_SYMBOL_LIST, tr(out), true, pause_clicked, 1);
-    card_button(p, 10, 142, 236, LV_SYMBOL_SETTINGS, tr(S_SETTINGS), true, pause_clicked, 3);
-    if (!why) {                                         // (else it says what to do)
-        theme_set_text(s_pause_why, tr(S_PLAY_TWICE_RESTART));
-        theme_set_text_color(s_pause_why, COL_DIM);
-        lv_obj_align(s_pause_why, LV_ALIGN_TOP_MID, 0, 36);
-    }
-    lv_group_focus_obj(res);
+    // Resume (wide, focused); under it Restart (this level again) and Levels (or back to
+    // the course), then Settings
+    static const run_button_t res = {LV_SYMBOL_PLAY, S_BT_RESUME, pause_clicked, (void *)0};
+    const run_button_t more[3] = {
+        {LV_SYMBOL_REFRESH, S_RESTART, pause_clicked, (void *)2},
+        {LV_SYMBOL_LIST, g_gui.course_handoff == CO_HANDOFF_BEETLES ? S_CO_BACK_TO_COURSE : S_BT_LEVELS, pause_clicked,
+         (void *)1},
+        {LV_SYMBOL_SETTINGS, S_SETTINGS, pause_clicked, (void *)3},
+    };
+    s_why_away = false;
+    s_panel = run_pause_panel(s_scr, COL_LILAC, why, tr(S_PLAY_TWICE_RESTART), &res, more, 3, &s_pause_why);
 }
 
 // --------------------------------------------------------------------------- level ladder
@@ -1111,16 +1091,17 @@ static void frame(uint32_t now)
         uint32_t press = s_round.press_ms;
         if (bt_tick(&s_round, now) == BT_LONG) note_done(BT_LONG, now, now - press);
         // The keyboard taken away mid-round: paused (the "plug in" notice comes over it)
-        bool kbd_on = g_state.usb_state == USB_STATE_CONNECTED;
-        if (s_kbd_was_on && !kbd_on) pause_round(tr(S_KBD_AWAY));
-        s_kbd_was_on = kbd_on;
+        if (run_kbd_change(&s_kbd_was_on) == RUN_KBD_TAKEN) {
+            pause_round(tr(S_KBD_AWAY));
+            s_why_away = true;
+        }
         update_bars(now);
         // Moving parts (the caught beetle's moment, the shake, the beats): only on a change
         view_refresh(now);
     } else if (s_state == ST_PAUSE) {
-        s_kbd_was_on = g_state.usb_state == USB_STATE_CONNECTED;
-        if (s_pause_why && s_kbd_was_on && strcmp(lv_label_get_text(s_pause_why), tr(S_KBD_AWAY)) == 0) {
+        if (run_kbd_change(&s_kbd_was_on) == RUN_KBD_BACK && s_why_away && s_pause_why) {
             theme_set_text(s_pause_why, "");                // plugged in again
+            s_why_away = false;
         }
     }
     if (s_keys.box) update_keys(now);
@@ -1128,18 +1109,14 @@ static void frame(uint32_t now)
 
 static bool key(uint32_t k)
 {
-    if (s_gate && s_state == ST_PLAY && (k == LV_KEY_ENTER || k == GUI_KEY_PLAY)) {
+    if (s_gate.waiting && s_state == ST_PLAY && (k == LV_KEY_ENTER || k == GUI_KEY_PLAY)) {
         gate_open();                                    // (no key to show: the shift stays)
         return true;
     }
     if (k == GUI_KEY_PLAY && (s_state == ST_PLAY || s_state == ST_PAUSE)) {
         // Twice quickly: this level again (the first press paused it a moment)
-        static uint32_t last;
-        uint32_t now = gui_now_ms();
-        bool twice = last && now - last < 400;
-        last = twice ? 0 : now;
-        if (twice) {
-            start_round(s_level, s_gate);
+        if (run_play_twice(&s_play_ms)) {
+            start_round(s_level, s_gate.waiting);
             return true;
         }
     }
@@ -1150,7 +1127,7 @@ static bool key(uint32_t k)
         return true;
     }
     if (s_state == ST_PLAY && (k == LV_KEY_LEFT || k == LV_KEY_RIGHT)) {
-        instrument_step(k == LV_KEY_RIGHT ? 1 : -1);    // (as while playing a song)
+        run_sound_step(k == LV_KEY_RIGHT ? 1 : -1);    // (as while playing a song)
         return true;
     }
     if (s_state == ST_PLAY && (k == LV_KEY_ESC || k == LV_KEY_ENTER)) {
@@ -1170,8 +1147,7 @@ static bool key(uint32_t k)
 static void leave(void)
 {
     g_state.key_offset = 0;                             // elsewhere the keyboard is as it is
-    s_gate = false;
-    s_gate_chip = NULL;
+    run_gate_forget(&s_gate);
     s_bar.bar = NULL;
     s_scr = s_view = s_panel = s_pause_why = s_instr_chip = NULL;
     memset(&s_keys, 0, sizeof(s_keys));

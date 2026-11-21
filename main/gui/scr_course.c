@@ -22,6 +22,7 @@
 #include "gui_internal.h"
 #include "theme.h"
 #include "uiutil.h"
+#include "runctl.h"
 #include "views.h"
 #include "widgets.h"
 
@@ -67,6 +68,7 @@ static bool s_turn_said;
 static uint32_t s_ear_ms;
 static int s_ear_phase;                // 0 none, 1 first on, 2 first off, 3 second on, 4 done
 static int s_ear_on = -1;              // the ear test's note sounding now, -1 none
+static run_gate_t s_gate;              // ST_GATE: waiting for the leftmost key
 
 static void show_map(void);
 static void start_lesson(int lesson);
@@ -1135,10 +1137,7 @@ static void again_clicked(lv_event_t *e)
 // The status bar's note: the next sound (its name for a moment)
 static void instr_clicked(lv_event_t *e)
 {
-    int n = synth_patch_count();
-    int next = (g_state.instrument + 1) % n;
-    gui_set_instrument(next);
-    gui_toast(theme_patch_name(next));          // (g_state follows when the audio task takes it)
+    gui_toast(theme_patch_name(run_sound_step(1)));   // (the new one: g_state follows a moment later)
 }
 
 // Settings; their Back comes to the course map (this lesson starts again from there)
@@ -1276,6 +1275,7 @@ static void start_lesson(int lesson)
     if (cs_lesson(lesson)->exact_keys) {
         // First the keyboard's shift: its leftmost white key
         s_state = ST_GATE;
+        run_gate_begin(&s_gate, NULL);                  // (the lesson's text asks for it)
         theme_set_text(s_text, tr(S_PRESS_LEFTMOST));
         theme_set_text_color(s_text, COL_COURSE);
         update_keys();
@@ -1388,9 +1388,10 @@ static void midi(uint8_t status, uint8_t d1, uint8_t d2, uint32_t t)
     }
     if (type != 0x90) return;
     if (s_state == ST_GATE) {
-        int off = uu_start_offset(d1 - g_state.key_offset);
-        if (off == INT_MIN) return;                     // not the leftmost white key: ask again
-        g_state.key_offset = off;
+        if (run_gate_note(&s_gate, d1) == RUN_GATE_WRONG) {
+            theme_set_text_color(s_text, COL_CORAL);    // another key: that one, please
+            return;
+        }
         s_state = ST_LESSON;
         show_step();
         return;
