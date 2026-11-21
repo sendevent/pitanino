@@ -1,6 +1,8 @@
-# Patched copy of the ESP-IDF v5.5.1 `usb` component
+# Patched copy of the `espressif/usb` 1.6.1 component (USB Host library)
 
-Overrides the IDF component of the same name. Only `enum.c` differs (search for
+Since ESP-IDF v6 the USB Host library is no longer part of IDF; it is the registry
+component `espressif/usb` (https://components.espressif.com/components/espressif/usb).
+This is its 1.6.1 release unchanged except `src/enum.c` (search for
 `PYTANYANO PATCH`):
 
 1. `GET_SHORT_CONFIG_DESC` requests 9 bytes (the full config descriptor header)
@@ -13,4 +15,6 @@ Overrides the IDF component of the same name. Only `enum.c` differs (search for
 
 Found with a usbmon capture of Linux enumerating the keyboard and a dump of the
 ESP32-S3 OTG host channel registers while enumeration was stuck.
-When updating ESP-IDF, re-copy the component and re-apply the patch.
+When updating, download the new `espressif/usb` release, replace this directory
+with it and re-apply the patch (keep this file). Earlier the copy came from
+ESP-IDF v5.5.1's `components/usb` (until 2026-11).

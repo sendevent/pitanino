@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2015-2025 Espressif Systems (Shanghai) CO LTD
+ * SPDX-FileCopyrightText: 2015-2026 Espressif Systems (Shanghai) CO LTD
  *
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -38,6 +38,10 @@ typedef enum {
     USBH_EVENT_DEV_GONE,            /**< A device is gone. Clients should close the device */
     USBH_EVENT_DEV_FREE,            /**< A device has been freed. Its upstream port can now be recycled */
     USBH_EVENT_ALL_FREE,            /**< All devices have been freed */
+    USBH_EVENT_DEV_SUSPEND,         /**< A device has been suspended */
+    USBH_EVENT_DEV_RESUME,          /**< A device has been resumed */
+    USBH_EVENT_ALL_IDLE,            /**< All devices idle (all EPs halted and flushed) */
+    USBH_EVENT_DEV_REMOVED,         /**< A device has been removed. No device handle is provided */
 } usbh_event_t;
 
 /**
@@ -58,10 +62,17 @@ typedef struct {
             usb_device_handle_t dev_hdl;
         } dev_gone_data;
         struct {
+            uint8_t dev_addr;
+        } dev_removed_data;
+        struct {
             unsigned int dev_uid;
             usb_device_handle_t parent_dev_hdl;
             uint8_t port_num;
         } dev_free_data;
+        struct {
+            uint8_t dev_addr;
+            usb_device_handle_t dev_hdl;
+        } dev_suspend_resume_data;
     };
 } usbh_event_data_t;
 
@@ -90,7 +101,19 @@ typedef enum {
     USBH_EP_CMD_HALT,           /**< Halt an active endpoint. Any currently executing URB will be canceled. Enqueued URBs are left untouched */
     USBH_EP_CMD_FLUSH,          /**< Can only be called when halted. Will cause all enqueued URBs to be canceled */
     USBH_EP_CMD_CLEAR,          /**< Causes a halted endpoint to become active again. Any enqueued URBs will being executing.*/
+    USBH_EP_CMD_RESET_DATA_TOGGLE, /**< Can only be called when halted. Resyncs the pipe's data toggle to DATA0 (only BULK and INTR pipes).
+                                        Must only be used when the device endpoint's data toggle was reinitialized to DATA0, i.e. CLEAR_FEATURE(ENDPOINT_HALT) */
 } usbh_ep_cmd_t;
+
+/**
+ * @brief Device control commands
+ */
+typedef enum {
+    USBH_DEV_SUSPEND        = (1 << 0),     /**< Suspend device(s) -> Halt and Flush all endpoints */
+    USBH_DEV_RESUME         = (1 << 1),     /**< Resume device(s) -> Clear all endpoints */
+    USBH_DEV_SUSPEND_EVT    = (1 << 2),     /**< Propagate Suspended event -> Device was suspended, propagate the event to clients */
+    USBH_DEV_RESUME_EVT     = (1 << 3),     /**< Propagate Resumed event -> Device was resumed, propagate the event to clients */
+} usbh_dev_ctrl_t;
 
 // ---------------------- Callbacks ------------------------
 
@@ -296,6 +319,28 @@ esp_err_t usbh_devs_get_parent_info(unsigned int uid, usb_parent_dev_info_t *par
 esp_err_t usbh_devs_mark_all_free(void);
 
 /**
+ * @brief Mark that all devices should be issued with a power management related device action
+ *
+ * @param[in] device_ctrl Device control command
+ */
+void usbh_devs_set_pm_actions_all(usbh_dev_ctrl_t device_ctrl);
+
+#ifdef AUTO_PM_LIGHT_SLEEP
+/**
+ * @brief Halt and flush all endpoints on all devices (synchronous)
+ *
+ * Used by automatic light sleep enter before asserting DWC root suspend.
+ * @return
+ *    - ESP_OK: All devices flush/halt successful
+ *    - ESP_ERR_INVALID_STATE: USBH driver is not installed
+ *    - ESP_ERR_INVALID_SIZE: Too many devices connected for synchronous handling
+ *    - ESP_ERR_NOT_FINISHED: usb host lib busy, mutex to process the EPs can't be acquired. We bail the auto-suspend
+ *                            operation in favor of a low latency to enter light sleep.
+ */
+esp_err_t usbh_devs_halt_flush_all_sync(void);
+#endif // AUTO_PM_LIGHT_SLEEP
+
+/**
  * @brief Open a device by address
  *
  * A device must be opened before it can be used
@@ -311,6 +356,23 @@ esp_err_t usbh_devs_mark_all_free(void);
  *    - ESP_ERR_NOT_FOUND: Device with provided address not found
  */
 esp_err_t usbh_devs_open(uint8_t dev_addr, usb_device_handle_t *dev_hdl);
+
+/**
+ * @brief Open a device by UID
+ *
+ * A device must be opened before it can be used
+ *
+ * @param[in]  uid     Unique ID assigned to the device
+ * @param[out] dev_hdl Device handle
+ *
+ * @return
+ *    - ESP_OK: Device opened successfully
+ *    - ESP_ERR_INVALID_ARG: Invalid argument
+ *    - ESP_ERR_INVALID_STATE: Device is in invalid state, either already gone (disconnected), or waiting to be freed
+ *    - ESP_ERR_NOT_ALLOWED: It is not allowed to open the device, it is locked for the enumeration
+ *    - ESP_ERR_NOT_FOUND: Device with provided UID not found
+ */
+esp_err_t usbh_devs_open_uid(unsigned int uid, usb_device_handle_t *dev_hdl);
 
 /**
  * @brief Trigger a USBH_EVENT_NEW_DEV event for the device
@@ -370,6 +432,18 @@ esp_err_t usbh_dev_get_addr(usb_device_handle_t dev_hdl, uint8_t *dev_addr);
  *    - ESP_ERR_INVALID_ARG: Invalid argument
  */
 esp_err_t usbh_dev_get_info(usb_device_handle_t dev_hdl, usb_device_info_t *dev_info);
+
+/**
+ * @brief Get the root port handle of a device
+ *
+ * @param[in] dev_hdl Device handle
+ * @param[out] root_port_hdl Root port handle
+ *
+ * @return
+ *    - ESP_OK: Root port handle obtained successfully
+ *    - ESP_ERR_INVALID_ARG: Invalid argument
+ */
+esp_err_t usbh_dev_get_root_port_hdl(usb_device_handle_t dev_hdl, hcd_port_handle_t *root_port_hdl);
 
 /**
  * @brief Get a device's device descriptor
@@ -660,7 +734,7 @@ void *usbh_ep_get_context(usbh_ep_handle_t ep_hdl);
  * @return
  *    - ESP_OK: Control transfer submitted successfully
  *    - ESP_ERR_INVALID_ARG: Invalid argument
- *    - ESP_ERR_INVALID_STATE: The pipe is not in an active state or an URB can't be enqueued
+ *    - ESP_ERR_INVALID_STATE: The pipe or (and) the root port is not in a correct state
  */
 esp_err_t usbh_dev_submit_ctrl_urb(usb_device_handle_t dev_hdl, urb_t *urb);
 
@@ -676,7 +750,7 @@ esp_err_t usbh_dev_submit_ctrl_urb(usb_device_handle_t dev_hdl, urb_t *urb);
  * @return
  *    - ESP_OK: URB enqueued successfully
  *    - ESP_ERR_INVALID_ARG: Invalid argument
- *    - ESP_ERR_INVALID_STATE: The pipe is not in an active state or an URB can't be enqueued
+ *    - ESP_ERR_INVALID_STATE: The pipe or (and) the root port is not in a correct state
  */
 esp_err_t usbh_ep_enqueue_urb(usbh_ep_handle_t ep_hdl, urb_t *urb);
 

@@ -1,12 +1,8 @@
 /*
- * SPDX-FileCopyrightText: 2015-2025 Espressif Systems (Shanghai) CO LTD
+ * SPDX-FileCopyrightText: 2015-2026 Espressif Systems (Shanghai) CO LTD
  *
  * SPDX-License-Identifier: Apache-2.0
  */
-
-/*
-Warning: The USB Host Library API is still a beta version and may be subject to change
-*/
 
 #pragma once
 
@@ -25,6 +21,10 @@ extern "C" {
 
 // ------------------------------------------------- Macros and Types --------------------------------------------------
 
+// Capability defines for class drivers
+#define REMOTE_WAKE_HAL_SUPPORTED (1)  // Supports remote wakeup HAL API.
+#define USB_HOST_RESET_ENDPOINT_PID_SUPPORTED (1) // Support endpoint reset PID (data toggle)
+
 // ----------------------- Handles -------------------------
 
 /**
@@ -40,6 +40,7 @@ typedef struct usb_host_client_handle_s *usb_host_client_handle_t;
 
 #define USB_HOST_LIB_EVENT_FLAGS_NO_CLIENTS     0x01    /**< All clients have been deregistered from the USB Host Library */
 #define USB_HOST_LIB_EVENT_FLAGS_ALL_FREE       0x02    /**< The USB Host Library has freed all devices */
+#define USB_HOST_LIB_EVENT_FLAGS_AUTO_SUSPEND   0x04    /**< Timer for automatic suspend has expired */
 
 /**
  * @brief The type event in a client event message
@@ -47,7 +48,18 @@ typedef struct usb_host_client_handle_s *usb_host_client_handle_t;
 typedef enum {
     USB_HOST_CLIENT_EVENT_NEW_DEV,                  /**< A new device has been enumerated and added to the USB Host Library */
     USB_HOST_CLIENT_EVENT_DEV_GONE,                 /**< A device opened by the client is now gone */
+    USB_HOST_CLIENT_EVENT_DEV_SUSPENDED,            /**< A device opened by the client is now suspended */
+    USB_HOST_CLIENT_EVENT_DEV_RESUMED,              /**< A device opened by the client is now resumed */
+    USB_HOST_CLIENT_EVENT_DEV_REMOVED,              /**< A device has been removed. No device handle is provided */
 } usb_host_client_event_t;
+
+/**
+ * @brief USB Host lib automatic suspend timer
+ */
+typedef enum {
+    USB_HOST_LIB_AUTO_SUSPEND_ONE_SHOT,             /**< Automatic suspend one-shot timer */
+    USB_HOST_LIB_AUTO_SUSPEND_PERIODIC,             /**< Automatic suspend periodic timer */
+} usb_host_lib_auto_suspend_tmr_t;
 
 /**
  * @brief Client event message
@@ -69,6 +81,12 @@ typedef struct {
         struct {
             usb_device_handle_t dev_hdl;        /**< The handle of the device that was gone */
         } dev_gone;                             /**< Gone device info */
+        struct {
+            uint8_t address;                    /**< Removed device's address */
+        } dev_removed;                          /**< Removed device info */
+        struct {
+            usb_device_handle_t dev_hdl;        /**< The handle of the device that was suspended/resumed */
+        } dev_suspend_resume;                   /**< Suspend/Resume device info */
     };
 } usb_host_client_event_msg_t;
 
@@ -78,8 +96,9 @@ typedef struct {
  * @brief Current information about the USB Host Library obtained via usb_host_lib_info()
  */
 typedef struct {
-    int num_devices;    /**< Current number of connected (and enumerated) devices */
-    int num_clients;    /**< Current number of registered clients */
+    int num_devices;            /**< Current number of connected (and enumerated) devices */
+    int num_clients;            /**< Current number of registered clients */
+    bool root_port_suspended;   /**< Current status of the root port (suspended/resumed) */
 } usb_host_lib_info_t;
 
 // ---------------------- Callbacks ------------------------
@@ -108,7 +127,7 @@ typedef struct {
     bool root_port_unpowered;                   /**< If set, the USB Host Library will not power on the root port on installation.
                                                      This allows users to power on the root port manually by calling
                                                      usb_host_lib_set_root_port_power(). */
-    int intr_flags;                             /**< Interrupt flags for the underlying ISR used by the USB Host stack */
+    int intr_flags;                             /**< Interrupt flags for the underlying ISR used by the USB Host stack. In dual host applications, this applies to all ports.*/
     usb_host_enum_filter_cb_t enum_filter_cb;   /**< Enumeration filter callback. Enable CONFIG_USB_HOST_ENABLE_ENUM_FILTER_CALLBACK
                                                      to use this feature. Set to NULL otherwise. */
     struct {
@@ -118,7 +137,7 @@ typedef struct {
                                        Can be 0 if periodic TX endpoints are not used. */
         uint32_t rx_fifo_lines;   /**< Required: Number of RX FIFO lines.
                                        Must be > 0 to enable custom configuration. */
-    } fifo_settings_custom;       /**< Optional custom FIFO configuration (advanced use).
+    } fifo_settings_custom;       /**< Optional custom FIFO configuration (advanced use), ignored for dual port applications.
                                        RX and NPTX must be > 0. If all fields are zero,
                                        a default configuration will be selected based on Kconfig bias. */
     unsigned peripheral_map;      /**< Selects the USB peripheral(s) to use.
@@ -128,6 +147,9 @@ typedef struct {
                                        - On Full-Speed only targets, the default is the Full-Speed peripheral.
                                        - Example: peripheral_map = BIT1; installs USB host on peripheral 1.
                                        - The mapping of bits to specific peripherals is defined in the USB_DWC_LL_GET_HW() macro. */
+    bool fsls_only;               /**< If set, High-Speed capable USB-OTG peripherals operate as Full/Low-Speed only
+                                       hosts. The host will not respond to a connected device's High-Speed chirp.
+                                       Has no effect on Full-Speed only peripherals. */
 } usb_host_config_t;
 
 /**
@@ -138,6 +160,10 @@ typedef struct {
 typedef struct {
     bool is_synchronous;        /**< Whether the client is asynchronous or synchronous or not. Set to false for now. */
     int max_num_event_msg;      /**< Maximum number of event messages that can be stored (e.g., 3) */
+    struct {
+        uint32_t notify_dev_removed: 1;         /**< Whether the client should receive USB_HOST_CLIENT_EVENT_DEV_REMOVED events */
+        uint32_t reserved31: 31;                /**< Reserved for future use. Set to 0 */
+    } flags;                                    /**< Client behavior flags */
     union {     // Note: Made into union or future expansion
         struct {
             usb_host_client_event_cb_t client_event_callback;   /**< Client's event callback function */
@@ -157,14 +183,19 @@ typedef struct {
  * @note If skip_phy_setup is set in the install configuration, the user is responsible for ensuring that the underlying
  *       Host Controller is enabled and the USB PHY (internal or external) is already setup before this function is
  *       called.
- * @param[in] config USB Host Library configuration
  *
+ * @note In dual host configuration, fifo_settings_custom field is ignored and intr_flags field is used for all ports.
+ * @note `fsls_only` must be set at install time. The underlying USB-DWC core latches Full/Low-Speed only support
+ *       during Host Controller initialization and applies it on the first port reset.
+ *
+ * @param[in] config USB Host Library configuration
  * @return
  *    - ESP_OK: USB Host installed successfully
  *    - ESP_ERR_INVALID_ARG: Invalid argument
  *    - ESP_ERR_INVALID_STATE: USB Host Library is not in correct state to be installed
  *      (eg. the library itself of one of it's drivers is already installed)
  *    - ESP_ERR_NO_MEM: Insufficient memory
+ *    - ESP_ERR_NOT_SUPPORTED: `fsls_only` was requested but the ESP-IDF USB DWC HAL does not support it
  */
 esp_err_t usb_host_install(const usb_host_config_t *config);
 
@@ -242,6 +273,61 @@ esp_err_t usb_host_lib_info(usb_host_lib_info_t *info_ret);
  *    - ESP_ERR_INVALID_STATE: Root port already powered or HUB driver not installed
  */
 esp_err_t usb_host_lib_set_root_port_power(bool enable);
+
+/**
+ * @brief Suspend the root port
+ *
+ * - The function checks, if a device is connected and if a transfer is submitted
+ * - Then halts and flushes all endpoints of all the connected devices and suspends the root port
+ * - Finally, it notifies all the clients which opened the device, that the device is now suspended
+ *
+ * @note Remote wakeup from device is not implemented yet
+ * @note The root port and the devices are not suspended immediately after returning from this function, this function
+ *       only sets actions for devices and root port, which are handled by the usb_host_lib_handle_events() in separate task.
+ * @return
+ *    - ESP_OK: Root port marked to be suspended, or already issuing a suspend sequence
+ *    - ESP_ERR_NOT_FOUND: No device is connected
+ *    - ESP_ERR_INVALID_STATE: Root port is not in correct state to be suspended
+ */
+esp_err_t usb_host_lib_root_port_suspend(void);
+
+/**
+ * @brief Resume the root port from suspended state
+ *
+ * - The function resumes the root port from suspended state
+ * - Then resumes all the endpoints of all the connected devices
+ * - Finally, it notifies all the clients which opened the device, that the device is now resumed
+ *
+ * @note The root port and the devices are not resumed immediately after returning from this function, this function
+ *       only sets actions for devices and root port, which are handled by the usb_host_lib_handle_events() in separate task.
+ * @return
+ *    - ESP_OK: Root port marked to be resumed, or already issuing a resume sequence
+ *    - ESP_ERR_NOT_FOUND: No device is connected
+ *    - ESP_ERR_INVALID_STATE: Root port is not in correct state to be resumed
+ */
+esp_err_t usb_host_lib_root_port_resume(void);
+
+/**
+ * @brief Set automatic suspend timer
+ *
+ * - The function sets the automatic suspend timer, used for global suspend of the root port
+ * - The timer is either one-shot or periodic
+ * - The timer expires after the set period, only if there is no activity on the USB Bus
+ * - The timer resets (if enabled) every time, the usb_host_client_handle_events() handles any client events,
+ *   or the usb_host_lib_handle_events() handles any host lib events, thus checking any activity on all the
+ *   registered clients or inside the host lib
+ * - Once the timer expires, an auto_suspend_timer_cb() is called, which delivers USB Host lib event flags
+ *
+ * @note set the timer interval to 0, to disable the timer (in case NO auto suspend functionality is required anymore)
+ * @note this function is not ISR safe
+ * @param[in] timer_type Power management timer type (periodic/one-shot)
+ * @param[in] timer_interval_ms Interval after which a usb_host lib event flag is delivered (0 to disable running timer)
+ * @return
+ *    - ESP_OK: Timer set or stopped
+ *    - ESP_ERR_INVALID_STATE: USB Host lib is not installed
+ *    - ESP_FAIL: Timer was not configured correctly
+ */
+esp_err_t usb_host_lib_set_auto_suspend(usb_host_lib_auto_suspend_tmr_t timer_type, size_t timer_interval_ms);
 
 // ------------------------------------------------ Client Functions ---------------------------------------------------
 
@@ -579,6 +665,31 @@ esp_err_t usb_host_endpoint_flush(usb_device_handle_t dev_hdl, uint8_t bEndpoint
  */
 esp_err_t usb_host_endpoint_clear(usb_device_handle_t dev_hdl, uint8_t bEndpointAddress);
 
+/**
+ * @brief Resync an endpoint's host-side data toggle to DATA0
+ *
+ * - The device must have been opened by a client
+ * - The endpoint must be part of an interface claimed by a client
+ * - The endpoint must have been halted (either through a transfer error, or usb_host_endpoint_halt())
+ * - Only affects bulk and interrupt endpoints
+ *
+ * A ClearFeature(ENDPOINT_HALT) request reinitializes the device endpoint's data toggle to DATA0
+ * (see USB2.0 specification section 9.4.5). This function resyncs the host-side data toggle to DATA0
+ * as well, and must therefore only be called as part of the endpoint halt recovery, together with the
+ * ClearFeature(ENDPOINT_HALT) control transfer. It must NOT be called in other contexts (e.g. when
+ * resuming a halted endpoint after suspend), as the device endpoint keeps its data toggle there.
+ *
+ * @param[in] dev_hdl Device handle
+ * @param[in] bEndpointAddress Endpoint address
+ *
+ * @return
+ *    - ESP_OK: Endpoint data toggle resynced successfully
+ *    - ESP_ERR_INVALID_ARG: Invalid argument
+ *    - ESP_ERR_NOT_FOUND: Endpoint address not found
+ *    - ESP_ERR_INVALID_STATE: Endpoint pipe is not in the correct state/condition to execute a command
+ */
+esp_err_t usb_host_endpoint_reset_data_toggle(usb_device_handle_t dev_hdl, uint8_t bEndpointAddress);
+
 // ------------------------------------------------ Asynchronous I/O ---------------------------------------------------
 
 /**
@@ -589,6 +700,11 @@ esp_err_t usb_host_endpoint_clear(usb_device_handle_t dev_hdl, uint8_t bEndpoint
  * - The resulting data_buffer_size can be bigger that the requested size. This is to ensure that the data buffer is cache aligned
  * - A transfer object can be re-used indefinitely
  * - A transfer can be submitted using usb_host_transfer_submit() or usb_host_transfer_submit_control()
+ *
+ * @note Maximum transfer size depends on hardware configuration and endpoint bMaxPacketSize, thus it is not checked on allocation.
+ *       Maximum transfer size is determined as follows:
+ *       - ESP32-S2, S3, H4, P4-OTG1.1 and P4-OTG2.0 revision < 3 = MIN(65535,   127 * bMaxPacketSize)
+ *       - ESP32-P4-OTG2.0 revision >= 3                          = MIN(524287, 1023 * bMaxPacketSize)
  *
  * @param[in] data_buffer_size Size of the transfer's data buffer
  * @param[in] num_isoc_packets Number of isochronous packets in transfer (set to 0 for non-isochronous transfers)
@@ -628,7 +744,7 @@ esp_err_t usb_host_transfer_free(usb_transfer_t *transfer);
  *    - ESP_ERR_INVALID_ARG: Invalid argument
  *    - ESP_ERR_NOT_FINISHED: Transfer already in-flight
  *    - ESP_ERR_NOT_FOUND: Endpoint address not found
- *    - ESP_ERR_INVALID_STATE: Endpoint pipe is not in a correct state to submit transfer
+ *    - ESP_ERR_INVALID_STATE: Endpoint pipe or root port is not in a correct state to submit transfer, or to resume the root port
  */
 esp_err_t usb_host_transfer_submit(usb_transfer_t *transfer);
 
@@ -647,8 +763,7 @@ esp_err_t usb_host_transfer_submit(usb_transfer_t *transfer);
  *    - ESP_OK: Control transfer submitted successfully
  *    - ESP_ERR_INVALID_ARG: Invalid argument
  *    - ESP_ERR_NOT_FINISHED: Transfer already in-flight
- *    - ESP_ERR_NOT_FOUND: Endpoint address not found
- *    - ESP_ERR_INVALID_STATE: Endpoint pipe is not in a correct state to submit transfer
+ *    - ESP_ERR_INVALID_STATE: Endpoint pipe or root port is not in a correct state to submit transfer, or to resume the root port
  */
 esp_err_t usb_host_transfer_submit_control(usb_host_client_handle_t client_hdl, usb_transfer_t *transfer);
 

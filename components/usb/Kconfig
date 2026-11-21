@@ -8,6 +8,7 @@ menu "USB-OTG"
             Each USB device attached is allocated a dedicated buffer for its OUT/IN transfers to/from the device's
             control endpoint. The maximum size of that buffer is determined by this option. The limited size of the
             transfer buffer have the following implications:
+
             - The maximum length of control transfers is limited
             - Device's with configuration descriptors larger than this limit cannot be supported
 
@@ -21,22 +22,35 @@ menu "USB-OTG"
             FIFOS: RX (for all IN packets), Non-periodic TX (for Bulk and Control OUT packets), and Periodic TX
             (for Interrupt and Isochronous OUT packets). This configuration option allows biasing the FIFO sizes
             towards a particular use case, which may be necessary for devices that have endpoints with large MPS.
-            The MPS limits for each biasing are listed below:
+
+            The FIFO allocation formulas (where D = otg_dfifo_depth, Total = Total available FIFO size in lines):
 
             Balanced:
-            - IN (all transfer types), 408 bytes
-            - OUT non-periodic (Bulk/Control), 192 bytes (i.e., 3 x 64 byte packets)
-            - OUT periodic (Interrupt/Isochronous), 192 bytes
+              - IN (RX FIFO) = Total - D/4 - D/8
+              - OUT non-periodic (Non-periodic TX FIFO) = D/4
+              - OUT periodic (Periodic TX FIFO) = D/8
 
             Bias IN:
-            - IN (all transfer types), 600 bytes
-            - OUT non-periodic (Bulk/Control), 64 bytes (i.e., 1 x 64 byte packets)
-            - OUT periodic (Interrupt/Isochronous), 128 bytes
+              - IN (RX FIFO) = Total - D/16 - D/8
+              - OUT non-periodic (Non-periodic TX FIFO) = D/16
+              - OUT periodic (Periodic TX FIFO) = D/8
 
             Bias Periodic OUT:
-            - IN (all transfer types), 128 bytes
-            - OUT non-periodic (Bulk/Control), 64 bytes (i.e., 1 x 64 byte packets)
-            - OUT periodic (Interrupt/Isochronous), 600 bytes
+              - IN (RX FIFO) = D/8 + 3 (status quadlets: packet status + transfer complete + channel halted).
+
+                - Even though the Programming Guide ch. 2.1.2.1 specifies only +2, testing showed that 2 lines
+                  are not enough: with D/8 + 2 (130 lines), a device with a 512-byte interrupt-IN EP was accepted
+                  but its IN transfers never completed.
+
+                - No per-channel lines needed in Scatter-Gather DMA mode.
+
+              - OUT non-periodic (Non-periodic TX FIFO) = D/16
+              - OUT periodic (Periodic TX FIFO) = Total - D/16 - (D/8 + 3)
+
+            Note:
+              - Each line = 4 bytes. To convert FIFO size: bytes = lines × 4
+              - D (otg_dfifo_depth) is typically 256 for FS PHY, 1024 for HS PHY (chip-dependent)
+              - Total is slightly less than D due to controller overhead
 
         config USB_HOST_HW_BUFFER_BIAS_BALANCED
             bool "Balanced"
@@ -96,6 +110,35 @@ menu "USB-OTG"
                     address is the same)." See USB 2.0 chapter 9.2.6.3 for more details.
 
                     The default value is set to 10 ms to be safe.
+
+            config USB_HOST_RESUME_HOLD_MS
+                int "Resume hold delay in ms"
+                default 30
+                help
+                    "The host may signal resume (TDRSMDN) at any time. It must send the resume signaling for at least
+                    20 ms and then end the resume signaling.."
+                    See USB 2.0 chapter 7.1.7.7 for more details.
+
+                    The default value is set to 30 ms to be safe.
+
+            config USB_HOST_RESUME_RECOVERY_MS
+                int "Resume recovery delay in ms"
+                default 20
+                help
+                    "The USB System Software must provide a 10 ms resume recovery time (TRSMRCY) during which it will
+                    not attempt to access any device connected to the affected (just-activated) bus segment."
+                    See the USB 2.0 chapter 7.1.7.7 for more details.
+
+                    The default value is set to 20 ms to be safe.
+
+            config USB_HOST_SUSPEND_ENTRY_MS
+                int "Suspend entry delay in ms"
+                default 20
+                help
+                    "The device must actually be suspended, drawing only suspend current from the bus after no more
+                    than 10 ms of bus inactivity on all its ports." See the USB 2.0 chapter 7.1.7.6 for more details.
+
+                    The default values is set to 20 ms to be safe.
 
         endmenu #Root Hub configuration
 
@@ -164,6 +207,20 @@ menu "USB-OTG"
 
     endmenu #Hub Driver Configuration
 
+    menu "Power management"
+
+        config USB_HOST_AUTO_PM_LIGHT_SLEEP
+            bool "Automatically suspend root port before light sleep"
+            depends on ESP_SLEEP_EVENT_CALLBACKS
+            default n
+            help
+                Register light sleep event callbacks to automatically suspend the root port when the SoC
+                enters light sleep.
+
+                Requires ESP_SLEEP_EVENT_CALLBACKS to be enabled in the menuconfig.
+
+    endmenu #Power management
+
     config USB_HOST_ENABLE_ENUM_FILTER_CALLBACK
         bool "Enable enumeration filter callback"
         default n
@@ -176,13 +233,14 @@ menu "USB-OTG"
             'usb_host_install()'.
 
     config USB_HOST_DWC_DMA_CAP_MEMORY_IN_PSRAM
-        depends on IDF_TARGET_ESP32P4 && SPIRAM
+        depends on (IDF_TARGET_ESP32P4 || IDF_TARGET_ESP32S31) && SPIRAM
         bool "Allocate USB_DWC DMA capable memory in PSRAM"
         default n
         help
-            In the ESP32P4, the USB-DWC internal DMA can access external RAM. Enabling this configuration can save
-            internal RAM by allocating the memory buffers used by the USB-DWC peripheral's DMA to external RAM.
-            However, it introduces minor performance degradation due to the overhead of accessing external RAM.
+            In the ESP32P4 and ESP32S31, the USB-DWC internal DMA can access external RAM. Enabling this
+            configuration can save internal RAM by allocating the memory buffers used by the USB-DWC peripheral's
+            DMA to external RAM. However, it introduces minor performance degradation due to the overhead of
+            accessing external RAM.
         # Todo: IDF-11368 (aligned memory alloc size)
 
     # Hidden or compatibility options

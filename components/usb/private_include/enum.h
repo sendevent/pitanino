@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2024 Espressif Systems (Shanghai) CO LTD
+ * SPDX-FileCopyrightText: 2024-2026 Espressif Systems (Shanghai) CO LTD
  *
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -29,7 +29,7 @@ extern "C" {
 /**
  * @brief Handle of enumeration control object
  */
-typedef struct enum_ctx_handle_s * enum_ctx_handle_t;
+typedef struct enum_ctx_handle_s *enum_ctx_handle_t;
 
 // ------------------------------ Events ---------------------------------------
 
@@ -43,32 +43,18 @@ typedef enum {
     ENUM_EVENT_CANCELED,            /**< Enumeration of a device was canceled */
 } enum_event_t;
 
+typedef enum {
+    ENUM_CANCEL_REASON_NONE,             /**< Enumeration was not canceled */
+    ENUM_CANCEL_REASON_GENERIC,          /**< Enumeration was canceled by a generic request */
+    ENUM_CANCEL_REASON_FILTER_REJECTED,  /**< Enumeration was canceled by the user filter callback */
+    ENUM_CANCEL_REASON_ERROR,            /**< Enumeration was canceled due to an enumeration error */
+} enum_cancel_reason_t;
+
 typedef struct {
-    enum_event_t event;                         /**< Enumerator driver event */
-    union {
-        struct {
-            unsigned int uid;                   /**< Device unique ID */
-            usb_device_handle_t parent_dev_hdl; /**< Parent of the enumerating device */
-            uint8_t parent_port_num;            /**< Parent port number of the enumerating device */
-        } started;                              /**< ENUM_EVENT_STARTED specific data */
-
-        struct {
-            usb_device_handle_t parent_dev_hdl; /**< Parent of the enumerating device */
-            uint8_t parent_port_num;            /**< Parent port number of the enumerating device */
-        } reset_req;                            /**< ENUM_EVENT_RESET_REQUIRED specific data */
-
-        struct {
-            usb_device_handle_t parent_dev_hdl; /**< Parent of the enumerating device */
-            uint8_t parent_port_num;            /**< Parent port number of the enumerating device */
-            usb_device_handle_t dev_hdl;        /**< Handle of the enumerating device */
-            uint8_t dev_addr;                   /**< Address of the enumerating device */
-        } complete;                             /**< ENUM_EVENT_COMPLETED specific data */
-
-        struct {
-            usb_device_handle_t parent_dev_hdl; /**< Parent of the enumerating device */
-            uint8_t parent_port_num;            /**< Parent port number of the enumerating device */
-        } canceled;                             /**< ENUM_EVENT_CANCELED specific data */
-    };
+    enum_event_t event;             /**< Enumerator driver event */
+    unsigned int node_uid;          /**< Unique node ID */
+    usb_device_handle_t dev_hdl;    /**< Handle of the enumerating device */
+    enum_cancel_reason_t cancel_reason;  /**< Reason for ENUM_EVENT_CANCELED */
 } enum_event_data_t;
 
 // ---------------------------- Callbacks --------------------------------------
@@ -131,6 +117,7 @@ esp_err_t enum_uninstall(void);
  * @return
  *    - ESP_OK: Enumeration process started
  *    - ESP_ERR_NOT_FOUND: No device at address 0
+ *    - ESP_ERR_NO_MEM: Pending enumeration queue is full
  */
 esp_err_t enum_start(unsigned int uid);
 
