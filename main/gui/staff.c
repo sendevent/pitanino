@@ -193,15 +193,15 @@ void view_legend(lv_layer_t *layer, const char *t, int right, int y, lv_color_t 
     view_fill(layer, right - w - 14, y + 3, right - w - 6, y + 11, COL_LILAC, LV_RADIUS_CIRCLE);
 }
 
-// "play E" / "play C E G": the next notes' names
-void view_next_names(const practice_t *run, char *out, size_t len)
+// The names of the next notes of one hand (all: hand 0), " A C" (each name once)
+static void hand_names(const practice_t *run, const uint32_t *idx, int n, int hand, char *out, size_t len)
 {
-    uint32_t idx[6];
-    int n = view_next_notes(run, idx, 6);
-    strlcpy(out, n ? tr(S_PLAY) : "", len);
+    out[0] = '\0';
     for (int k = 0; k < n; k++) {
+        const song_note_t *nt = &run->song->notes[idx[k]];
+        if (hand && (nt->staff == STAFF_BASS ? 2 : 1) != hand) continue;
         char nm[24], word[28];
-        theme_note_name(run->song->notes[idx[k]].pitch, run->song->key_fifths, false, false, nm, sizeof(nm));
+        theme_note_name(nt->pitch, run->song->key_fifths, false, false, nm, sizeof(nm));
         snprintf(word, sizeof(word), " %s", nm);
         // The same name in two octaves is said once
         const char *f = strstr(out, word);
@@ -209,6 +209,26 @@ void view_next_names(const practice_t *run, char *out, size_t len)
         if (strlen(out) + strlen(word) >= len) break;   // whole names only (UTF-8 must not be cut)
         strlcat(out, word, len);
     }
+}
+
+// "play E" / "play C E G": the next notes' names; both hands at once: "left A, right C"
+// (the keys show the hands too: amber left, sky blue right)
+void view_next_names(const practice_t *run, char *out, size_t len)
+{
+    uint32_t idx[6];
+    int n = view_next_notes(run, idx, 6);
+    out[0] = '\0';
+    if (!n) return;
+    char left[48], right[48];
+    hand_names(run, idx, n, 2, left, sizeof(left));
+    hand_names(run, idx, n, 1, right, sizeof(right));
+    if (left[0] && right[0]) {
+        snprintf(out, len, tr(S_PLAY_HANDS), left + 1, right + 1);
+        return;
+    }
+    char all[64];
+    hand_names(run, idx, n, 0, all, sizeof(all));
+    snprintf(out, len, "%s%s", tr(S_PLAY), all);
 }
 
 // --------------------------------------------------------------------------- drawing helpers

@@ -150,6 +150,7 @@ static const struct {
     {S_RUNS_SO_FAR, "%ld"},
     {S_DAYS_THIS_WEEK, "%ld"},
     {S_HI_NAME, "%s"},
+    {S_PLAY_HANDS, "%s %s"},
     {S_SONG_N_OF, "%d %d"},
     {S_WIFI_NETWORK, "%s"},
     {S_WIFI_CONNECTED, "%s"},

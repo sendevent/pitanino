@@ -78,6 +78,8 @@ typedef enum {
     KEY_WRONG,                // down and not expected
     KEY_SOON,                 // after the next ones (a faint preview)
     KEY_WARN,                 // down: the right name in another octave
+    KEY_NEXT_LEFT,            // to play with the left hand (bass staff); KEY_NEXT is the right
+    KEY_SOON_LEFT,            // KEY_SOON for the left hand
 } key_state_t;
 
 typedef struct {

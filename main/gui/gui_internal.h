@@ -55,6 +55,7 @@ typedef struct {
     history_rec_t last;           // the finished run as stored in the history
     int16_t prev_best;            // best accuracy before this run, -1 none
     scr_id_t after_songs;         // where the song list goes after a pick
+    scr_id_t settings_return;     // where Settings' Back goes (Home unless a pause sent it)
     bool open_wifi;               // settings: open the Wi-Fi editor right away
     bool name_for_record;         // the name screen signs a new Game record (else: Settings)
     bool name_for_learner;        // ... names a new player (a profile: who's playing / the course)

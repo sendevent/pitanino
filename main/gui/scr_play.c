@@ -4,7 +4,8 @@
 // every run ends in a summary and the history.
 //
 // Keys: arrows = instrument (Free play) or hints (up/down); Play, Stop, the middle
-// button or a tap on the top bar = pause (Go on / Finish).
+// button or a tap on the top bar = pause (Go on / Restart / Finish, Songs / Settings).
+// Play twice quickly, or the ↻ at the bottom right (song modes) = restart.
 
 #include <limits.h>
 #include <stdio.h>
@@ -23,6 +24,7 @@
 #include "widgets.h"
 
 #define AUTO_VEL     64
+#define DOUBLE_PLAY_MS 400             // two Play presses this close: restart
 #define LAST_NOTES   9
 #define VIEW_Y       STATUS_H
 #define VIEW_H       (STRIP_Y - STATUS_H)
@@ -80,6 +82,7 @@ static lv_obj_t *s_pause_panel, *s_pause_why, *s_hint_icon;
 static bool s_gate;                  // waiting for that key (the run is held paused)
 static lv_obj_t *s_gate_chip;
 static bool s_restart;               // Restart from the pause: the shift is known already
+static uint32_t s_play_ms;           // the last Play press (double press: restart)
 static int s_restart_offset;
 static bool s_kbd_was_on;            // the keyboard was there last frame (unplugging pauses)
 static void pause_run(const char *why);
@@ -234,11 +237,30 @@ static void finish_clicked(lv_event_t *e)
 
 // The same song and mode from the start (this run isn't kept); the keyboard's shift is
 // known already
-static void restart_clicked(lv_event_t *e)
+static void restart_run(void)
 {
     s_restart_offset = g_state.key_offset;
     s_restart = !s_gate;                        // (still waiting for the first key: wait again)
     gui_show(SCR_PLAY);
+}
+
+static void restart_clicked(lv_event_t *e)
+{
+    restart_run();
+}
+
+// The song list for this mode (this run isn't kept); a pick starts it here
+static void songs_clicked(lv_event_t *e)
+{
+    g_gui.after_songs = SCR_PLAY;
+    gui_show(SCR_SONGS);
+}
+
+// Settings (this run isn't kept); their Back starts this song and mode again with them
+static void settings_clicked(lv_event_t *e)
+{
+    g_gui.settings_return = SCR_PLAY;
+    gui_show(SCR_SETTINGS);
 }
 
 // A panel over the play area: Go on (focused) or Finish. Stop, the status bar, the
@@ -251,14 +273,16 @@ static void pause_run(const char *why)
     silence_accompaniment();
     gui_modal_begin();                         // the panel's two buttons take the keys alone
     lv_obj_t *scr = lv_screen_active();
-    lv_obj_t *p = theme_rect(scr, 20, 26, 280, 152, COL_SURFACE2, 14);
+    lv_obj_t *p = theme_rect(scr, 20, 26, 280, 194, COL_SURFACE2, 14);
     lv_obj_add_flag(p, LV_OBJ_FLAG_CLICKABLE);     // taps don't reach what is behind it
     lv_obj_set_style_border_color(p, COL_LINE, 0);
     lv_obj_set_style_border_width(p, 1, 0);
     char t[48];
     snprintf(t, sizeof(t), LV_SYMBOL_PAUSE "  %s", tr(S_PAUSED));
     lv_obj_align(theme_label(p, FONT_20, COL_TEXT, t), LV_ALIGN_TOP_MID, 0, 10);
-    s_pause_why = theme_label(p, FONT_12, COL_CORAL, why ? why : "");
+    // What to do about it, or (song modes) how to restart from the keyboard
+    bool song = run()->song != NULL;
+    s_pause_why = theme_label(p, FONT_12, why ? COL_CORAL : COL_DIM, why ? why : song ? tr(S_PLAY_TWICE_RESTART) : "");
     lv_obj_align(s_pause_why, LV_ALIGN_TOP_MID, 0, 38);
     // Go on (wide, focused); under it Restart and Finish
     lv_obj_t *go = theme_button(p, COL_TEAL);
@@ -281,6 +305,22 @@ static void pause_run(const char *why)
         snprintf(t, sizeof(t), "%s  %s", more[i].icon, tr(more[i].text));
         lv_obj_center(theme_label(b, FONT_14, COL_TEXT, t));
         lv_obj_add_event_cb(b, more[i].cb, LV_EVENT_CLICKED, NULL);
+    }
+    // Another song (not in Free play, nor when the course chose it) and Settings
+    bool songs = song && g_gui.course_handoff == CO_HANDOFF_NONE;
+    static const struct {
+        const char *icon;
+        i18n_str_t text;
+        lv_event_cb_t cb;
+    } other[2] = {{LV_SYMBOL_LIST, S_SONGS, songs_clicked}, {LV_SYMBOL_SETTINGS, S_SETTINGS, settings_clicked}};
+    for (int i = songs ? 0 : 1; i < 2; i++) {
+        lv_obj_t *b = theme_button(p, COL_SURFACE);
+        lv_obj_set_pos(b, songs ? 14 + i * 130 : 14, 146);
+        lv_obj_set_size(b, songs ? 122 : 252, 36);
+        lv_obj_set_style_radius(b, 18, 0);
+        snprintf(t, sizeof(t), "%s  %s", other[i].icon, tr(other[i].text));
+        lv_obj_center(theme_label(b, FONT_14, COL_TEXT, t));
+        lv_obj_add_event_cb(b, other[i].cb, LV_EVENT_CLICKED, NULL);
     }
     lv_group_focus_obj(go);
     s_pause_panel = p;
@@ -456,6 +496,16 @@ static void midi(uint8_t status, uint8_t d1, uint8_t d2, uint32_t t)
 
 static bool key(uint32_t k)
 {
+    if (k == GUI_KEY_PLAY && run()->song && !s_ending) {
+        // Twice quickly: the song from the start (the first press paused it a moment)
+        uint32_t now = gui_now_ms();
+        bool twice = s_play_ms && now - s_play_ms < DOUBLE_PLAY_MS;
+        s_play_ms = twice ? 0 : now;
+        if (twice) {
+            restart_run();
+            return true;
+        }
+    }
     if (s_gate && !s_pause_panel && (k == LV_KEY_ENTER || k == GUI_KEY_PLAY)) {
         gate_open();                            // (no key to show: the shift stays as it was)
         return true;
@@ -722,6 +772,14 @@ static void create(lv_obj_t *scr)
         if (s_auto) memset(s_auto, 0, song->n_notes);
     }
     bottom_bar_create(&s_bottom, scr);
+    // Restart on screen: a chip at the bar's right end (always the same place), the
+    // bar's right text moves left of it
+    lv_obj_t *again = theme_rect(s_bottom.bar, 320 - 6 - 34, 1, 34, 16, COL_SURFACE2, 8);
+    lv_obj_add_flag(again, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_ext_click_area(again, 6);
+    lv_obj_center(theme_label(again, FONT_12, COL_TEXT, LV_SYMBOL_REFRESH));
+    lv_obj_add_event_cb(again, restart_clicked, LV_EVENT_CLICKED, NULL);
+    lv_obj_align(s_bottom.right, LV_ALIGN_RIGHT_MID, -6 - 34 - 8, 0);
     if (mode == PRACTICE_GAME) {
         status_bar_set_lives(&s_bar, run()->stats.lives, run()->cfg.lives);
         s_seen_lives = run()->stats.lives;
@@ -791,7 +849,10 @@ static void update_keys(const practice_t *r)
     if (s_hints && r->song) {
         uint32_t idx[16];
         int n = view_after_notes(r, idx, 16);
-        for (int k = 0; k < n; k++) st[r->song->notes[idx[k]].pitch] = KEY_SOON;
+        for (int k = 0; k < n; k++) {
+            const song_note_t *nt = &r->song->notes[idx[k]];
+            st[nt->pitch] = nt->staff == STAFF_BASS ? KEY_SOON_LEFT : KEY_SOON;   // faintly, in its hand's colour
+        }
     }
     if (s_auto && r->song) {
         for (uint32_t i = 0; i < r->song->n_notes; i++) {
@@ -801,7 +862,10 @@ static void update_keys(const practice_t *r)
     if (s_hints && r->song) {
         uint32_t idx[16];
         int n = view_next_notes(r, idx, 16);
-        for (int k = 0; k < n; k++) st[r->song->notes[idx[k]].pitch] = KEY_NEXT;
+        for (int k = 0; k < n; k++) {
+            const song_note_t *nt = &r->song->notes[idx[k]];
+            st[nt->pitch] = nt->staff == STAFF_BASS ? KEY_NEXT_LEFT : KEY_NEXT;   // the hand by its colour
+        }
     }
     for (int p = 0; p < 128; p++) {
         if (!s_down[p]) continue;

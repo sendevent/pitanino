@@ -1117,6 +1117,21 @@ static void again_clicked(lv_event_t *e)
     ear_play();
 }
 
+// The status bar's note: the next sound (its name for a moment)
+static void instr_clicked(lv_event_t *e)
+{
+    int n = synth_patch_count();
+    gui_set_instrument((g_state.instrument + 1) % n);
+    gui_toast(theme_patch_name(g_state.instrument));
+}
+
+// Settings; their Back comes to the course map (this lesson starts again from there)
+static void settings_clicked(lv_event_t *e)
+{
+    g_gui.settings_return = SCR_COURSE;
+    gui_show(SCR_SETTINGS);
+}
+
 static void bar_clicked(lv_event_t *e)
 {
     show_map();
@@ -1142,6 +1157,9 @@ static void build_lesson(void)
     status_bar_create(&s_bar, s_scr, tr(S_MODE_COURSE), COL_COURSE, full);
     lv_obj_add_flag(s_bar.bar, LV_OBJ_FLAG_CLICKABLE);    // a tap on the bar: back to the map
     lv_obj_add_event_cb(s_bar.bar, bar_clicked, LV_EVENT_CLICKED, NULL);
+    // The sound and Settings, as in the other modes (their own taps, not the bar's)
+    status_bar_add_icon(&s_bar, LV_SYMBOL_AUDIO, COL_TEXT, instr_clicked);
+    status_bar_add_icon(&s_bar, LV_SYMBOL_SETTINGS, COL_DIM, settings_clicked);
 
     // The page: tapping it goes on (pages only)
     lv_obj_t *area = theme_box(s_scr);

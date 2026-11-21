@@ -902,7 +902,10 @@ static void pause_clicked(lv_event_t *e)
     int what = (int)(intptr_t)lv_event_get_user_data(e);
     if (what == 0) resume_round();
     else if (what == 2) start_round(s_level, s_gate);   // (the shift is known, unless still waiting)
-    else leave_round();
+    else if (what == 3) {
+        g_gui.settings_return = SCR_BEETLES;            // (this round isn't kept)
+        gui_show(SCR_SETTINGS);
+    } else leave_round();
 }
 
 // why: what to do about it (the keyboard unplugged or shifted), or NULL
@@ -912,7 +915,7 @@ static void pause_round(const char *why)
     if (s_state != ST_PLAY || bt_done(&s_round)) return;
     s_state = ST_PAUSE;
     s_pause_ms = gui_now_ms();
-    lv_obj_t *p = card(30, 30, 260, 150);
+    lv_obj_t *p = card(30, 30, 260, 190);
     lv_obj_align(theme_label(p, FONT_20, COL_TEXT, tr(S_PAUSED)), LV_ALIGN_TOP_MID, 0, 8);
     s_pause_why = theme_label(p, FONT_12, COL_CORAL, why ? why : "");
     lv_obj_align(s_pause_why, LV_ALIGN_TOP_MID, 0, 36);
@@ -921,6 +924,12 @@ static void pause_round(const char *why)
     card_button(p, 10, 100, 115, LV_SYMBOL_REFRESH, tr(S_RESTART), true, pause_clicked, 2);
     i18n_str_t out = g_gui.course_handoff == CO_HANDOFF_BEETLES ? S_CO_BACK_TO_COURSE : S_BT_LEVELS;
     card_button(p, 131, 100, 115, LV_SYMBOL_LIST, tr(out), true, pause_clicked, 1);
+    card_button(p, 10, 142, 236, LV_SYMBOL_SETTINGS, tr(S_SETTINGS), true, pause_clicked, 3);
+    if (!why) {                                         // (else it says what to do)
+        theme_set_text(s_pause_why, tr(S_PLAY_TWICE_RESTART));
+        theme_set_text_color(s_pause_why, COL_DIM);
+        lv_obj_align(s_pause_why, LV_ALIGN_TOP_MID, 0, 36);
+    }
     lv_group_focus_obj(res);
 }
 
@@ -1122,6 +1131,17 @@ static bool key(uint32_t k)
     if (s_gate && s_state == ST_PLAY && (k == LV_KEY_ENTER || k == GUI_KEY_PLAY)) {
         gate_open();                                    // (no key to show: the shift stays)
         return true;
+    }
+    if (k == GUI_KEY_PLAY && (s_state == ST_PLAY || s_state == ST_PAUSE)) {
+        // Twice quickly: this level again (the first press paused it a moment)
+        static uint32_t last;
+        uint32_t now = gui_now_ms();
+        bool twice = last && now - last < 400;
+        last = twice ? 0 : now;
+        if (twice) {
+            start_round(s_level, s_gate);
+            return true;
+        }
     }
     if (k == GUI_KEY_PLAY) {                            // the keyboard's Play: pause / go on
         if (s_state == ST_PLAY) pause_round(NULL);

@@ -87,9 +87,14 @@ Arduino test firmware is kept in `legacy/`.
 - **BOOT / RST**: only for the board (flashing, reset); the firmware doesn't use them.
 - **Keystation buttons** (DAW mode "Mackie", the default): arrows = move, the
   button in the middle of the arrows = select, Stop = back. While playing: Play,
-  Stop or the middle button pause (a panel: Go on / Restart / Finish; Stop again finishes),
+  Stop or the middle button pause (a panel: Go on / Restart / Finish / Songs / Settings;
+  Stop again finishes; Settings' Back starts the song again with them), Play twice quickly
+  restarts (also the ↻ at the bottom right of the screen), left/right change the sound,
   up/down turn the key hints on or off. Unplugging the keyboard pauses too. In a
-  Beetles round Stop and Play pause the same way. The pause offers Restart too.
+  Beetles round Stop and Play pause the same way (Play twice: the level again; the pause
+  has Settings too). The course has the sound and Settings in its top bar. The keys to
+  play light sky blue for the right hand, amber for the left; a moment for both hands
+  says so ("left A, right C").
   Other buttons are logged (and shown with GUI_PERF builds).
 - **Web page** (`http://<ip>/` when Wi-Fi is up): remote buttons, test keys, live screen.
 - **Volume pot**: master volume. The keyboard's **volume slider** (CC7) also scales it;

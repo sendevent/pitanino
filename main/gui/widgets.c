@@ -237,8 +237,10 @@ static lv_color_t key_color(const keystrip_t *ks, int note, bool black, key_stat
     case KEY_HELD: return COL_TEAL;
     case KEY_WARN: return COL_SUN;
     case KEY_NEXT: return ks->note_colors && !black ? theme_note_color(note) : COL_SKY;
+    case KEY_NEXT_LEFT: return COL_SUN;   // (amber: the left hand; the right one sky blue)
     case KEY_OTHER: return COL_LILAC;
     case KEY_SOON: return black ? lv_color_mix(COL_SKY, COL_KEY_BLACK, 120) : lv_color_mix(COL_SKY, COL_KEY_WHITE, 80);
+    case KEY_SOON_LEFT: return black ? lv_color_mix(COL_SUN, COL_KEY_BLACK, 120) : lv_color_mix(COL_SUN, COL_KEY_WHITE, 80);
     default:
         if (black) return ks->dim ? COL_KEY_BLACK_OFF : COL_KEY_BLACK;
         return ks->dim ? COL_KEY_WHITE_OFF : COL_KEY_WHITE;
@@ -337,7 +339,7 @@ void keystrip_update(keystrip_t *ks, const uint8_t state[128])
         if (ks->shown[note] != st + 1) {
             ks->shown[note] = (uint8_t)(st + 1);
             set_patch_color(ks->white[i], key_color(ks, note, false, st));
-            theme_set_text(ks->white_label[i], st == KEY_DEFAULT || st == KEY_SOON ? "" : theme_note_letter(note));
+            theme_set_text(ks->white_label[i], st == KEY_DEFAULT || st == KEY_SOON || st == KEY_SOON_LEFT ? "" : theme_note_letter(note));
         }
         if (ks->black[i] && note + 1 < 128) {
             key_state_t sb = (key_state_t)state[note + 1];
@@ -352,7 +354,7 @@ void keystrip_update(keystrip_t *ks, const uint8_t state[128])
 
     // Keys off the strip: the most telling one on each side (wrong, then held, then next)
     static const uint8_t rank[] = {[KEY_WRONG] = 4, [KEY_HELD] = 3, [KEY_WARN] = 3, [KEY_NEXT] = 2, [KEY_OTHER] = 0,
-                                   [KEY_SOON] = 0};
+                                   [KEY_SOON] = 0, [KEY_NEXT_LEFT] = 2, [KEY_SOON_LEFT] = 0};
     int best[2] = {-1, -1}, best_rank[2] = {0, 0};
     for (int p = 0; p < 128; p++) {
         int side = p < ks->low ? 0 : p >= ks->low + KEYSTRIP_KEYS ? 1 : -1;
@@ -380,7 +382,7 @@ void keystrip_update(keystrip_t *ks, const uint8_t state[128])
         snprintf(buf, sizeof(buf), i ? "%s " LV_SYMBOL_RIGHT : LV_SYMBOL_LEFT " %s", name);
         theme_set_text(ks->edge_label[i], buf);
         key_state_t st = (key_state_t)state[p];
-        theme_set_color(ks->edge[i], st == KEY_WRONG ? COL_RED : st == KEY_HELD ? COL_TEAL : st == KEY_WARN ? COL_SUN : COL_SKY);
+        theme_set_color(ks->edge[i], st == KEY_WRONG ? COL_RED : st == KEY_HELD ? COL_TEAL : st == KEY_WARN || st == KEY_NEXT_LEFT ? COL_SUN : COL_SKY);
         lv_obj_remove_flag(ks->edge[i], LV_OBJ_FLAG_HIDDEN);
         lv_obj_move_foreground(ks->edge[i]);
     }

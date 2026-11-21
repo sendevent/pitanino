@@ -663,9 +663,13 @@ static void row_clicked(lv_event_t *e)
     }
 }
 
+// Back where Settings were opened: Home, or a song / Beetles / the course, which start
+// again with the new settings
 static void back_clicked(lv_event_t *e)
 {
-    gui_show(SCR_HOME);
+    scr_id_t to = g_gui.settings_return;
+    g_gui.settings_return = SCR_HOME;
+    gui_show(to);
 }
 
 static void create(lv_obj_t *scr)
@@ -762,7 +766,13 @@ static bool key(uint32_t k)
         }
         return false;                           // arrows: the fields and the buttons
     }
-    if (s_editing < 0) return false;
+    if (s_editing < 0) {
+        if (k == LV_KEY_ESC) {                  // (Left comes here too: gui.c makes it Stop)
+            back_clicked(NULL);                 // back where Settings were opened
+            return true;
+        }
+        return false;
+    }
     if (s_rows[s_editing].kind == KIND_CHIPS) {
         int dir = k == LV_KEY_NEXT || k == LV_KEY_RIGHT || k == LV_KEY_DOWN ? 1
                 : k == LV_KEY_PREV || k == LV_KEY_LEFT || k == LV_KEY_UP ? -1 : 0;
