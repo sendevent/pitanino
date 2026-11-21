@@ -98,9 +98,9 @@ void diag_rf_test(void)
 
 #if DIAG_WIFI
 
-// The probe: GPIO 4 is the volume knob's wiper, which is the 3V3 rail itself with the
-// knob turned fully up (no rewiring); GPIO 5 (ADC_CHANNEL_4) with a 3V3 jumper also works
-#define PROBE_CH ADC_CHANNEL_3           // GPIO 4
+// The probe: GPIO 4 was the volume knob's wiper, the 3V3 rail itself with the knob fully up; since
+// 2026-11-04 the knob is a variable resistor on a pull-up (no 3V3): use GPIO 5 (ADC_CHANNEL_4) with a 3V3 jumper
+#define PROBE_CH ADC_CHANNEL_4           // GPIO 5 (jumpered to 3V3)
 
 static adc_oneshot_unit_handle_t s_adc;
 static adc_cali_handle_t s_cali;

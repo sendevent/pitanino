@@ -115,6 +115,12 @@ bool touch_read_raw(uint16_t *x, uint16_t *y)
     return sample(CMD_X, x) && sample(CMD_Y, y);
 }
 
+void touch_probe(int *irq, uint16_t *z1)
+{
+    *irq = s_ok ? gpio_get_level(PIN_TOUCH_IRQ) : 1;
+    *z1 = s_ok ? read12(CMD_Z1) : 0;
+}
+
 bool touch_read(int *x, int *y)
 {
     uint16_t rx, ry;

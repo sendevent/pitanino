@@ -19,3 +19,7 @@ const touch_cal_t *touch_calibration(void);
 bool touch_read(int *x, int *y);
 // Raw 12-bit readings, for calibration
 bool touch_read_raw(uint16_t *x, uint16_t *y);
+// A check of the panel past the controller (the start-up screen's touch line): the T_IRQ
+// line's level (0 = pressed) and the pressure reading, read whatever T_IRQ says; a press
+// with a low pressure and no IRQ, or the reverse, points at the wire that's off
+void touch_probe(int *irq, uint16_t *z1);

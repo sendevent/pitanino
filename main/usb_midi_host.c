@@ -15,6 +15,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "esp_log.h"
+#include "esp_timer.h"
 #include "esp_intr_alloc.h"
 #include "usb/usb_host.h"
 
@@ -70,6 +71,10 @@ static int8_t s_on_offset[128];   // the offset each key's note-on had (its note
 
 static void handle_packet(const uint8_t *p)
 {
+    // Any real input (not an empty packet, not active sensing): the knob's reading is disturbed for a while
+    if ((p[0] | p[1] | p[2] | p[3]) && !((p[0] & 0x0F) == 0xF && p[1] == 0xFE)) {
+        g_state.input_ms = (uint32_t)(esp_timer_get_time() / 1000);
+    }
 #if MIDI_LOG
     if (p[0] | p[1] | p[2] | p[3]) midi_log_packet(p);
 #endif

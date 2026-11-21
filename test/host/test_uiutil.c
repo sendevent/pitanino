@@ -108,6 +108,55 @@ static void test_offsets(void)
     TEST_ASSERT_EQUAL_INT(5, uu_offset_follow(5, 200));
 }
 
+static void test_pot(void)
+{
+    // 47k track, 45k pull-up, 3300 mV: the top reads 3300 * 47 / 92 = 1686 mV
+    float top = 47.0f / 45.0f;
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, top, uu_pot_ratio(1686, 3300));
+    TEST_ASSERT_FLOAT_WITHIN(0.001f, 0.0f, uu_pot_ratio(0, 3300));
+    TEST_ASSERT_FLOAT_WITHIN(0.001f, 0.0f, uu_pot_ratio(-5, 3300));
+    TEST_ASSERT_TRUE(uu_pot_ratio(3000, 3300) < 0.0f);      // open: the wiper lifted
+    TEST_ASSERT_TRUE(uu_pot_ratio(100, 0) < 0.0f);
+    // Halfway along the track: R = 23.5k, 3300 * 23.5 / 68.5 = 1132 mV -> 0.5, linear in R
+    float r = uu_pot_ratio(1132, 3300);
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, 0.5f, uu_pot_pos(r, top, false));
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, 0.5f, uu_pot_pos(r, top, true));
+    TEST_ASSERT_FLOAT_WITHIN(0.001f, 1.0f, uu_pot_pos(top * 1.2f, top, false));   // past the top
+    TEST_ASSERT_FLOAT_WITHIN(0.001f, 0.0f, uu_pot_pos(top * 1.2f, top, true));
+    TEST_ASSERT_FLOAT_WITHIN(0.001f, 1.0f, uu_pot_pos(0.0f, top, true));
+    // The top only rises, within the plausible range
+    TEST_ASSERT_FLOAT_WITHIN(0.001f, UU_POT_TOP_MIN, uu_pot_learn(0.0f, 0.2f));
+    TEST_ASSERT_FLOAT_WITHIN(0.001f, 1.2f, uu_pot_learn(1.0f, 1.2f));
+    TEST_ASSERT_FLOAT_WITHIN(0.001f, 1.0f, uu_pot_learn(1.0f, 0.8f));
+    TEST_ASSERT_FLOAT_WITHIN(0.001f, 1.0f, uu_pot_learn(1.0f, 3.0f));    // implausible: kept
+}
+
+static void test_knob(void)
+{
+    uu_knob_t k;
+    uu_knob_init(&k);
+    TEST_ASSERT_FLOAT_WITHIN(0.001f, 0.43f, uu_knob_step(&k, 0.43f));
+    // What is left of a supply dip: +3 % for a while, then back; the output does not move
+    for (int i = 0; i < 30; i++) TEST_ASSERT_FLOAT_WITHIN(0.001f, 0.43f, uu_knob_step(&k, 0.46f));
+    TEST_ASSERT_FLOAT_WITHIN(0.001f, 0.43f, uu_knob_step(&k, 0.43f));
+    // A short spike past the wake threshold: too brief
+    for (int i = 0; i < UU_KNOB_CONFIRM - 1; i++) TEST_ASSERT_FLOAT_WITHIN(0.001f, 0.43f, uu_knob_step(&k, 0.60f));
+    TEST_ASSERT_FLOAT_WITHIN(0.001f, 0.43f, uu_knob_step(&k, 0.43f));
+    // A turn: past the threshold long enough, then followed exactly, also in small steps
+    float x = 0.0f;
+    for (int i = 0; i < UU_KNOB_CONFIRM; i++) x = uu_knob_step(&k, 0.55f);
+    TEST_ASSERT_FLOAT_WITHIN(0.001f, 0.55f, x);
+    TEST_ASSERT_FLOAT_WITHIN(0.001f, 0.57f, uu_knob_step(&k, 0.57f));
+    TEST_ASSERT_FLOAT_WITHIN(0.001f, 0.58f, uu_knob_step(&k, 0.58f));
+    // ... down to silence and up to full
+    TEST_ASSERT_FLOAT_WITHIN(0.001f, 0.0f, uu_knob_step(&k, 0.0f));
+    TEST_ASSERT_FLOAT_WITHIN(0.001f, 1.0f, uu_knob_step(&k, 1.0f));
+    // Resting: after UU_KNOB_IDLE still reads it holds again
+    for (int i = 0; i < UU_KNOB_IDLE; i++) uu_knob_step(&k, 1.0f);
+    TEST_ASSERT_FLOAT_WITHIN(0.001f, 1.0f, uu_knob_step(&k, 0.95f));
+    TEST_ASSERT_FLOAT_WITHIN(0.001f, 1.0f, uu_knob_step(&k, 1.0f));
+}
+
 void run_uiutil_tests(void)
 {
     RUN_TEST(test_name_tidy);
@@ -117,4 +166,6 @@ void run_uiutil_tests(void)
     RUN_TEST(test_first_note);
     RUN_TEST(test_keyboard_follow);
     RUN_TEST(test_offsets);
+    RUN_TEST(test_pot);
+    RUN_TEST(test_knob);
 }

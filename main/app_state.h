@@ -35,6 +35,8 @@ typedef struct {
     volatile int cpu_pct;             // audio task: render time / real time
     volatile bool sustain;
     volatile uint32_t midi_count;     // total MIDI messages received, for diagnostics
+    volatile uint32_t input_ms;       // when the keyboard last sent anything (keys, buttons,
+                                      // slider; not active sensing): the volume knob waits for quiet
     volatile int key_offset;          // semitones added to the keyboard's keys: undoes its OCTAVE
                                       // shift in songs and Beetles (0 elsewhere; set by the GUI)
     volatile wifi_state_t wifi_state;

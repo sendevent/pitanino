@@ -47,6 +47,39 @@ int uu_start_offset(int raw);
 // whole octaves, as little as needed
 int uu_offset_follow(int offset, int pitch);
 
+// The volume knob as a variable resistor (one end of its track broke off, 2026-11-04):
+// GPIO 4's internal pull-up to 3V3, the track from the pin to GND, 1 uF across it. The pin
+// reads V = 3V3 * R / (R + Rpull), so R / Rpull = V / (3V3 - V): divided by its value at
+// the top of travel (learned) it is the knob's position, whatever the pull-up's exact value.
+#define UU_POT_TOP_MIN  0.5f    // the plausible ratio at the top: a 47k track over a 30k..90k pull-up
+#define UU_POT_TOP_MAX  2.0f
+// R / Rpull of a reading in mV; -1 when the pin reads near 3V3 (the wiper lifted: no track)
+float uu_pot_ratio(int mv, int vdd_mv);
+// The position 0..1 from a ratio and the top; reversed: the track's end on GND is the
+// clockwise one (the knob turned clockwise lowers R)
+float uu_pot_pos(float ratio, float top, bool reversed);
+// The top after a ratio: it rises to any plausible ratio beyond it, never falls
+float uu_pot_learn(float top, float ratio);
+
+// The knob held still against what is left of the supply's effect after audio_out's minimum
+// (the reading jumped by up to 15 % while playing, 2026-11-13): at rest the output stays put; a reading at least
+// UU_KNOB_WAKE away for UU_KNOB_CONFIRM reads in a row is a turn, and the output then follows
+// the knob until it has stayed within UU_KNOB_STILL for UU_KNOB_IDLE reads
+#define UU_KNOB_WAKE     0.04f
+#define UU_KNOB_CONFIRM  8
+#define UU_KNOB_STILL    0.015f
+#define UU_KNOB_IDLE     40
+typedef struct {
+    float out;          // the held position; < 0 before the first read
+    float ref;          // while following: where the knob last moved
+    int beyond;         // at rest: reads in a row past UU_KNOB_WAKE
+    int still;          // while following: reads in a row near ref
+    bool following;
+} uu_knob_t;
+void uu_knob_init(uu_knob_t *k);
+// The held position after a reading pos (0..1)
+float uu_knob_step(uu_knob_t *k, float pos);
+
 #ifdef __cplusplus
 }
 #endif

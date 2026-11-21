@@ -43,9 +43,34 @@ static row_state_t row(int r, char *text, size_t len)
     case ROW_SCREEN:
         snprintf(text, len, "%s", lcd_id_ok() ? tr(S_SPL_OK) : tr(S_SPL_NO_ANSWER));
         return lcd_id_ok() ? ST_FINE : ST_RED;
-    case ROW_TOUCH:
-        snprintf(text, len, "%s", touch_answers() ? tr(S_SPL_OK) : tr(S_SPL_NO_ANSWER));
-        return touch_answers() ? ST_FINE : ST_RED;
+    case ROW_TOUCH: {
+        if (!touch_answers()) {
+            snprintf(text, len, "%s", tr(S_SPL_NO_ANSWER));
+            return ST_RED;
+        }
+        // The panel itself, live: a press shows its IRQ and pressure; one of them missing
+        // stays red (the countdown waits), naming the wire that's off
+        // A mismatch counts only once it lasts a few frames: a press's IRQ comes before its
+        // pressure, and an untouched panel's pressure reading may flicker above the floor
+        static int seen;                 // 0 nothing yet, 1 a good press, 2 IRQ only, 3 pressure only
+        static int odd, odd_frames;      // the mismatch seen in the last frames, for how many
+        static uint16_t seen_z;
+        int irq;
+        uint16_t z;
+        touch_probe(&irq, &z);
+        bool pressed = z >= 80 && z <= 0x0FFF;          // (0xFFFF: the SPI read failed)
+        int now = irq == 0 && pressed ? 1 : irq == 0 ? 2 : pressed ? 3 : 0;
+        if (now == 1) { seen = 1; seen_z = z; }
+        if (now == odd) odd_frames++;
+        else { odd = now; odd_frames = 1; }
+        if ((now == 2 || now == 3) && seen != 1 && odd_frames >= 5) { seen = now; seen_z = z; }
+        switch (seen) {
+        case 1: snprintf(text, len, "%s, z %u", tr(S_SPL_OK), seen_z); return ST_FINE;
+        case 2: snprintf(text, len, "IRQ, z %u: T_DO/T_DIN?", seen_z); return ST_RED;
+        case 3: snprintf(text, len, "z %u, no IRQ: T_IRQ?", seen_z); return ST_RED;
+        default: snprintf(text, len, "%s", tr(S_SPL_OK)); return ST_FINE;
+        }
+    }
     case ROW_VOLUME:
         snprintf(text, len, "%d%%", g_state.volume_pct);
         return ST_FINE;

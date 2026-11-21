@@ -96,3 +96,69 @@ int uu_offset_follow(int offset, int pitch)
     if (pitch < 0 || pitch > 127) return offset;
     return offset + UU_KEYBOARD_LO - uu_keyboard_follow(UU_KEYBOARD_LO, pitch);
 }
+
+float uu_pot_ratio(int mv, int vdd_mv)
+{
+    if (vdd_mv <= 0) return -1.0f;
+    if (mv < 0) mv = 0;
+    if (mv * 100 > vdd_mv * 85) return -1.0f;  // R above ~5.7 x the pull-up: open
+    return (float)mv / (float)(vdd_mv - mv);
+}
+
+float uu_pot_pos(float ratio, float top, bool reversed)
+{
+    if (top < UU_POT_TOP_MIN) top = UU_POT_TOP_MIN;
+    float x = ratio / top;
+    if (x < 0.0f) x = 0.0f;
+    if (x > 1.0f) x = 1.0f;
+    return reversed ? 1.0f - x : x;
+}
+
+float uu_pot_learn(float top, float ratio)
+{
+    if (top < UU_POT_TOP_MIN) top = UU_POT_TOP_MIN;
+    if (ratio > top && ratio <= UU_POT_TOP_MAX) top = ratio;
+    return top;
+}
+
+void uu_knob_init(uu_knob_t *k)
+{
+    k->out = -1.0f;
+    k->ref = 0.0f;
+    k->beyond = 0;
+    k->still = 0;
+    k->following = false;
+}
+
+static float knob_abs(float x)
+{
+    return x < 0.0f ? -x : x;
+}
+
+float uu_knob_step(uu_knob_t *k, float pos)
+{
+    if (k->out < 0.0f) {                       // the first reading is where the knob is
+        k->out = k->ref = pos;
+        return k->out;
+    }
+    if (!k->following) {
+        if (knob_abs(pos - k->out) >= UU_KNOB_WAKE) {
+            if (++k->beyond < UU_KNOB_CONFIRM) return k->out;
+            k->following = true;
+            k->ref = pos;
+            k->still = 0;
+        } else {
+            k->beyond = 0;
+            return k->out;
+        }
+    }
+    k->out = pos;
+    if (knob_abs(pos - k->ref) >= UU_KNOB_STILL) {
+        k->ref = pos;
+        k->still = 0;
+    } else if (++k->still >= UU_KNOB_IDLE) {
+        k->following = false;
+        k->beyond = 0;
+    }
+    return k->out;
+}

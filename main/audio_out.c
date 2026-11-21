@@ -6,6 +6,11 @@
 #include "driver/i2s_std.h"
 #include <stdlib.h>
 #include "esp_adc/adc_oneshot.h"
+#include "esp_adc/adc_cali.h"
+#include "esp_adc/adc_cali_scheme.h"
+#include "driver/gpio.h"
+#include "nvs.h"
+#include "uiutil.h"
 #include "diag.h"
 #include "esp_timer.h"
 #include "esp_log.h"
@@ -20,16 +25,30 @@
 static const char *TAG = "AUDIO";
 
 #define POT_ADC_CHANNEL   ADC_CHANNEL_3     // GPIO4 on ADC1
+#define POT_GPIO          GPIO_NUM_4
 #define POT_READ_EVERY    8                 // blocks between pot reads (~23 ms)
 #define POT_DEADZONE      0.02f
 #define POT_SAMPLES       15                // readings per pot read, median taken (odd)
-#define POT_RAW_MIN       40                // ADC reading at the bottom of travel
-#define POT_RAW_MAX       3900              // the ESP32-S3 ADC tops out below 4095 (read 3955 at the top)
-#define POT_SHOW_HYST     0.75f             // the displayed % moves 1 % at a time, once the reading is this far past it
-#define POT_SHOW_CONFIRM  6                 // ... for this many reads in a row (~140 ms)
+// The knob is a variable resistor since 2026-11-04 (one end of the track broke off): the pin's
+// internal pull-up over the track to GND, 1 uF across it (uu_pot_ratio). Its position is the
+// ratio R / Rpull over the ratio at the top of travel, learned (kept in NVS): turn the knob fully
+// up once on a new board. POT_REVERSED: the track's end on GND is the clockwise one.
+#define POT_VDD_MV        3300
+#define POT_REVERSED      0
+#define POT_NVS_NS        "pytanyano"
+#define POT_NVS_KEY       "pot_top2"          // (was "pot_top": learned from unfiltered spikes, too high)
+// The knob ignored (2026-11-13: its reading moves while playing): a fixed level instead, the
+// keyboard's slider (CC7) the only volume control, at full level
+#define POT_IGNORE        0
+#define POT_FIXED_POS     1.0f
+#define POT_QUIET_MS      500               // after the keyboard's last input
+#define POT_MIN_RUN       22                // the knob is the lowest of this many reads (~0.5 s)
 
 static i2s_chan_handle_t s_tx;
 static adc_oneshot_unit_handle_t s_adc;
+static adc_cali_handle_t s_cali;
+static float s_top = UU_POT_TOP_MIN;      // the ratio at the top of travel (learned)
+static float s_top_saved;
 static int16_t s_block[AUDIO_BLOCK * 2];
 
 static esp_err_t i2s_setup(void)
@@ -55,6 +74,35 @@ static esp_err_t i2s_setup(void)
     return i2s_channel_enable(s_tx);
 }
 
+// After the channel's set-up: that leaves the pad floating, the knob needs its pull-up
+static void pot_pin_setup(void)
+{
+    gpio_pullup_en(POT_GPIO);
+    adc_cali_curve_fitting_config_t cc = {.unit_id = ADC_UNIT_1, .chan = POT_ADC_CHANNEL,
+                                          .atten = ADC_ATTEN_DB_12, .bitwidth = ADC_BITWIDTH_12};
+    if (adc_cali_create_scheme_curve_fitting(&cc, &s_cali) != ESP_OK) s_cali = NULL;
+    nvs_handle_t h;
+    uint32_t v;
+    if (nvs_open(POT_NVS_NS, NVS_READONLY, &h) == ESP_OK) {
+        if (nvs_get_u32(h, POT_NVS_KEY, &v) == ESP_OK) s_top = uu_pot_learn(UU_POT_TOP_MIN, v / 10000.0f);
+        nvs_close(h);
+    }
+    s_top_saved = s_top;
+    ESP_LOGI(TAG, "pot: pull-up on GPIO%d, top ratio %.3f%s", POT_GPIO, s_top,
+             s_cali ? "" : " (no ADC calibration)");
+}
+
+// The learned top into NVS (rarely: only once it rose by 1 % and the knob has rested a while)
+static void pot_save_top(void)
+{
+    nvs_handle_t h;
+    if (nvs_open(POT_NVS_NS, NVS_READWRITE, &h) != ESP_OK) return;
+    if (nvs_set_u32(h, POT_NVS_KEY, (uint32_t)(s_top * 10000.0f + 0.5f)) == ESP_OK) nvs_commit(h);
+    nvs_close(h);
+    s_top_saved = s_top;
+    ESP_LOGI(TAG, "pot: top ratio %.3f saved", s_top);
+}
+
 static void adc_setup(void)
 {
     adc_oneshot_unit_init_cfg_t unit_cfg = { .unit_id = ADC_UNIT_1 };
@@ -63,6 +111,7 @@ static void adc_setup(void)
     if (s_adc) {
         adc_oneshot_chan_cfg_t ch = { .atten = ADC_ATTEN_DB_12, .bitwidth = ADC_BITWIDTH_12 };
         adc_oneshot_config_channel(s_adc, POT_ADC_CHANNEL, &ch);
+        pot_pin_setup();
         return;
     }
 #endif
@@ -73,6 +122,7 @@ static void adc_setup(void)
     }
     adc_oneshot_chan_cfg_t ch_cfg = { .atten = ADC_ATTEN_DB_12, .bitwidth = ADC_BITWIDTH_12 };
     adc_oneshot_config_channel(s_adc, POT_ADC_CHANNEL, &ch_cfg);
+    pot_pin_setup();
 }
 
 static int cmp_int(const void *a, const void *b)
@@ -82,22 +132,41 @@ static int cmp_int(const void *a, const void *b)
 
 // Returns pot position 0..1: median of a burst of readings (drops spikes, e.g. from
 // the 3.3 V rail dipping on loud notes, and most of the ADC noise), then a light
-// low-pass with no noticeable lag: a heavier one made the shown % trail the knob
-static float read_pot(void)
+// low-pass with no noticeable lag: a heavier one made the shown % trail the knob.
+// An open reading (the wiper lifted off the track) keeps the last position. The top is
+// learned (and saved) only while quiet: playing lifts every read of the window (the start-up
+// chime alone lasts ~8 s), and a top learned from them never falls again.
+static float __attribute__((unused)) read_pot(bool quiet)
 {
     static float filtered = -1.0f;
-    int raw = 2048;
-    if (s_adc) {
-        int v[POT_SAMPLES];
-        for (int i = 0; i < POT_SAMPLES; i++) {
-            if (adc_oneshot_read(s_adc, POT_ADC_CHANNEL, &v[i]) != ESP_OK) v[i] = 2048;
-        }
-        qsort(v, POT_SAMPLES, sizeof(v[0]), cmp_int);
-        raw = v[POT_SAMPLES / 2];
+    static int rest;                     // reads since the top last rose
+    if (!s_adc) return 0.5f;
+    int v[POT_SAMPLES];
+    for (int i = 0; i < POT_SAMPLES; i++) {
+        if (adc_oneshot_read(s_adc, POT_ADC_CHANNEL, &v[i]) != ESP_OK) v[i] = 0;
     }
-    float x = (float)(raw - POT_RAW_MIN) / (POT_RAW_MAX - POT_RAW_MIN);
-    if (x < 0.0f) x = 0.0f;
-    if (x > 1.0f) x = 1.0f;
+    qsort(v, POT_SAMPLES, sizeof(v[0]), cmp_int);
+    int raw = v[POT_SAMPLES / 2], mv;
+    if (!s_cali || adc_cali_raw_to_voltage(s_cali, raw, &mv) != ESP_OK) mv = raw * 3100 / 4095;
+    float ratio = uu_pot_ratio(mv, POT_VDD_MV);
+    if (ratio < 0.0f) return filtered < 0.0f ? 0.0f : filtered;
+    // Playing lifts the reading for a moment (the amps' current; seen up to +15 % on chords,
+    // never below the true value, 2026-11-13): the lowest ratio of the last POT_MIN_RUN reads
+    // is the knob. Turned down it follows at once, turned up after POT_MIN_RUN reads
+    static float recent[POT_MIN_RUN];
+    static int i_recent, n;
+    recent[i_recent] = ratio;
+    i_recent = (i_recent + 1) % POT_MIN_RUN;
+    if (n < POT_MIN_RUN) n++;
+    float held = recent[0];
+    for (int i = 1; i < n; i++) {
+        if (recent[i] < held) held = recent[i];
+    }
+    ratio = held;
+    float top = quiet ? uu_pot_learn(s_top, ratio) : s_top;
+    if (top > s_top) { s_top = top; rest = 0; }
+    else if (quiet && s_top > s_top_saved * 1.01f && ++rest == 90) pot_save_top();   // ~2 s at rest, silent
+    float x = uu_pot_pos(ratio, s_top, POT_REVERSED);
     filtered = filtered < 0.0f ? x : filtered + 0.5f * (x - filtered);
     return filtered;
 }
@@ -114,23 +183,23 @@ static void audio_task(void *arg)
         }
 
         if (blocks++ % POT_READ_EVERY == 0) {
-            float pos = read_pot();
+            // Held still at rest (the keyboard's presses dip the supply, and the reading with it);
+            // a real turn is followed (uu_knob_step)
+#if POT_IGNORE
+            float pos = POT_FIXED_POS;
+#else
+            static uu_knob_t knob = {.out = -1.0f};
+            // Playing (notes sounding, or the keyboard used within POT_QUIET_MS) lifts the
+            // reading: then the knob may only lower the volume; turned up, it counts once quiet
+            uint32_t now_ms = (uint32_t)(esp_timer_get_time() / 1000);
+            bool quiet = g_state.active_voices == 0 && now_ms - g_state.input_ms > POT_QUIET_MS;
+            float raw = read_pot(quiet);
+            if (!quiet && knob.out >= 0.0f && raw > knob.out) raw = knob.out;
+            float pos = uu_knob_step(&knob, raw);
+#endif
             // Squared curve feels roughly logarithmic; bottom of travel is true silence
             gain = pos < POT_DEADZONE ? 0.0f : pos * pos;
-            // 1 % steps with a little hysteresis, and the reading has to stay beyond it for a few
-            // reads in a row: a noise excursion (Wi-Fi, the rail dipping on a loud note) lasts one
-            // or two reads, a turned knob lasts as long as it is turned
-            static int beyond = 0;
-            float v = pos * 100.0f;
-            int shown = g_state.volume_pct;
-            if (v >= shown + POT_SHOW_HYST || v <= shown - POT_SHOW_HYST) {
-                if (++beyond >= POT_SHOW_CONFIRM) {
-                    g_state.volume_pct = (int)(v + 0.5f);
-                    beyond = 0;
-                }
-            } else {
-                beyond = 0;
-            }
+            g_state.volume_pct = (int)(pos * 100.0f + 0.5f);
         }
 
         int64_t t0 = esp_timer_get_time();
