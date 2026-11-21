@@ -8,6 +8,7 @@
 
 #include "lvgl.h"
 #include "i18n.h"
+#include "widgets.h"
 
 // --- The start gate: held until the keyboard's leftmost white key, which tells its
 // OCTAVE shift (g_state.key_offset)
@@ -37,6 +38,10 @@ bool run_gate_keys(const run_gate_t *g, uint8_t st[128]);
 // last press (0: none)
 #define RUN_DOUBLE_PLAY_MS 400
 bool run_play_twice(uint32_t *last_ms);
+
+// The on-screen restart: a ↻ chip at the bottom bar's right end (the same place on every
+// screen that plays, in the focus order); the bar's right text moves left of it
+lv_obj_t *run_restart_chip(bottom_bar_t *bb, lv_event_cb_t cb, void *arg);
 
 // --- The sound: the next (d = 1) or previous (-1) one; returns its index
 int run_sound_step(int d);

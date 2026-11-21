@@ -629,8 +629,16 @@ static void focus_toward(lv_group_t *g, uint32_t key)
         if (along <= 2) continue;                       // not that way
         bool overlap = vertical ? a.x1 <= fa.x2 && a.x2 >= fa.x1 : a.y1 <= fa.y2 && a.y2 >= fa.y1;
         if (!vertical && !overlap) continue;            // left/right: this row only
+        // The nearest row (or column) first, by the gap between the edges; in it, one
+        // that overlaps the focused, then the nearest centre (a wide button above two
+        // half ones goes to the left one, not past the row)
+        int32_t gap = key == LV_KEY_UP ? fa.y1 - a.y2 : key == LV_KEY_DOWN ? a.y1 - fa.y2
+                    : key == LV_KEY_LEFT ? fa.x1 - a.x2 : a.x1 - fa.x2;
+        if (gap < 0) gap = 0;
+        int32_t side = vertical ? LV_MAX(a.x1 - fa.x2, fa.x1 - a.x2) : LV_MAX(a.y1 - fa.y2, fa.y1 - a.y2);
+        if (side < 0) side = 0;
         int32_t across = vertical ? LV_ABS(cx - fx) : LV_ABS(cy - fy);
-        int32_t score = along + 2 * across + (overlap ? 0 : 1000);
+        int32_t score = 8 * gap + 4 * side + across;
         if (score < best_score) {
             best_score = score;
             best = o;

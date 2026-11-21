@@ -290,7 +290,7 @@ static void pause_run(const char *why)
     more[n++] = (run_button_t){LV_SYMBOL_STOP, S_FINISH, finish_clicked, NULL};
     if (songs) more[n++] = (run_button_t){LV_SYMBOL_LIST, S_SONGS, songs_clicked, NULL};
     more[n++] = (run_button_t){LV_SYMBOL_SETTINGS, S_SETTINGS, settings_clicked, NULL};
-    lv_obj_t *p = run_pause_panel(lv_screen_active(), COL_TEAL, why, song ? tr(S_PLAY_TWICE_RESTART) : NULL, &go,
+    lv_obj_t *p = run_pause_panel(lv_screen_active(), COL_TEAL, why, tr(S_PLAY_TWICE_RESTART), &go,
                                   more, n, &s_pause_why);
     s_pause_panel = p;
 }
@@ -458,7 +458,7 @@ static void midi(uint8_t status, uint8_t d1, uint8_t d2, uint32_t t)
 // first key it starts without it.
 static bool key(uint32_t k)
 {
-    if (k == GUI_KEY_PLAY && run()->song && !s_ending) {
+    if (k == GUI_KEY_PLAY && !s_ending) {
         // Twice quickly: the song from the start (the first press paused it a moment)
         if (run_play_twice(&s_play_ms)) {
             restart_run();
@@ -563,6 +563,7 @@ static void create_free(lv_obj_t *scr)
     lv_obj_set_style_text_font(s_bottom.right, FONT_12, 0);
     lv_obj_set_style_text_color(s_bottom.right, COL_TEXT, 0);
     lv_label_set_text(s_bottom.right, tr(S_STOP_PAUSE));
+    run_restart_chip(&s_bottom, restart_clicked, NULL);   // from the start: cleared counters
 }
 
 static void create_countin(lv_obj_t *scr, const song_t *song)
@@ -705,15 +706,7 @@ static void create(lv_obj_t *scr)
         if (s_auto) memset(s_auto, 0, song->n_notes);
     }
     bottom_bar_create(&s_bottom, scr);
-    // Restart on screen: a chip at the bar's right end (always the same place), the
-    // bar's right text moves left of it
-    lv_obj_t *again = theme_rect(s_bottom.bar, 320 - 6 - 34, 1, 34, 16, COL_SURFACE2, 8);
-    lv_obj_add_flag(again, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_set_ext_click_area(again, 6);
-    lv_obj_center(theme_label(again, FONT_12, COL_TEXT, LV_SYMBOL_REFRESH));
-    lv_obj_add_event_cb(again, restart_clicked, LV_EVENT_CLICKED, NULL);
-    status_bar_focusable(again);                // (in the focus order, with the same ring)
-    lv_obj_align(s_bottom.right, LV_ALIGN_RIGHT_MID, -6 - 34 - 8, 0);
+    run_restart_chip(&s_bottom, restart_clicked, NULL);   // restart on screen
     if (mode == PRACTICE_GAME) {
         status_bar_set_lives(&s_bar, run()->stats.lives, run()->cfg.lives);
         s_seen_lives = run()->stats.lives;

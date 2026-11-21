@@ -65,6 +65,18 @@ bool run_play_twice(uint32_t *last_ms)
     return twice;
 }
 
+lv_obj_t *run_restart_chip(bottom_bar_t *bb, lv_event_cb_t cb, void *arg)
+{
+    lv_obj_t *c = theme_rect(bb->bar, 320 - 6 - 34, 1, 34, 16, COL_SURFACE2, 8);
+    lv_obj_add_flag(c, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_ext_click_area(c, 6);
+    lv_obj_center(theme_label(c, FONT_12, COL_TEXT, LV_SYMBOL_REFRESH));
+    lv_obj_add_event_cb(c, cb, LV_EVENT_CLICKED, arg);
+    status_bar_focusable(c);            // (in the focus order, with the same ring)
+    lv_obj_align(bb->right, LV_ALIGN_RIGHT_MID, -6 - 34 - 8, 0);
+    return c;
+}
+
 int run_sound_step(int d)
 {
     int n = synth_patch_count();

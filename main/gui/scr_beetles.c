@@ -78,6 +78,7 @@ static int s_note_x;
 static void show_levels(void);
 static void start_round(int level, bool gate);
 static void pause_round(const char *why);
+static void pause_clicked(lv_event_t *e);
 
 static lv_color_t verdict_color(bt_answer_t v)
 {
@@ -840,6 +841,7 @@ static void build_play(void)
     keystrip_create(&s_keys, s_scr);
     keystrip_set_low(&s_keys, UU_KEYBOARD_LO);         // the keyboard with its shift undone
     bottom_bar_create(&s_bottom, s_scr);
+    run_restart_chip(&s_bottom, pause_clicked, (void *)2);    // this level again
     s_instr_chip = theme_rect(s_scr, 100, STRIP_Y - 26, 120, 22, COL_SURFACE2, 11);
     lv_obj_center(theme_label(s_instr_chip, FONT_12, COL_TEXT, ""));
     lv_obj_add_flag(s_instr_chip, LV_OBJ_FLAG_HIDDEN);
