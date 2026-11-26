@@ -21,13 +21,11 @@ void synth_render(int16_t *out, int n, float gain);
 typedef enum { SFX_NONE = 0, SFX_CATCH, SFX_MISS, SFX_LAST_LIFE, SFX_TICK } synth_sfx_t;
 void synth_sfx(synth_sfx_t kind);
 
-// The metronome: a click on every beat, the first of each bar accented. The beats are
-// anchor_us + k * period_us (esp_timer time) for any k; beat anchor_beat is at anchor_us,
-// and every beats_per_bar-th one from it is a bar's first. The audio task places the
-// clicks (within one audio block, ~3 ms), so the caller may set the same beats again
-// every frame: a beat is never clicked twice. level 0 (or period 0): silent.
-void synth_metronome(int64_t anchor_us, uint32_t period_us, int32_t anchor_beat, uint8_t beats_per_bar,
-                     uint8_t level);
+// The metronome: the same click on every beat. The beats are anchor_us + k * period_us
+// (esp_timer time) for any k. The audio task places the clicks (within one audio block,
+// ~3 ms), so the caller may set the same beats again every frame: a beat is never
+// clicked twice. level 0 (or period 0): silent.
+void synth_metronome(int64_t anchor_us, uint32_t period_us, uint8_t level);
 
 int synth_patch_count(void);
 const char *synth_patch_name(int idx);

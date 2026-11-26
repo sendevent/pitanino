@@ -42,8 +42,8 @@ the tempo played and the best streak; songs earn up to three medals (60 / 80 / 9
 With network time, Home shows the days practised this week.
 
 Settings: tempo (40-150 %), which hand to practise (the other hand can play along),
-how long Train waits for a late note, the metronome (off / soft / loud, per player; on a song's beats with the
-bar's first accented, running steadily like an external one; in Free play at the "tempo, no song" setting; the drum icon in the top bar switches it while playing), notes as score or roll, count-in, key hints per mode (the keys to
+how long Train waits for a late note, the metronome (off / soft / loud, per player; on a song's beats, every tick the
+same, from the first key pressed and then running steadily like an external one; in Free play at the "tempo, no song" setting; the drum icon in the top bar switches it while playing), notes as score or roll, count-in, key hints per mode (the keys to
 press next, and faintly the ones after; holding the key strip toggles them while
 playing), sound, language (English, Russian, Montenegrin), note names (C D E or
 Do Re Mi / До Ре Ми), Use Wi-Fi (off: the radio stays off, e.g. on a board whose supply can't start it), Wi-Fi (arrows between the fields and buttons; Enter types into a field with the on-screen keyboard, its ✓ goes on, Stop back), touch calibration (tap four crosses). The player's name

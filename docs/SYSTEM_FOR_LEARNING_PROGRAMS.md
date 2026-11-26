@@ -20,8 +20,9 @@ program only asks for things the device can verify.
   that lights the keys to play next.
 - **Hand colours**: keys for the right hand light sky blue, the left hand amber; a
   moment for both hands says "left A, right C".
-- **Metronome** (per player): off / soft / loud; on a song's beats with the first beat
-  of each bar accented, running steadily like an external metronome.
+- **Metronome** (per player): off / soft / loud; on a song's beats, every tick the
+  same, starting with the first key pressed and then running steadily like an external
+  metronome.
 - **Navigation**: the keyboard's arrow, centre, Play and Stop buttons, or touch.
 - **Players**: several named profiles; each keeps its own settings, progress, best
   results and history.
